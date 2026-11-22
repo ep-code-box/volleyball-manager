@@ -1,0 +1,1179 @@
+// 매치 엔진: 랠리를 '비트'(공이 한 번 날아가는 구간) 목록으로 만든다. 화면은 재생만 한다.
+// 판단 주체: 선수(능력치·특성·습관·서브 시그니처), 감독(전술·작전타임·교체·분석), 코치진(보너스)
+// 좌표: x 코트 길이(-9~9, 팀0 왼쪽), z 폭(0~9, 0 = 카메라 쪽), y 높이. 팀 프레임 d(네트까지), zf(그 팀 오른쪽부터)
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "engine.h"
+
+#define NET_H 2.24f
+
+const V2 BASE[7] = {{0, 0}, {7.0f, 1.5f}, {1.6f, 1.5f}, {1.6f, 4.5f}, {1.6f, 7.5f}, {7.0f, 7.5f}, {7.0f, 4.5f}};
+static const V2 SET_SPOT = {0.8f, 3.2f};
+static const V3 ATTACK_SPOT[6] = {
+    {0.9f, 8.2f, 3.0f}, {0.9f, 0.8f, 3.0f}, {0.6f, 4.0f, 2.85f}, {3.4f, 4.5f, 3.05f}, {3.4f, 1.3f, 3.05f}, {0.5f, 3.2f, 2.6f},
+};
+static const char *KIND_NAME[6] = {"오픈 공격", "라이트 공격", "속공", "파이프 공격", "후위 공격", "투 공격"};
+static const V2 SERVE_ZONE[Z_COUNT] = {{7.6f, 1.3f}, {7.6f, 7.7f}, {8.2f, 4.5f}, {3.4f, 4.5f}, {6.8f, 4.5f}};
+typedef struct { const char *name; float dur, peak, h, err, ace, cost; } ServeStyle;
+static const ServeStyle SERVE_STYLE[3] = {
+    {"스파이크 서브", 0.8f, 3.3f, 3.0f, 0.08f, 0.055f, 2.0f},
+    {"점프 플로터", 0.98f, 3.4f, 2.85f, 0.05f, 0.05f, 1.4f},
+    {"플로터 서브", 1.12f, 3.8f, 2.4f, 0.03f, 0.025f, 0.8f},
+};
+
+#define T(t) (&m->teams[t])
+#define P(t, i) (&m->teams[t].roster[i])
+
+// ─────────────────────────────── 기본 도구
+
+V3 match_world(int team, float d, float zf, float y) {
+    return team == 0 ? v3(-d, y, zf) : v3(d, y, 9.0f - zf);
+}
+
+static float dist2(V2 a, V2 b) { float dx = a.x - b.x, dy = a.y - b.y; return sqrtf(dx * dx + dy * dy); }
+static float dist3(V3 a, V3 b) { float dx = a.x - b.x, dz = a.z - b.z; return sqrtf(dx * dx + dz * dz); }
+
+static int wpick(const float *w, int n) {
+    float total = 0;
+    for (int i = 0; i < n; i++) total += w[i];
+    if (total <= 0) return 0;
+    float r = randf() * total;
+    for (int i = 0; i < n; i++) { r -= w[i]; if (r <= 0) return i; }
+    return n - 1;
+}
+
+int match_point_team(const Match *m) {
+    int target = m->set_no == 5 ? 15 : 25;
+    for (int t = 0; t < 2; t++)
+        if (m->score[t] >= target - 1 && m->score[t] > m->score[1 - t]) return t;
+    return -1;
+}
+
+const char *match_point_state(const Match *m) {
+    int t = match_point_team(m);
+    if (t < 0) return "";
+    return m->sets[t] == 2 ? "MATCH POINT" : "SET POINT";
+}
+
+static float pressure(const Match *m) {
+    int target = m->set_no == 5 ? 15 : 25;
+    int mx = maxi(m->score[0], m->score[1]);
+    int diff = abs(m->score[0] - m->score[1]);
+    if (match_point_team(m) >= 0 || (mx >= target - 3 && diff <= 2)) return 1.0f;
+    if (mx >= target - 6) return 0.5f;
+    return 0.0f;
+}
+
+static float R(Match *m, int t, int pi, int attr) {
+    Player *p = P(t, pi);
+    return player_rating(p, attr, pressure(m)) + T(t)->staff[attr] + randfn(0, player_noise(p));
+}
+
+void match_court_of(const Match *m, int team, int out[7]) {
+    int lib = m->teams[team].libero;
+    for (int pos = 1; pos <= 6; pos++) {
+        int pi = m->lineup[team][pos - 1];
+        if (lib >= 0 && m->teams[team].roster[pi].pos == POS_MB && (pos == 1 || pos == 5 || pos == 6)
+            && !(pos == 1 && team == m->serving))
+            pi = lib;
+        out[pos] = pi;
+    }
+}
+
+static bool on_court(Match *m, int team, int pi) {
+    for (int pos = 1; pos <= 6; pos++) if (m->court[team][pos] == pi) return true;
+    return false;
+}
+
+static int pos_of(Match *m, int team, int pi) {
+    for (int pos = 1; pos <= 6; pos++) if (m->court[team][pos] == pi) return pos;
+    return 6;
+}
+
+static V2 home_of(Match *m, int team, int pi) { return BASE[pos_of(m, team, pi)]; }
+
+static bool has_habit(const Player *p, int h) { return (p->habits >> h) & 1; }
+
+bool coach_knows(const Coach *c, int pi, int habit) { return (c->known[pi] >> habit) & 1; }
+
+static void push_event(Match *m, int type, int team, const char *text) {
+    if (m->nevents >= 16) return;
+    Event *e = &m->events[m->nevents++];
+    e->type = type;
+    e->team = team;
+    snprintf(e->text, sizeof(e->text), "%s", text);
+}
+
+// 습관이 나왔다 → 상대 감독이 목격. 근거가 쌓이면 간파
+static void trigger(Match *m, int team, int pi, int habit) {
+    Coach *c = &T(1 - team)->coach;
+    if (coach_knows(c, pi, habit)) return;
+    c->evidence[pi][habit]++;
+    int need = 2 + (100 - c->tactics) / 12;
+    if (c->evidence[pi][habit] >= need) {
+        c->known[pi] |= 1 << habit;
+        char buf[80];
+        snprintf(buf, sizeof(buf), "분석 · %s의 '%s' 간파", P(team, pi)->name, HABITS[habit].name);
+        push_event(m, EV_SCOUT, 1 - team, buf);
+    }
+}
+
+static bool known(Match *m, int by_team, int pi, int habit) { return coach_knows(&T(by_team)->coach, pi, habit); }
+
+static void order_hit(Match *m, int t, int id, const char *text) {
+    Order *o = &m->orders[t][id];
+    if (!o->active || o->hit_rally == m->rally_no) return;
+    o->hit_rally = m->rally_no;
+    o->hits++;
+    char buf[80];
+    snprintf(buf, sizeof(buf), "지시 적중! %s", text);
+    push_event(m, EV_ORDER, t, buf);
+}
+
+static bool ord(Match *m, int t, int id) { return m->orders[t][id].active; }
+
+static Beat *beat(Match *m, int kind, int team, int pi, V3 to, float dur, float peak, const char *txt) {
+    Rally *r = m->cur;
+    if (r->nbeats >= MAX_BEATS) r->nbeats = MAX_BEATS - 1;
+    Beat *b = &r->beats[r->nbeats++];
+    memset(b, 0, sizeof(*b));
+    b->kind = kind; b->team = team; b->pi = pi; b->to = to; b->dur = dur; b->peak = peak;
+    b->blk_team = -1;
+    if (txt) snprintf(b->txt, sizeof(b->txt), "%s", txt);
+    return b;
+}
+
+static void mark_hl(Match *m, Beat *b, int kind, float prio) {
+    if (prio <= m->hl_best) return;
+    if (m->hl_beat >= 0) m->cur->beats[m->hl_beat].hl = HL_NONE;
+    b->hl = kind;
+    b->hlp = prio;
+    m->hl_beat = (int)(b - m->cur->beats);
+    m->hl_best = prio;
+}
+
+static void end_rally(Match *m, int w, const char *summary) {
+    m->cur->winner = w;
+    snprintf(m->cur->summary, sizeof(m->cur->summary), "%s", summary);
+}
+
+static int quality(float x) { return x >= 45 ? 3 : (x >= 30 ? 2 : 1); }
+
+static void score_mood(Match *m, int t, const Player *scorer) {
+    if (!(scorer->traits & TR_MOOD)) return;
+    for (int i = 0; i < 6; i++) player_add_conf(P(t, m->lineup[t][i]), 0.05f);
+}
+
+// ─────────────────────────────── 서브 목표
+
+static float serve_acc(Match *m, int s, int server) {
+    Player *sp = P(s, server);
+    return clampf(sp->a[A_SERVE_CTRL] / 100.0f * (0.5f + T(s)->coach.tactics / 200.0f) + ((sp->traits & TR_AIM_SERVE) ? 0.2f : 0.0f), 0, 1);
+}
+
+static V2 rcv_spot(Match *m, int team, int pi) {
+    int pos = pos_of(m, team, pi);
+    V2 v = BASE[pos];
+    int role = P(team, pi)->pos;
+    if (pos >= 2 && pos <= 4) return v2(role == POS_OH ? 5.0f : 1.3f, v.y);
+    return v2(6.6f, v.y);
+}
+
+static int receivers(Match *m, int team, int out[6]) {
+    int n = 0;
+    for (int pos = 1; pos <= 6; pos++) {
+        int pi = m->court[team][pos];
+        int role = P(team, pi)->pos;
+        if (role == POS_L || role == POS_OH || (role == POS_OP && (pos == 1 || pos >= 5))) out[n++] = pi;
+    }
+    return n;
+}
+
+static int receiver_for_zone(Match *m, int team, int zone) {
+    V2 zv = zone < Z_COUNT ? SERVE_ZONE[zone] : v2(6.5f, 4.5f);
+    int rs[6], n = receivers(m, team, rs), best = -1;
+    float bd = 1e9f;
+    for (int i = 0; i < n; i++) {
+        float d = dist2(rcv_spot(m, team, rs[i]), zv) + randf() * 1.2f;
+        if (d < bd) { bd = d; best = rs[i]; }
+    }
+    return best >= 0 ? best : m->court[team][6];
+}
+
+static int seam_partner(Match *m, int team, int pi) {
+    V2 me = rcv_spot(m, team, pi);
+    int rs[6], n = receivers(m, team, rs), best = -1;
+    float bd = 1e9f;
+    for (int i = 0; i < n; i++) {
+        if (rs[i] == pi) continue;
+        float d = dist2(rcv_spot(m, team, rs[i]), me);
+        if (d < bd) { bd = d; best = rs[i]; }
+    }
+    return best;
+}
+
+// 감독 목적타: 리시브가 약한 선수 + 간파한 '강서브에 위축'
+static int pick_receiver(Match *m, int team, int srv_team, int server) {
+    Player *sp = P(srv_team, server);
+    float acc = serve_acc(m, srv_team, server);
+    int rs[6], n = receivers(m, team, rs);
+    if (n == 0) return m->court[team][6];
+    float w[6];
+    for (int i = 0; i < n; i++) {
+        Player *p = P(team, rs[i]);
+        float base = p->pos == POS_L ? 3.0f : (p->pos == POS_OH ? 2.2f : 0.4f);
+        float weak = clampf((100.0f - player_rating(p, A_RECEIVE, 0)) / 25.0f, 0.3f, 3.0f);
+        weak *= weak;
+        w[i] = lerpf(base, base * weak, acc);
+        if (has_habit(p, H_JUMP_SHY) && sp->serve_style == SV_SPIKE && known(m, srv_team, rs[i], H_JUMP_SHY)) w[i] *= 3.0f;
+    }
+    return rs[wpick(w, n)];
+}
+
+static int setter_for(Match *m, int team, int toucher) {
+    for (int pos = 1; pos <= 6; pos++) {
+        int pi = m->court[team][pos];
+        if (pi != toucher && P(team, pi)->pos == POS_S) return pi;
+    }
+    int lib = T(team)->libero;
+    if (lib != toucher && on_court(m, team, lib)) return lib;
+    static const int order[6] = {6, 5, 1, 2, 4, 3};
+    for (int i = 0; i < 6; i++) {
+        int pi = m->court[team][order[i]];
+        if (pi != toucher) return pi;
+    }
+    return toucher;
+}
+
+// ─────────────────────────────── 세터 / 블로킹 / 공격 선택
+
+typedef struct { int pi, kind, habit; } HitPick;
+
+// 세터의 공격수 선택: 포지션·리시브 질 × 감독 템포/에이스 의존 × 컨디션 × 세터 습관 × 상대 마크 회피 × 지시
+static HitPick pick_hitter(Match *m, int team, int setter, int q) {
+    Coach *coach = &T(team)->coach;
+    Player *sp = P(team, setter);
+    int opp_focus = T(1 - team)->coach.focus;
+    float fast = 0.5f + coach->tempo;
+    int opi[9], okind[9];
+    float ow[9];
+    int n = 0;
+    for (int pos = 2; pos <= 4; pos++) {
+        int pi = m->court[team][pos];
+        int role = P(team, pi)->pos;
+        if (pi == setter) {
+            if (role == POS_S && q == 3) { opi[n] = pi; okind[n] = AK_DUMP; ow[n++] = 0.18f * ((sp->traits & TR_DUMP) ? 3.0f : 1.0f); }
+            continue;
+        }
+        if (role == POS_OH) { opi[n] = pi; okind[n] = AK_LEFT; ow[n++] = 3.0f + (q == 1 ? 1.5f : 0); }
+        else if (role == POS_OP) { opi[n] = pi; okind[n] = AK_RIGHT; ow[n++] = 3.0f + (q == 1 ? 1.0f : 0); }
+        else if (role == POS_MB) { static const float QW[3] = {0.15f, 1.2f, 2.6f}; opi[n] = pi; okind[n] = AK_QUICK; ow[n++] = QW[q - 1] * fast; }
+    }
+    if (q >= 2) {
+        static const int back[3] = {1, 5, 6};
+        for (int i = 0; i < 3; i++) {
+            int pi = m->court[team][back[i]];
+            if (pi == setter) continue;
+            Player *p = P(team, pi);
+            float bonus = (p->traits & TR_BACK_ATTACK) ? 2.0f : 1.0f;
+            if (p->pos == POS_OH) { opi[n] = pi; okind[n] = AK_PIPE; ow[n++] = (q == 3 ? 0.5f : 0.25f) * fast * bonus; }
+            else if (p->pos == POS_OP) { opi[n] = pi; okind[n] = AK_BACK; ow[n++] = (q == 3 ? 0.9f : 0.5f) * bonus; }
+        }
+    }
+    HitPick hp = {m->court[team][4], AK_LEFT, -1};
+    if (n == 0) return hp;
+    bool clutch = pressure(m) >= 1.0f && has_habit(sp, H_CLUTCH_ACE);
+    bool gq = q == 3 && has_habit(sp, H_GOOD_QUICK);
+    bool hh = has_habit(sp, H_HOT_HAND) && m->last_kill[team] >= 0;
+    int best = -1, bs = -1;
+    for (int i = 0; i < n; i++) if (P(team, opi[i])->a[A_SPIKE] > bs) { bs = P(team, opi[i])->a[A_SPIKE]; best = opi[i]; }
+    bool qj = false;   // 상대 미들의 '속공부터 뜬다'를 간파 → 날개로 흔든다
+    for (int pos = 2; pos <= 4; pos++) {
+        int bpi = m->court[1 - team][pos];
+        if (has_habit(P(1 - team, bpi), H_QUICK_JUMPER) && known(m, team, bpi, H_QUICK_JUMPER)) qj = true;
+    }
+    float ace_pow = 1.0f + coach->ace_reliance * 3.0f + pressure(m) * 1.5f;
+    for (int i = 0; i < n; i++) {
+        Player *p = P(team, opi[i]);
+        float w = ow[i] * powf(p->a[A_SPIKE] / 80.0f, ace_pow);
+        w *= 1.0f + p->confidence * 0.5f;
+        w *= player_fatigue(p);
+        if (opi[i] == opp_focus) w *= lerpf(1.0f, 0.55f, sp->a[A_IQ] / 100.0f);
+        if (opi[i] == m->avoid) w *= 0.5f;
+        if (clutch && opi[i] == best) w *= 4.0f;
+        if (gq && okind[i] == AK_QUICK) w *= 3.0f;
+        if (hh && opi[i] == m->last_kill[team]) w *= 2.5f;
+        if (qj) w *= okind[i] == AK_QUICK ? 0.4f : 1.2f;
+        if (ord(m, team, O_FEED) && opi[i] == m->orders[team][O_FEED].pi) w *= 3.0f;
+        if (ord(m, team, O_TEMPO)) w *= okind[i] == AK_QUICK ? 2.5f : (okind[i] == AK_PIPE ? 1.6f : 1.0f);
+        if (ord(m, team, O_DIG_UP) && okind[i] == AK_QUICK) w *= 0.6f;
+        ow[i] = w;
+    }
+    int k = wpick(ow, n);
+    hp.pi = opi[k];
+    hp.kind = okind[k];
+    if (clutch && hp.pi == best) hp.habit = H_CLUTCH_ACE;
+    else if (gq && hp.kind == AK_QUICK) hp.habit = H_GOOD_QUICK;
+    else if (hh && hp.pi == m->last_kill[team]) hp.habit = H_HOT_HAND;
+    if (hp.habit >= 0) trigger(m, team, setter, hp.habit);
+    return hp;
+}
+
+static int pick_blockers(Match *m, int def, int att, int hitter, float az, int hkind, float sq, int setter, int set_habit, int out[3]) {
+    Coach *coach = &T(def)->coach;
+    bool focused = hitter == coach->focus;
+    if ((set_habit == H_CLUTCH_ACE || set_habit == H_HOT_HAND) && known(m, def, setter, set_habit)) focused = true;
+    if (ord(m, def, O_FOCUS) && m->orders[def][O_FOCUS].pi == hitter) focused = true;
+    if (set_habit >= 0 && ord(m, def, O_COUNTER) && m->orders[def][O_COUNTER].pi == setter && m->orders[def][O_COUNTER].habit == set_habit)
+        focused = true;
+    int n = 1;
+    float p2 = (1.0f - sq) * 0.9f + (hkind == AK_QUICK ? 0.0f : 0.35f);
+    if (hkind != AK_QUICK) p2 += coach->block_commit ? -0.1f : 0.12f;
+    if (P(att, setter)->traits & TR_FAST_SET) p2 -= 0.12f;
+    if (focused) p2 += 0.35f;
+    if (ord(m, att, O_TEMPO)) p2 -= 0.25f;
+    if (randf() < p2) {
+        n++;
+        if (randf() < (1.0f - sq) * 0.5f + (focused ? 0.25f : 0.0f)) n++;
+    }
+    int lp[3];
+    float ld[3];
+    for (int i = 0; i < 3; i++) {
+        int pi = m->court[def][i + 2];
+        int role = P(def, pi)->pos;
+        float zf = (role == POS_OP || role == POS_S) ? 1.0f : (role == POS_OH ? 8.0f : 4.5f);
+        lp[i] = pi;
+        ld[i] = absf(match_world(def, 0.4f, zf, 0).z - az);
+    }
+    for (int i = 0; i < 3; i++)     // 레인 거리 순 정렬
+        for (int j = i + 1; j < 3; j++)
+            if (ld[j] < ld[i]) { float t = ld[i]; ld[i] = ld[j]; ld[j] = t; int u = lp[i]; lp[i] = lp[j]; lp[j] = u; }
+    for (int i = 0; i < n; i++) out[i] = lp[i];
+    return n;
+}
+
+typedef struct { int shot, dir, habit; } ShotPick;   // dir: 0 없음 1 크로스 2 직선
+
+static ShotPick pick_shot(Match *m, const Player *hp, int nb, float sq, int hkind, int ex) {
+    ShotPick r = {SH_POWER, 0, -1};
+    if (hkind == AK_DUMP) { r.shot = randf() < 0.5f ? SH_TIP : SH_PUSH; return r; }   // 세터 투: 페인트 또는 밀어넣기
+    if (has_habit(hp, H_CLUTCH_CROSS) && pressure(m) >= 1.0f && randf() < 0.9f) { r.dir = 1; r.habit = H_CLUTCH_CROSS; return r; }
+    if (has_habit(hp, H_FIRST_LINE) && ex == 0 && hkind != AK_QUICK && randf() < 0.75f) { r.dir = 2; r.habit = H_FIRST_LINE; return r; }
+    if (has_habit(hp, H_DOUBLE_TIP) && nb >= 2 && randf() < 0.5f) { r.shot = SH_TIP; r.habit = H_DOUBLE_TIP; return r; }
+    if (has_habit(hp, H_TIRED_ROLL) && hp->energy < 55 && randf() < 0.6f) { r.shot = SH_ROLL; r.habit = H_TIRED_ROLL; return r; }
+    float smart = hp->a[A_IQ] / 100.0f;
+    float w[4] = {
+        hp->tend[0] * (1.0f + sq * 0.3f),
+        hp->tend[1] * (1.0f + (1.0f - sq) * 1.2f),
+        hp->tend[2] * (1.0f + (nb - 1) * 0.6f * smart),
+        hp->tend[3] * (nb < 2 ? 0.3f : 1.0f + smart),
+    };
+    // 밀어넣기: 토스가 네트에 붙거나 블로커가 둘 이상일 때 손바닥으로 빈 곳에
+    float wp[5] = {w[0], w[1], w[2], w[3],
+                   0.03f + (nb >= 2 ? 0.05f : 0.0f) + (sq < 0.5f ? 0.07f : 0.0f) + (hp->a[A_TECHNIQUE] - 70) * 0.002f};
+    if (wp[4] < 0.01f) wp[4] = 0.01f;
+    r.shot = wpick(wp, 5);
+    if (r.shot == SH_POWER && hkind != AK_QUICK) r.dir = randf() < hp->cross ? 1 : 2;
+    return r;
+}
+
+static V3 attack_target(int def, V3 contact, int shot, int dir, int hkind) {
+    float sx = def == 0 ? -1.0f : 1.0f, z = contact.z;
+    if (shot == SH_TIP) return v3(sx * randf_range(0.8f, 2.6f), 0, clampf(z + randf_range(-1.5f, 1.5f), 0.4f, 8.6f));
+    if (shot == SH_ROLL) return v3(sx * randf_range(5.0f, 8.7f), 0, randf_range(0.4f, 8.6f));
+    if (shot == SH_PUSH) return v3(sx * randf_range(1.5f, 5.0f), 0, clampf(9.0f - z + randf_range(-2.0f, 2.0f), 0.4f, 8.6f));
+    if (hkind == AK_QUICK) return v3(sx * randf_range(0.8f, 4.0f), 0, clampf(z + randf_range(-2.5f, 2.5f), 0.3f, 8.7f));
+    if (dir == 2) return v3(sx * randf_range(4.0f, 8.7f), 0, clampf(z + randf_range(-0.9f, 0.9f), 0.3f, 8.7f));
+    return v3(sx * randf_range(2.5f, 7.8f), 0, clampf(9.0f - z + randf_range(-1.5f, 1.5f), 0.3f, 8.7f));
+}
+
+static bool in_list(const int *l, int n, int v) {
+    for (int i = 0; i < n; i++) if (l[i] == v) return true;
+    return false;
+}
+
+static int pick_digger(Match *m, int def, const int *blk, int nb, bool tip) {
+    int opi[6];
+    float w[6];
+    int n = 0;
+    for (int pos = 1; pos <= 6; pos++) {
+        int pi = m->court[def][pos];
+        if (in_list(blk, nb, pi)) continue;
+        int role = P(def, pi)->pos;
+        float x;
+        if (tip) { x = (pos >= 2 && pos <= 4) ? 2.0f : 0.8f; if (role == POS_S) x = 1.5f; }
+        else { x = (pos == 1 || pos >= 5) ? 1.5f : 0.6f; if (role == POS_L) x = 3.0f; else if (role == POS_S) x *= 0.4f; }
+        opi[n] = pi; w[n++] = x;
+    }
+    if (n == 0) return m->court[def][6];
+    return opi[wpick(w, n)];
+}
+
+static int nearest(Match *m, int team, V3 p, const int *ex, int nex) {
+    int best = -1;
+    float bd = 1e9f;
+    for (int pos = 1; pos <= 6; pos++) {
+        int pi = m->court[team][pos];
+        if (in_list(ex, nex, pi)) continue;
+        float d = dist3(match_world(team, BASE[pos].x, BASE[pos].y, 0), p);
+        if (d < bd) { bd = d; best = pi; }
+    }
+    return best;
+}
+
+static float avg_dig(Match *m, int team) {
+    static const int back[3] = {1, 5, 6};
+    float s = 0;
+    for (int i = 0; i < 3; i++) s += player_rating(P(team, m->court[team][back[i]]), A_DIG, 0) + T(team)->staff[A_DIG];
+    return s / 3.0f;
+}
+
+// ─────────────────────────────── 랠리
+
+static void rally_loop(Match *m, int team, int toucher, int q, int first_kind);
+
+void match_sim_rally(Match *m, Rally *r) {
+    memset(r, 0, sizeof(*r));
+    m->cur = r;
+    m->rally_no++;
+    m->hl_beat = -1;
+    m->hl_best = 0;
+    m->avoid = -1;
+    match_court_of(m, 0, m->court[0]);
+    match_court_of(m, 1, m->court[1]);
+    memcpy(r->lineup, m->court, sizeof(r->lineup));
+    int s = m->serving, rv = 1 - s;
+    int server = m->court[s][1];
+    Player *sp = P(s, server);
+    Coach *coach = &T(s)->coach;
+    char buf[72];
+
+    // 서브 종류 (습관: 범실 뒤엔 넣는 서브)
+    int style = sp->serve_style;
+    bool safe = sp->last_serve == 1 && has_habit(sp, H_SAFE_AFTER_ERR);
+    if (safe) { style = SV_FLOAT; trigger(m, s, server, H_SAFE_AFTER_ERR); }
+    const ServeStyle *sty = &SERVE_STYLE[style];
+
+    // 목표: 습관 > 작전판 > 감독 목적타 > 서버 본인의 구역 선호
+    int receiver = -1, zone = -1;
+    bool same = sp->last_serve == 2 && has_habit(sp, H_SAME_TARGET) && sp->last_target >= 0 && on_court(m, rv, sp->last_target);
+    if (same) { receiver = sp->last_target; zone = Z_AIM; trigger(m, s, server, H_SAME_TARGET); }
+    else if (m->plan_pi[s] >= 0 && on_court(m, rv, m->plan_pi[s]) && randf() < serve_acc(m, s, server) + 0.2f) {
+        receiver = m->plan_pi[s]; zone = Z_AIM;
+    } else if (m->plan_zone[s] >= 0 && randf() < serve_acc(m, s, server) + 0.25f) {
+        zone = m->plan_zone[s]; receiver = receiver_for_zone(m, rv, zone);
+    } else if (m->plan_pi[s] < 0 && m->plan_zone[s] < 0 && coach->serve_weak && randf() < serve_acc(m, s, server)) {
+        receiver = pick_receiver(m, rv, s, server); zone = Z_AIM;
+    } else {
+        zone = wpick(sp->zones, Z_COUNT);
+        receiver = receiver_for_zone(m, rv, zone);
+    }
+    if (ord(m, s, O_SERVE_TARGET) && !same && on_court(m, rv, m->orders[s][O_SERVE_TARGET].pi)) {
+        receiver = m->orders[s][O_SERVE_TARGET].pi; zone = Z_AIM;
+    }
+    Player *rp = P(rv, receiver);
+    V2 hz = rcv_spot(m, rv, receiver), spot;
+    if (zone == Z_AIM) spot = v2(clampf(hz.x + randf_range(-0.8f, 1.0f), 3.0f, 8.6f), clampf(hz.y + randf_range(-1, 1), 0.5f, 8.5f));
+    else if (zone == Z_SHORT) spot = v2(randf_range(2.6f, 4.0f), clampf(hz.y + randf_range(-1, 1), 1.0f, 8.0f));
+    else if (zone == Z_SEAM) {
+        int other = seam_partner(m, rv, receiver);
+        V2 oz = other >= 0 ? rcv_spot(m, rv, other) : hz;
+        spot = v2((hz.x + oz.x) * 0.5f + randf_range(-0.4f, 0.4f), (hz.y + oz.y) * 0.5f + randf_range(-0.4f, 0.4f));
+    } else spot = v2(SERVE_ZONE[zone].x + randf_range(-0.6f, 0.5f), SERVE_ZONE[zone].y + randf_range(-0.8f, 0.8f));
+
+    float serve_z = randf_range(1.2f, 7.8f);
+    float start_d = sp->serve_spot + (style == SV_SPIKE ? 2.2f : (style == SV_JFLOAT ? 1.2f : 0.0f));
+    V3 contact = match_world(s, sp->serve_spot, serve_z, sty->h + (sp->height - 180.0f) * 0.01f);
+    r->server = server; r->serving = s; r->serve_style = style; r->routine = sp->routine;
+    r->serve_pos = match_world(s, start_d, serve_z, 0);
+    r->serve_contact = contact;
+
+    // 위력 vs 리시브
+    float sv_pow = R(m, s, server, A_SERVE_POWER), sv_ctl = R(m, s, server, A_SERVE_CTRL), sv_flt = R(m, s, server, A_FLOAT_MOVE);
+    float S = style == SV_SPIKE ? sv_pow * 0.75f + sv_ctl * 0.25f
+            : style == SV_JFLOAT ? sv_pow * 0.3f + sv_ctl * 0.35f + sv_flt * 0.35f
+            : sv_pow * 0.15f + sv_ctl * 0.45f + sv_flt * 0.4f - 5.0f;
+    float risk = coach->serve_risk + ((sp->traits & TR_POWER_SERVE) ? 0.15f : 0.0f);
+    risk = clampf(risk - pressure(m) * 0.15f, 0, 1);
+    if (safe) risk = 0;
+    if (ord(m, s, O_SERVE_HARD)) { risk = minf(1, risk + 0.3f); S += 6; }
+    bool targeted = ord(m, s, O_SERVE_TARGET) && m->orders[s][O_SERVE_TARGET].pi == receiver;
+    float Rr = R(m, rv, receiver, A_RECEIVE) - (targeted ? 10.0f : 0.0f);
+    if (style == SV_SPIKE && has_habit(rp, H_JUMP_SHY)) { Rr -= 10; trigger(m, rv, receiver, H_JUMP_SHY); }
+    if ((safe && known(m, rv, server, H_SAFE_AFTER_ERR)) || (same && known(m, rv, server, H_SAME_TARGET))) Rr += 10;
+    float p_err = clampf(sty->err + risk * 0.08f - (sv_ctl - 70) * 0.002f + (zone == Z_SHORT ? 0.03f : 0), 0.02f, 0.22f);
+    float p_ace = clampf(sty->ace + risk * 0.04f + (S - Rr) * 0.003f + (zone == Z_SEAM ? 0.03f : 0), 0.01f, 0.2f);
+    if (ord(m, s, O_SERVE_SAFE)) { p_err *= 0.35f; p_ace *= 0.7f; }
+    float wob = style == SV_SPIKE ? 0.0f : (sp->a[A_FLOAT_MOVE] / 100.0f) * (style == SV_FLOAT ? 0.35f : 0.28f);
+    char stxt[60];
+    snprintf(stxt, sizeof(stxt), "%s %s", sp->name, sty->name);
+    player_spend(sp, sty->cost, T(s)->staff[A_STAMINA]);
+    sp->last_target = receiver;
+    float dur = sty->dur + (zone == Z_SHORT ? 0.1f : 0.0f);
+    float peak = sty->peak - (zone == Z_SHORT ? 0.4f : 0.0f);
+    float roll = randf();
+
+    if (roll < p_err) {
+        sp->st_err++;
+        player_add_conf(sp, -0.12f);
+        sp->last_serve = 1;
+        Beat *b;
+        if (randf() < (zone == Z_SHORT ? 0.7f : 0.45f)) {
+            float nz = clampf(serve_z + randf_range(-1.5f, 1.5f), 0.5f, 8.5f);
+            b = beat(m, BK_SERVE, s, server, match_world(s, 0.15f, nz, 1.6f), dur * 0.75f, peak - 0.3f, stxt);
+            b->has_from = true; b->from = contact; b->wobble = wob;
+            beat(m, BK_LAND, -1, -1, match_world(s, 0.8f, nz, 0), 0.4f, 0, NULL);
+        } else {
+            float oz = randf_range(0.5f, 8.5f), od = randf_range(9.5f, 11.0f);
+            if (randf() < 0.3f) { oz = randf() < 0.5f ? -0.9f : 9.9f; od = randf_range(4.0f, 8.5f); }
+            b = beat(m, BK_SERVE, s, server, match_world(rv, od, oz, 0), dur + 0.05f, peak, stxt);
+            b->has_from = true; b->from = contact; b->wobble = wob;
+        }
+        snprintf(buf, sizeof(buf), "%s 서브 범실", sp->name);
+        end_rally(m, rv, buf);
+        return;
+    }
+
+    rp->st_rcv++;
+    if (roll < p_err + p_ace) {
+        V3 land = match_world(rv, spot.x, spot.y, 0);
+        Beat *b = beat(m, BK_SERVE, s, server, land, dur - 0.05f, peak, stxt);
+        b->has_from = true; b->from = contact; b->wobble = wob;
+        b->moves[b->nmoves++] = (Move){rv, receiver, v3(land.x, 0, land.z)};
+        const char *why = "";
+        if (zone == Z_SEAM) {
+            int other = seam_partner(m, rv, receiver);
+            if (other >= 0) b->moves[b->nmoves++] = (Move){rv, other, v3(land.x, 0, land.z)};
+            why = " (리시버 사이)";
+        }
+        sp->st_ace++; sp->st_pts++;
+        player_add_conf(sp, 0.15f);
+        player_add_conf(rp, -0.15f);
+        sp->last_serve = 2;
+        float ace_p = 2.6f + (style == SV_SPIKE ? 1.0f : 0.0f) + randf() * 1.2f;
+        if (targeted) { snprintf(buf, sizeof(buf), "%s 공략 — 서브 에이스", rp->name); order_hit(m, s, O_SERVE_TARGET, buf); ace_p += 2; }
+        else if (ord(m, s, O_SERVE_HARD)) { snprintf(buf, sizeof(buf), "%s 강서브 에이스", sp->name); order_hit(m, s, O_SERVE_HARD, buf); ace_p += 2; }
+        mark_hl(m, b, HL_ACE, ace_p);
+        snprintf(buf, sizeof(buf), "%s 서브 에이스%s", sp->name, why);
+        end_rally(m, s, buf);
+        return;
+    }
+
+    sp->last_serve = 3;
+    Beat *sb = beat(m, BK_SERVE, s, server, match_world(rv, spot.x, spot.y, 0.7f), dur, peak, stxt);
+    sb->has_from = true; sb->from = contact; sb->wobble = wob;
+    int q = quality(Rr * 0.6f - S * 0.35f - risk * 6.0f + randf() * 50.0f - (zone == Z_SEAM ? 6.0f : 0.0f));
+    if (q == 3) rp->st_rcv_good++;
+    else if (q == 1 && targeted) { snprintf(buf, sizeof(buf), "%s 리시브를 흔들었다", rp->name); order_hit(m, s, O_SERVE_TARGET, buf); }
+    player_spend(rp, 0.6f, T(rv)->staff[A_STAMINA]);
+    if (zone == Z_SHORT && (rp->pos == POS_OH || rp->pos == POS_OP)) m->avoid = receiver;   // 짧은 서브 받은 공격수는 준비가 늦다
+    rally_loop(m, rv, receiver, q, BK_PASS);
+}
+
+static void rally_loop(Match *m, int team, int toucher, int q, int first_kind) {
+    int att = team, touch = toucher, quality_ = q;
+    float dig_hl = 0;
+    char dig_txt[60] = "";
+    char buf[80];
+    for (int ex = 0; ex < 40; ex++) {
+        m->cur->exchanges = ex;
+        int def = 1 - att;
+        Player *tp = P(att, touch);
+        int setter = setter_for(m, att, touch);
+        Player *spp = P(att, setter);
+        float sbon = T(att)->staff[A_STAMINA];
+
+        // 1) 첫 터치 (리시브/디그) → 세터 쪽으로
+        V2 st = SET_SPOT;
+        if (quality_ == 2) { st.x += randf_range(0.3f, 1.4f); st.y += randf_range(-1, 1); }
+        else if (quality_ == 1) { st.x += randf_range(1.8f, 3.4f); st.y += randf_range(-1, 3); }
+        V3 set_pos = match_world(att, st.x, st.y, 2.5f);
+        char t1[60] = "";
+        if (dig_txt[0]) snprintf(t1, sizeof(t1), "%s", dig_txt);
+        else if (first_kind == BK_PASS && quality_ == 1) snprintf(t1, sizeof(t1), "%s 리시브가 흔들립니다", tp->name);
+        else if (first_kind == BK_DIG && quality_ >= 2) snprintf(t1, sizeof(t1), "%s 디그!", tp->name);
+        dig_txt[0] = 0;
+        Beat *fb = beat(m, first_kind, att, touch, set_pos, quality_ >= 2 ? 0.95f : 1.15f, quality_ >= 2 ? 4.6f : 5.6f, t1);
+        if (dig_hl > 0) { mark_hl(m, fb, HL_DIG, dig_hl); dig_hl = 0; }
+        player_spend(spp, 0.5f, sbon);
+
+        // 1-b) 찬스볼
+        if (quality_ == 1 && randf() < 0.32f - R(m, att, setter, A_SETTING) * 0.0015f) {
+            int recv = pick_digger(m, def, NULL, 0, false);
+            V2 dh = home_of(m, def, recv);
+            V3 fp = match_world(def, clampf(dh.x + randf_range(-1, 1), 3.5f, 8.0f), clampf(dh.y + randf_range(-1, 1), 0.8f, 8.2f), 0.7f);
+            beat(m, BK_FREE, att, setter, fp, 1.25f, 5.6f, "찬스볼");
+            att = def; touch = recv; quality_ = 3; first_kind = BK_PASS; m->avoid = -1;
+            continue;
+        }
+
+        // 2) 토스
+        HitPick h = pick_hitter(m, att, setter, quality_);
+        m->avoid = -1;
+        int hitter = h.pi, hkind = h.kind, set_habit = h.habit;
+        Player *hp = P(att, hitter);
+        float set_r = R(m, att, setter, A_SETTING);
+        float sq = clampf((quality_ * 25.0f + set_r * 0.4f + randf() * 20.0f - 50.0f) / 80.0f, 0, 1);
+        V3 spot = ATTACK_SPOT[hkind];
+        float noise = 1.0f - sq;
+        float a_d = spot.x + randf_range(0, noise * 1.4f);
+        float a_z = clampf(spot.y + randf_range(-noise, noise) * 1.2f, 0.4f, 8.6f);
+        V3 contact = match_world(att, a_d, a_z, spot.z + (player_attack_reach(hp) - 300.0f) * 0.01f);
+        if (hkind == AK_DUMP) contact = set_pos;
+        else {
+            float sdur = 0.45f, speak = 3.3f;
+            if (hkind == AK_PIPE || hkind == AK_BACK) { sdur = 0.75f; speak = 4.4f; }
+            else if (hkind != AK_QUICK) { sdur = 0.95f; speak = 5.2f; }
+            if (quality_ == 1) sdur += 0.15f;
+            Beat *sb2 = beat(m, BK_SET, att, setter, contact, sdur, speak, NULL);
+            sb2->akind = hkind;
+        }
+
+        // 3) 블로킹
+        bool focus_order = ord(m, def, O_FOCUS) && m->orders[def][O_FOCUS].pi == hitter;
+        bool set_counter = set_habit >= 0 && ord(m, def, O_COUNTER) && m->orders[def][O_COUNTER].pi == setter
+                           && m->orders[def][O_COUNTER].habit == set_habit;
+        bool fed = ord(m, att, O_FEED) && m->orders[att][O_FEED].pi == hitter;
+        int blockers[3];
+        int nb = pick_blockers(m, def, att, hitter, contact.z, hkind, sq, setter, set_habit, blockers);
+        float bsum = 0, rsum = 0, reach = 0, quick_bonus = 0;
+        for (int i = 0; i < nb; i++) {
+            Player *bp = P(def, blockers[i]);
+            bsum += R(m, def, blockers[i], A_BLOCK);
+            rsum += player_rating(bp, A_READ, 0);
+            reach += player_block_reach(bp);
+            player_spend(bp, 2.0f, T(def)->staff[A_STAMINA]);
+            if (has_habit(bp, H_QUICK_JUMPER)) {
+                if (hkind == AK_QUICK) { quick_bonus += 10; trigger(m, def, blockers[i], H_QUICK_JUMPER); }
+                else quick_bonus -= 6;
+            }
+        }
+        float B = bsum / nb + (nb - 1) * 8.0f + (reach / nb - 290.0f) * 0.4f + quick_bonus;
+        if (hkind == AK_QUICK) {
+            B += (rsum / nb - 65.0f) * 0.2f + (T(def)->coach.block_commit ? 8.0f : -4.0f);
+            if (set_habit == H_GOOD_QUICK && known(m, def, setter, set_habit)) B += 10;
+            if (set_habit == H_GOOD_QUICK && set_counter) B += 10;
+        }
+
+        // 4) 공격
+        float A = R(m, att, hitter, A_SPIKE) + sq * 15.0f + (player_attack_reach(hp) - 300.0f) * 0.4f;
+        if (hkind == AK_DUMP) A -= 12;
+        else if (hkind == AK_PIPE || hkind == AK_BACK) A -= 4;
+        if (hp->lefty && (hkind == AK_RIGHT || hkind == AK_BACK)) A += 4;
+        float D = avg_dig(m, def);
+        float tech = R(m, att, hitter, A_TECHNIQUE);
+        ShotPick sh = pick_shot(m, hp, nb, sq, hkind, ex);
+        bool read_it = false;
+        if (sh.habit >= 0) { trigger(m, att, hitter, sh.habit); read_it = known(m, def, hitter, sh.habit); }
+        bool atk_counter = sh.habit >= 0 && ord(m, def, O_COUNTER) && m->orders[def][O_COUNTER].pi == hitter
+                           && m->orders[def][O_COUNTER].habit == sh.habit;
+        if (atk_counter) { read_it = true; D += 20; }
+        if (read_it) D += 14;
+        if (ord(m, def, O_DIG_UP)) D += 12;
+        hp->st_att++;
+        player_spend(hp, 3.2f * (fed ? 1.7f : 1.0f), sbon);
+        char atxt[60];
+        if (sh.shot == SH_ROLL && hkind != AK_DUMP) snprintf(atxt, sizeof(atxt), "%s 연타", hp->name);
+        else if (sh.shot == SH_TIP && hkind != AK_DUMP) snprintf(atxt, sizeof(atxt), "%s 페인트", hp->name);
+        else if (sh.shot == SH_PUSH) snprintf(atxt, sizeof(atxt), "%s 밀어넣기", hp->name);
+        else if (sh.shot == SH_POWER && hkind != AK_QUICK && hkind != AK_DUMP)
+            snprintf(atxt, sizeof(atxt), "%s %s", hp->name, sh.dir == 1 ? "크로스" : "직선");
+        else snprintf(atxt, sizeof(atxt), "%s %s", hp->name, KIND_NAME[hkind]);
+        V3 target = attack_target(def, contact, sh.shot, sh.dir, hkind);
+
+        float p_err, p_stuff, p_touch, p_kill;
+        if (sh.shot == SH_ROLL) { p_err = 0.04f; p_stuff = 0.03f; p_touch = 0.05f; p_kill = clampf(0.22f + (tech - D) * 0.004f + (nb - 1) * 0.04f, 0.1f, 0.45f); }
+        else if (sh.shot == SH_TIP) { p_err = 0.03f; p_stuff = 0.02f; p_touch = 0.03f; p_kill = clampf(0.24f + (tech - D) * 0.004f + (nb - 1) * 0.05f, 0.1f, 0.5f); }
+        else if (sh.shot == SH_PUSH) {
+            p_err = 0.04f; p_stuff = 0.07f; p_touch = 0.04f;
+            p_kill = clampf(0.27f + (tech - B) * 0.003f + (tech - D) * 0.002f + (nb >= 2 ? 0.03f : 0.0f), 0.12f, 0.5f);
+        }
+        else if (sh.shot == SH_TOOL) { p_err = clampf(0.16f - (tech - 70) * 0.003f, 0.06f, 0.25f); p_stuff = 0.06f; p_touch = 0; p_kill = clampf(0.36f + (tech - B) * 0.005f, 0.15f, 0.6f); }
+        else {
+            p_err = clampf(0.08f - sq * 0.04f + (B - A) * 0.001f + (sh.dir == 2 ? 0.015f : 0), 0.03f, 0.16f);
+            p_stuff = clampf(0.075f + (B - A) * 0.004f + (nb - 1) * 0.03f - (sh.dir == 2 ? 0.02f : 0), 0.02f, 0.22f);
+            p_touch = 0.1f + (nb - 1) * 0.03f;
+            p_kill = clampf(0.29f + (A - B) * 0.005f + (A - D) * 0.002f + sq * 0.08f, 0.15f, 0.6f);
+        }
+        if (read_it) p_kill -= 0.08f;
+        if (atk_counter) p_kill -= 0.12f;
+        if (fed) A += 12;
+        if (focus_order) B += 12;
+        if (ord(m, att, O_TEMPO) && (hkind == AK_QUICK || hkind == AK_PIPE)) A += 10;
+        if (ex >= 6) p_kill += 0.1f;
+        V3 bc = v3(def == 1 ? 0.25f : -0.25f, NET_H + 0.7f, contact.z);
+        float adur = hkind == AK_DUMP ? 0.6f : 0.32f, apeak = hkind == AK_DUMP ? 3.0f : 0.0f;
+        float roll = randf();
+#define SET_BLK(bt) do { (bt)->blk_team = def; (bt)->nblk = nb; for (int _i = 0; _i < nb; _i++) (bt)->blk[_i] = blockers[_i]; \
+                             (bt)->shot = sh.shot; (bt)->akind = hkind; } while (0)
+
+        // ── 범실
+        if (roll < p_err) {
+            hp->st_err++;
+            player_add_conf(hp, -0.18f);
+            Beat *eb;
+            if (sh.shot != SH_POWER || randf() < 0.55f) {
+                float oz = target.z + randf_range(-0.5f, 0.5f), ox = target.x + (target.x < 0 ? -1 : 1) * randf_range(2.0f, 4.0f);
+                if (sh.dir == 2 || randf() < 0.4f) { oz = target.z < 4.5f ? -1.0f : 10.0f; ox = target.x; }
+                eb = beat(m, BK_ATTACK, att, hitter, v3(ox, 0, oz), 0.45f, apeak, atxt);
+            } else {
+                eb = beat(m, BK_ATTACK, att, hitter, match_world(att, 0.15f, a_z, 1.5f), 0.25f, 0, atxt);
+                beat(m, BK_LAND, -1, -1, match_world(att, 0.7f, a_z, 0), 0.4f, 0, NULL);
+            }
+            SET_BLK(eb);
+            if (focus_order) { snprintf(buf, sizeof(buf), "%s 압박 — 공격 범실 유도", hp->name); order_hit(m, def, O_FOCUS, buf); }
+            snprintf(buf, sizeof(buf), "%s 공격 범실", hp->name);
+            end_rally(m, def, buf);
+            return;
+        }
+        roll -= p_err;
+
+        // ── 블로킹 득점
+        if (roll < p_stuff) {
+            int mb = blockers[0];
+            Player *bp = P(def, mb);
+            Beat *ab = beat(m, BK_ATTACK, att, hitter, bc, 0.16f, 0, atxt);
+            SET_BLK(ab);
+            V3 land = match_world(att, randf_range(0.6f, 3.5f), clampf(a_z + randf_range(-1.5f, 1.5f), 0.3f, 8.7f), 0);
+            snprintf(buf, sizeof(buf), "%s 블로킹!", bp->name);
+            Beat *lb = beat(m, BK_BLOCK, def, mb, land, 0.45f, 3.2f, buf);
+            bp->st_block++; bp->st_pts++;
+            player_add_conf(bp, 0.15f);
+            player_add_conf(hp, -0.1f);
+            score_mood(m, def, bp);
+            float bprio = 3.2f + randf() * 1.5f;
+            if (focus_order) { snprintf(buf, sizeof(buf), "%s 봉쇄 — %s 블로킹", hp->name, bp->name); order_hit(m, def, O_FOCUS, buf); bprio += 2; }
+            else if (set_counter) { snprintf(buf, sizeof(buf), "토스를 읽었다 — %s 블로킹", bp->name); order_hit(m, def, O_COUNTER, buf); bprio += 2; }
+            mark_hl(m, lb, HL_BLOCK, bprio);
+            snprintf(buf, sizeof(buf), "%s 블로킹 득점", bp->name);
+            end_rally(m, def, buf);
+            return;
+        }
+        roll -= p_stuff;
+
+        // ── 득점
+        if (roll < p_kill) {
+            Beat *kb;
+            V3 land = target;
+            if (sh.shot == SH_TIP) kb = beat(m, BK_ATTACK, att, hitter, land, 0.55f, 3.1f, atxt);
+            else if (sh.shot == SH_ROLL) kb = beat(m, BK_ATTACK, att, hitter, land, 0.6f, 3.7f, atxt);
+            else if (sh.shot == SH_PUSH) kb = beat(m, BK_ATTACK, att, hitter, land, 0.45f, 3.0f, atxt);
+            else if (sh.shot == SH_TOOL) {
+                kb = beat(m, BK_ATTACK, att, hitter, bc, 0.16f, 0, atxt);
+                land = match_world(def, randf_range(5.0f, 11.0f), randf() < 0.5f ? -1.6f : 10.6f, 0);
+                beat(m, BK_DEFLECT, -1, -1, land, 0.6f, 3.6f, "블로킹 맞고 아웃!");
+            } else kb = beat(m, BK_ATTACK, att, hitter, land, adur, apeak, atxt);
+            SET_BLK(kb);
+            int nd = nearest(m, def, land, blockers, nb);
+            if (nd >= 0 && sh.shot != SH_TOOL) kb->moves[kb->nmoves++] = (Move){def, nd, v3(land.x, 0, land.z)};
+            hp->st_kill++; hp->st_pts++;
+            player_add_conf(hp, 0.12f);
+            m->last_kill[att] = hitter;
+            score_mood(m, att, hp);
+            Coach *dc = &T(def)->coach;    // 상대 감독 분석: 주포 파악
+            dc->opp_kills[hitter]++;
+            if (!dc->focus_manual && randf() * 100 <= dc->tactics) {
+                int best = -1, bk = 2;
+                for (int i = 0; i < MAX_ROSTER; i++) if (dc->opp_kills[i] > bk) { bk = dc->opp_kills[i]; best = i; }
+                if (best >= 0) dc->focus = best;
+            }
+            float prio = (ex >= 2 ? 3.0f : 0) + (hp->a[A_SPIKE] >= 88 ? 2.0f : 0) + (sq > 0.8f ? 1.0f : 0) + randf() * 1.5f;
+            if (sh.shot == SH_TOOL) prio = 2.5f + randf() * 1.5f;
+            else if (sh.shot != SH_POWER) prio = (ex >= 2 ? 3.0f : 0) + randf() * 1.5f;
+            if (fed) { snprintf(buf, sizeof(buf), "%s 해결!", hp->name); order_hit(m, att, O_FEED, buf); prio += 2.5f; }
+            else if (ord(m, att, O_TEMPO) && (hkind == AK_QUICK || hkind == AK_PIPE)) {
+                snprintf(buf, sizeof(buf), "%s %s 성공", hp->name, KIND_NAME[hkind]); order_hit(m, att, O_TEMPO, buf); prio += 1.5f;
+            }
+            mark_hl(m, kb, HL_SPIKE, prio);
+            if (sh.shot == SH_TOOL) snprintf(buf, sizeof(buf), "%s 블로킹 맞고 아웃 득점", hp->name);
+            else if (sh.shot == SH_ROLL) snprintf(buf, sizeof(buf), "%s 연타 득점", hp->name);
+            else if (sh.shot == SH_PUSH) snprintf(buf, sizeof(buf), "%s 밀어넣기 득점", hp->name);
+            else if (sh.shot == SH_TIP && hkind != AK_DUMP) snprintf(buf, sizeof(buf), "%s 페인트 득점", hp->name);
+            else if (hkind == AK_QUICK || hkind == AK_DUMP) snprintf(buf, sizeof(buf), "%s %s 득점", hp->name, KIND_NAME[hkind]);
+            else snprintf(buf, sizeof(buf), "%s %s %s 득점", hp->name, sh.dir == 1 ? "크로스" : "직선", KIND_NAME[hkind]);
+            end_rally(m, att, buf);
+            return;
+        }
+        roll -= p_kill;
+
+        // ── 블로킹 터치 → 수비가 쉬워진다
+        if (roll < p_touch) {
+            int digger = nearest(m, def, target, blockers, nb);
+            Beat *ab2 = beat(m, BK_ATTACK, att, hitter, bc, 0.16f, 0, atxt);
+            SET_BLK(ab2);
+            beat(m, BK_TOUCH, def, blockers[0], v3(target.x, 0.6f, target.z), 0.65f, 3.8f, "블로킹 터치");
+            P(def, digger)->st_dig++;
+            att = def; touch = digger; quality_ = randf() < 0.6f ? 3 : 2; first_kind = BK_DIG;
+            continue;
+        }
+
+        // ── 수비 성공 → 공수 교대 (코스에 가장 가까운 수비수)
+        int dg = nearest(m, def, target, blockers, nb);
+        Player *dp = P(def, dg);
+        V3 dig_pt = v3(target.x, sh.shot == SH_POWER ? 0.55f : randf_range(0.6f, 1.7f), target.z);   // 연타·페인트는 높게 온다
+        Beat *db = sh.shot == SH_POWER ? beat(m, BK_ATTACK, att, hitter, dig_pt, adur + 0.06f, apeak, atxt)
+                                       : beat(m, BK_ATTACK, att, hitter, dig_pt, 0.6f, 3.3f, atxt);
+        SET_BLK(db);
+        float heat = sh.shot == SH_POWER ? A : tech * 0.7f;
+        if (read_it) { heat -= 12; snprintf(dig_txt, sizeof(dig_txt), "%s, 코스를 읽었다!", dp->name); }
+        if (ord(m, def, O_DIG_UP)) heat -= 6;
+        int dq = quality(R(m, def, dg, A_DIG) * 0.6f - heat * 0.3f + randf() * 50.0f - 8.0f);
+        dp->st_dig++;
+        player_spend(dp, 0.8f, T(def)->staff[A_STAMINA]);
+        if (sh.shot == SH_POWER && A >= 85 && dp->a[A_DIG] >= 78 && dq >= 2) { dig_hl = 3.0f + randf() * 1.6f; player_add_conf(dp, 0.06f); }
+        if (atk_counter && dq >= 2) {
+            snprintf(buf, sizeof(buf), "%s의 '%s'을 읽었다", hp->name, HABITS[sh.habit].name);
+            order_hit(m, def, O_COUNTER, buf);
+            dig_hl = maxf(dig_hl, 4.6f);
+        }
+        att = def; touch = dg; quality_ = dq; first_kind = BK_DIG;
+    }
+    end_rally(m, att, "랠리 종료");
+}
+
+// ─────────────────────────────── 점수 · 세트
+
+static float value_now(const Team *t, int i) {
+    const Player *p = &t->roster[i];
+    return player_ovr(p) * player_fatigue(p) * (1.0f + p->confidence * 0.1f);
+}
+
+static int best_bench(const Team *t, int position, const int *ex, int nex) {
+    int best = -1;
+    float bv = -1;
+    for (int i = 0; i < t->n; i++) {
+        if (in_list(ex, nex, i) || i == t->libero || t->roster[i].pos != position) continue;
+        float v = value_now(t, i);
+        if (v > bv) { bv = v; best = i; }
+    }
+    return best;
+}
+
+static void start_set_lineups(Match *m) {
+    for (int t = 0; t < 2; t++) {
+        Team *tm = T(t);
+        int ex[12], nex = 0;
+        for (int i = 0; i < 6; i++) ex[nex++] = tm->starters[i];
+        for (int i = 0; i < 6; i++) {
+            int s = tm->starters[i];
+            int alt = best_bench(tm, tm->roster[s].pos, ex, nex);
+            if (alt >= 0 && value_now(tm, alt) > value_now(tm, s) * 1.08f) { m->lineup[t][i] = alt; ex[nex++] = alt; }
+            else m->lineup[t][i] = s;
+        }
+    }
+}
+
+void match_init(Match *m, uint32_t seed) {
+    memset(m, 0, sizeof(*m));
+    rng_seed(seed);
+    build_teams(&m->teams[0], &m->teams[1]);
+    for (int t = 0; t < 2; t++) {
+        m->plan_zone[t] = -1;
+        m->plan_pi[t] = -1;
+        m->last_kill[t] = -1;
+    }
+    m->set_no = 1;
+    m->winner = -1;
+    m->first_server = randi_range(0, 1);
+    m->serving = m->first_server;
+    m->human = 0;
+    start_set_lineups(m);
+}
+
+static bool lineup_has(Match *m, int t, int pi) {
+    for (int i = 0; i < 6; i++) if (m->lineup[t][i] == pi) return true;
+    return false;
+}
+
+PointInfo match_apply_point(Match *m, int w) {
+    PointInfo info = {false, false, -1};
+    m->score[w]++;
+    m->run[w]++;
+    m->run[1 - w] = 0;
+    for (int t = 0; t < 2; t++) {
+        for (int i = 0; i < T(t)->n; i++) {
+            Player *p = P(t, i);
+            p->confidence *= 0.97f;
+            if (lineup_has(m, t, i) || i == T(t)->libero) player_add_conf(p, t == w ? 0.02f : -0.015f);
+            else player_rest(p, 1.5f);
+        }
+        for (int k = 0; k < O_COUNT; k++) {
+            Order *o = &m->orders[t][k];
+            if (o->active && --o->left <= 0) o->active = false;
+        }
+    }
+    if (w != m->serving) {
+        int *r = m->lineup[w], first = r[0];
+        for (int i = 0; i < 5; i++) r[i] = r[i + 1];
+        r[5] = first;
+        m->serving = w;
+    }
+    int target = m->set_no == 5 ? 15 : 25;
+    if (m->score[w] >= target && m->score[w] - m->score[1 - w] >= 2) {
+        m->sets[w]++;
+        m->set_scores[m->nsets][0] = m->score[0];
+        m->set_scores[m->nsets][1] = m->score[1];
+        m->nsets++;
+        info.set_end = true;
+        info.set_winner = w;
+        if (m->sets[w] >= 3) { m->finished = true; m->winner = w; info.match_end = true; }
+        else {
+            m->set_no++;
+            m->score[0] = m->score[1] = 0;
+            m->run[0] = m->run[1] = 0;
+            m->last_kill[0] = m->last_kill[1] = -1;
+            memset(m->orders, 0, sizeof(m->orders));
+            for (int t = 0; t < 2; t++) {
+                Team *tm = T(t);
+                tm->timeouts_left = 2;
+                tm->subs_left = 6;
+                memset(tm->coach.opp_kills, 0, sizeof(tm->coach.opp_kills));
+                for (int i = 0; i < tm->n; i++) player_rest(&tm->roster[i], 25);
+            }
+            m->first_server = 1 - m->first_server;
+            m->serving = m->first_server;
+            start_set_lineups(m);
+        }
+    }
+    return info;
+}
+
+static void timeout_effect(Match *m, int t) {
+    Team *tm = T(t);
+    for (int i = 0; i < 6; i++) {
+        Player *p = P(t, m->lineup[t][i]);
+        player_add_conf(p, -p->confidence * 0.6f + tm->coach.motivation * 0.002f);
+        player_rest(p, 4);
+    }
+    player_add_conf(P(t, tm->libero), 0.1f);
+    for (int i = 0; i < 6; i++) P(1 - t, m->lineup[1 - t][i])->confidence *= 0.7f;
+}
+
+// 랠리 사이 감독 판단 (AI): 작전타임, 교체. 쌓인 이벤트(간파·지시 적중)도 함께 꺼낸다
+int match_coach_decisions(Match *m, Event *out, int max) {
+    if (!m->finished) {
+        for (int t = 0; t < 2; t++) {
+            Team *tm = T(t);
+            Coach *c = &tm->coach;
+            if ((t != m->human || m->auto_human) && m->run[1 - t] >= c->timeout_run && tm->timeouts_left > 0
+                && m->score[t] - m->score[1 - t] < 5) {
+                tm->timeouts_left--;
+                m->run[1 - t] = 0;
+                timeout_effect(m, t);
+                char buf[80];
+                snprintf(buf, sizeof(buf), "작전타임 · %s 감독", c->name);
+                push_event(m, EV_TIMEOUT, t, buf);
+            }
+            if (tm->subs_left > 0 && m->rally_no - m->last_sub[t] >= 15) {   // 교체는 최소 15랠리 간격
+                for (int i = 0; i < 6; i++) {
+                    int cur = m->lineup[t][i];
+                    Player *p = P(t, cur);
+                    bool tired = p->energy < c->sub_energy, slump = p->confidence < -0.7f;
+                    if (!(tired || slump)) continue;
+                    int alt = best_bench(tm, p->pos, m->lineup[t], 6);
+                    if (alt < 0 || value_now(tm, alt) < value_now(tm, cur) * 1.02f) continue;
+                    m->lineup[t][i] = alt;
+                    tm->subs_left--;
+                    m->last_sub[t] = m->rally_no;
+                    char buf[80];
+                    snprintf(buf, sizeof(buf), "교체(%s) · %s → %s", tired ? "체력" : "부진", p->name, P(t, alt)->name);
+                    push_event(m, EV_SUB, t, buf);
+                    m->events[m->nevents - 1].p_out = cur;
+                    m->events[m->nevents - 1].p_in = alt;
+                    break;
+                }
+            }
+        }
+    }
+    int n = mini(m->nevents, max);
+    memcpy(out, m->events, sizeof(Event) * n);
+    m->nevents = 0;
+    return n;
+}
+
+// ─────────────────────────────── 감독 지시 카드
+
+static void card(Card *c, int id, const char *cat, int pi, int habit, int dur) {
+    memset(c, 0, sizeof(*c));
+    c->id = id; c->cat = cat; c->pi = pi; c->habit = habit; c->dur = dur;
+}
+
+static int make_cards(Match *m, int t, bool clutch, Card out[3]) {
+    int o = 1 - t, c[7], oc[7];
+    match_court_of(m, t, c);
+    match_court_of(m, o, oc);
+    Coach *coach = &T(t)->coach;
+    Card pool[O_COUNT];
+    bool have[O_COUNT] = {0};
+    // 공격
+    int best = -1;
+    float bv = -1;
+    for (int pos = 1; pos <= 6; pos++) {
+        Player *p = P(t, c[pos]);
+        if (p->pos == POS_L || p->pos == POS_S) continue;
+        float v = player_rating(p, A_SPIKE, 0) * (1.0f + p->confidence * 0.3f);
+        if (v > bv) { bv = v; best = c[pos]; }
+    }
+    if (best >= 0) {
+        Player *bp = P(t, best);
+        card(&pool[O_FEED], O_FEED, "공격", best, -1, clutch ? 6 : 5);
+        snprintf(pool[O_FEED].title, 56, "%s에게 맡겨라", bp->name);
+        snprintf(pool[O_FEED].desc, 110, "토스를 %s에게 몰아준다. 공격력·자신감 상승", bp->name);
+        snprintf(pool[O_FEED].risk, 72, "%s의 체력이 빠르게 떨어진다", bp->name);
+        have[O_FEED] = true;
+    }
+    card(&pool[O_TEMPO], O_TEMPO, "공격", -1, -1, 5);
+    snprintf(pool[O_TEMPO].title, 56, "빠른 배구로 흔들어라");
+    snprintf(pool[O_TEMPO].desc, 110, "속공·파이프 비중을 높여 블로커를 떼어낸다");
+    snprintf(pool[O_TEMPO].risk, 72, "리시브가 흔들리면 무리");
+    have[O_TEMPO] = true;
+    // 서브
+    int weak = -1;
+    float wv = 999;
+    for (int pos = 1; pos <= 6; pos++) {
+        Player *p = P(o, oc[pos]);
+        if (!(p->pos == POS_L || p->pos == POS_OH || (p->pos == POS_OP && (pos == 1 || pos >= 5)))) continue;
+        float v = player_rating(p, A_RECEIVE, 0);
+        if (has_habit(p, H_JUMP_SHY) && coach_knows(coach, oc[pos], H_JUMP_SHY)) v -= 15;
+        if (v < wv) { wv = v; weak = oc[pos]; }
+    }
+    if (weak >= 0) {
+        Player *wp = P(o, weak);
+        bool shy = has_habit(wp, H_JUMP_SHY) && coach_knows(coach, weak, H_JUMP_SHY);
+        card(&pool[O_SERVE_TARGET], O_SERVE_TARGET, "서브", weak, -1, 5);
+        snprintf(pool[O_SERVE_TARGET].title, 56, "목적타: %s", wp->name);
+        snprintf(pool[O_SERVE_TARGET].desc, 110, "서브를 %s에게 집중한다%s", wp->name, shy ? " ('강서브에 위축' 간파)" : "");
+        snprintf(pool[O_SERVE_TARGET].risk, 72, "서브 코스가 읽힐 수 있다");
+        have[O_SERVE_TARGET] = true;
+    }
+    card(&pool[O_SERVE_SAFE], O_SERVE_SAFE, "서브", -1, -1, 5);
+    snprintf(pool[O_SERVE_SAFE].title, 56, "서브는 넣고 보자");
+    snprintf(pool[O_SERVE_SAFE].desc, 110, "서브 범실을 크게 줄인다");
+    snprintf(pool[O_SERVE_SAFE].risk, 72, "서브 에이스가 줄어든다");
+    have[O_SERVE_SAFE] = true;
+    card(&pool[O_SERVE_HARD], O_SERVE_HARD, "서브", -1, -1, 5);
+    snprintf(pool[O_SERVE_HARD].title, 56, "강서브로 밀어붙여라");
+    snprintf(pool[O_SERVE_HARD].desc, 110, "서브 에이스와 리시브 흔들기를 노린다");
+    snprintf(pool[O_SERVE_HARD].risk, 72, "서브 범실이 늘어난다");
+    have[O_SERVE_HARD] = true;
+    // 수비: 간파했거나 징후가 보인 상대 습관
+    int cpi = -1, ch = -1;
+    bool ck = false;
+    for (int pos = 1; pos <= 6 && !ck; pos++) {
+        int pi = oc[pos];
+        for (int h = 0; h < H_COUNT; h++) {
+            if (!has_habit(P(o, pi), h)) continue;
+            if (strcmp(HABITS[h].role, "공격") && strcmp(HABITS[h].role, "토스")) continue;
+            bool k = coach_knows(coach, pi, h);
+            if (k || coach->evidence[pi][h] >= 1) {
+                if (cpi < 0 || (k && !ck)) { cpi = pi; ch = h; ck = k; }
+            }
+        }
+    }
+    if (cpi >= 0) {
+        card(&pool[O_COUNTER], O_COUNTER, "수비", cpi, ch, 99);
+        snprintf(pool[O_COUNTER].title, 56, "%s '%s' 대비", P(o, cpi)->name, HABITS[ch].name);
+        snprintf(pool[O_COUNTER].desc, 110, "%s — %s", ck ? "분석 완료" : "징후 포착, 확신은 없다", HABITS[ch].counter);
+        snprintf(pool[O_COUNTER].risk, 72, "다른 공격엔 대비가 느슨해진다");
+        have[O_COUNTER] = true;
+    }
+    int top = -1, tk = 0;
+    for (int pos = 1; pos <= 6; pos++) {
+        int pi = oc[pos];
+        if (coach->opp_kills[pi] > tk) { tk = coach->opp_kills[pi]; top = pi; }
+    }
+    if (top >= 0) {
+        card(&pool[O_FOCUS], O_FOCUS, "수비", top, -1, 5);
+        snprintf(pool[O_FOCUS].title, 56, "%s 집중 마크", P(o, top)->name);
+        snprintf(pool[O_FOCUS].desc, 110, "이번 세트 %d득점. 블로커가 먼저 따라간다", tk);
+        snprintf(pool[O_FOCUS].risk, 72, "다른 공격수가 비기 쉽다");
+        have[O_FOCUS] = true;
+    }
+    card(&pool[O_DIG_UP], O_DIG_UP, "수비", -1, -1, 5);
+    snprintf(pool[O_DIG_UP].title, 56, "끝까지 걷어 올려라");
+    snprintf(pool[O_DIG_UP].desc, 110, "수비 집중. 디그 성공률 상승");
+    snprintf(pool[O_DIG_UP].risk, 72, "속공을 덜 쓰게 된다");
+    have[O_DIG_UP] = true;
+    if (!clutch) {
+        card(&pool[O_MOOD], O_MOOD, "멘탈", -1, -1, 0);
+        snprintf(pool[O_MOOD].title, 56, "괜찮아, 하나씩 가자");
+        snprintf(pool[O_MOOD].desc, 110, "선수들 자신감 회복 (즉시)");
+        snprintf(pool[O_MOOD].risk, 72, "전술 변화는 없다");
+        have[O_MOOD] = true;
+    }
+    static const int G_CLUTCH[3][3] = {{O_FEED, O_TEMPO, -1}, {O_COUNTER, O_FOCUS, O_DIG_UP}, {O_SERVE_SAFE, O_SERVE_TARGET, O_SERVE_HARD}};
+    static const int G_TO[3][3] = {{O_COUNTER, O_FOCUS, O_DIG_UP}, {O_FEED, O_TEMPO, -1}, {O_SERVE_TARGET, O_SERVE_HARD, O_MOOD}};
+    const int (*g)[3] = clutch ? G_CLUTCH : G_TO;
+    int n = 0;
+    for (int gi = 0; gi < 3; gi++) {
+        int avail[3], na = 0;
+        for (int k = 0; k < 3; k++) if (g[gi][k] >= 0 && have[g[gi][k]]) avail[na++] = g[gi][k];
+        if (na == 0) continue;
+        int i = 0;
+        while (i < na - 1 && randf() < 0.3f) i++;
+        out[n++] = pool[avail[i]];
+    }
+    return n;
+}
+
+bool match_check_decision(Match *m, Decision *d) {
+    if (m->finished || m->auto_human) return false;
+    int h = m->human;
+    Team *tm = T(h);
+    if (m->run[1 - h] >= 3 && tm->timeouts_left > 0) {
+        int n = m->run[1 - h];
+        tm->timeouts_left--;
+        m->run[1 - h] = 0;
+        timeout_effect(m, h);
+        d->timeout = true;
+        snprintf(d->title, sizeof(d->title), "작전타임 — 상대 %d연속 득점", n);
+        d->ncards = make_cards(m, h, false, d->cards);
+        return true;
+    }
+    int pt = match_point_team(m);
+    if (pt >= 0 && !(m->offered & (1u << m->set_no))) {
+        m->offered |= 1u << m->set_no;
+        d->timeout = false;
+        snprintf(d->title, sizeof(d->title), "%s %s", pt == h ? "우리" : "상대", match_point_state(m));
+        d->ncards = make_cards(m, h, true, d->cards);
+        return true;
+    }
+    return false;
+}
+
+void match_apply_order(Match *m, int t, const Card *c) {
+    if (c->id == O_MOOD) {
+        for (int i = 0; i < 6; i++) player_add_conf(P(t, m->lineup[t][i]), 0.25f);
+        player_add_conf(P(t, T(t)->libero), 0.25f);
+        return;
+    }
+    if (c->id == O_FEED) player_add_conf(P(t, c->pi), 0.15f);
+    Order *o = &m->orders[t][c->id];
+    o->active = true; o->pi = c->pi; o->habit = c->habit; o->left = c->dur; o->hits = 0; o->hit_rally = -1;
+}
+
+void match_mvp(const Match *m, int *team, int *pi) {
+    int bp = -1;
+    *team = 0; *pi = 0;
+    for (int t = 0; t < 2; t++)
+        for (int i = 0; i < m->teams[t].n; i++) {
+            int pts = m->teams[t].roster[i].st_pts + (t == m->winner ? 3 : 0);
+            if (pts > bp) { bp = pts; *team = t; *pi = i; }
+        }
+}
+
+void match_formation_spots(const Match *m, int team, V2 out[MAX_ROSTER], bool has[MAX_ROSTER]) {
+    int c[7];
+    match_court_of(m, team, c);
+    memset(has, 0, sizeof(bool) * MAX_ROSTER);
+    for (int pos = 1; pos <= 6; pos++) {
+        int pi = c[pos], role = m->teams[team].roster[pi].pos;
+        V2 v = BASE[pos];
+        if (pos >= 2 && pos <= 4) v = role == POS_OH ? v2(5.0f, v.y) : (role == POS_S ? v2(1.0f, 2.2f) : v2(1.3f, v.y));
+        else v = role == POS_S ? v2(3.0f, 1.8f) : v2(6.6f, v.y);
+        out[pi] = v;
+        has[pi] = true;
+    }
+}

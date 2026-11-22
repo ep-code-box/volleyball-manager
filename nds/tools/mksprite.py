@@ -1,0 +1,341 @@
+#!/usr/bin/env python3
+"""선수 스프라이트 시트 자동 생성 (임시 그림 — 같은 규격 PNG로 언제든 교체 가능)
+
+뼈대(관절 각도)로 동작을 정의하고 32x48 픽셀 프레임으로 그린다. 오른쪽을 보는 옆모습.
+출력
+  gfx/players_sheet.png      팔레트 인덱스 PNG (직접 그린 그림으로 교체할 때 이 규격을 따른다)
+  gfx/players_preview.png    팀 색을 입힌 4배 확대 미리보기
+  source/sprite_data.c/.h    4bpp 텍스처(256x512) + 프레임 표 + 동작 enum
+
+팔레트 인덱스 규칙 (실행 중 선수마다 색을 바꾼다)
+  0 투명  1 외곽선  2 피부  3 피부 그늘  4 머리  5 머리 그늘  6 유니폼  7 유니폼 그늘
+  8 트림  9 반바지  10 반바지 그늘  11 무릎보호대  12 신발  13 신발 그늘  14 눈  15 하이라이트
+"""
+import math, os, sys
+from PIL import Image, ImageDraw
+USE3D = os.environ.get("RENDER3D", "1") == "1"   # 기본: 입체 렌더 (RENDER3D=0 이면 예전 선 그림)
+if USE3D:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import render3d
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FW, FH = 48, 56
+COLS, ROWS = 10, 7            # 480 x 392 (텍스처 512x512), 머리 장식은 그 아래 줄
+FOOT_X, GROUND = 20, 54
+TW, TH = 512, 512
+HAIR_V = 400
+
+L_TORSO, L_NECK, R_HEAD = 11, 2.2, 4.8
+L_UA, L_FA, L_TH, L_SH = 7, 7, 10, 10
+
+# ─────────────────────────────── 동작 정의
+# lean: 상체 앞 기울기(도) / head: 고개 / air: 공중 높이(px)
+# 팔·다리: (위쪽 각도, 굽힘) — 각도 0 = 아래, 90 = 앞, 180 = 위, 음수 = 뒤
+def P(lean=5, head=0, air=0, an=(15, 20), af=(-5, 15), ln=(5, 8), lf=(-6, 8)):
+    return dict(lean=lean, head=head, air=air, an=an, af=af, ln=ln, lf=lf)
+
+FRAMES = [
+    ("IDLE0", P()), ("IDLE1", P(lean=7, an=(18, 24), af=(-2, 18))),
+    ("READY0", P(lean=30, an=(55, 10), af=(50, 10), ln=(50, 85), lf=(25, 75))),
+    ("READY1", P(lean=33, an=(58, 14), af=(52, 14), ln=(54, 90), lf=(28, 80))),
+    ("RUN0", P(lean=20, an=(-40, 70), af=(40, 70), ln=(40, 30), lf=(-30, 60))),
+    ("RUN1", P(lean=22, an=(-10, 70), af=(10, 70), ln=(10, 70), lf=(0, 20))),
+    ("RUN2", P(lean=20, an=(40, 70), af=(-40, 70), ln=(-30, 60), lf=(40, 30))),
+    ("RUN3", P(lean=22, an=(10, 70), af=(-10, 70), ln=(0, 20), lf=(10, 70))),
+    ("SIDE0", P(lean=18, an=(45, 30), af=(40, 30), ln=(28, 35), lf=(-22, 30))),
+    ("SIDE1", P(lean=20, an=(48, 30), af=(42, 30), ln=(10, 20), lf=(-5, 20))),
+    ("WALK0", P(lean=4, an=(-15, 10), af=(15, 10), ln=(18, 8), lf=(-15, 12))),
+    ("WALK1", P(lean=4, an=(15, 10), af=(-15, 10), ln=(-12, 12), lf=(15, 8))),
+    ("PASS0", P(lean=35, an=(70, 0), af=(68, 0), ln=(50, 80), lf=(25, 70))),
+    ("PASS1", P(lean=25, an=(88, 0), af=(86, 0), ln=(35, 50), lf=(15, 45))),
+    ("PASSSIDE", P(lean=28, an=(72, 0), af=(70, 0), ln=(48, 45), lf=(-38, 20))),
+    ("OVERPASS", P(lean=8, head=-15, an=(160, 45), af=(155, 45), ln=(20, 30), lf=(5, 20))),
+    ("DIG0", P(lean=52, an=(75, 0), af=(73, 0), ln=(72, 105), lf=(8, 90))),
+    ("DIG1", P(lean=42, an=(98, 0), af=(96, 0), ln=(60, 95), lf=(5, 85))),
+    ("DIVE0", P(lean=68, air=3, an=(100, 0), af=(98, 0), ln=(-15, 35), lf=(-38, 30))),
+    ("DIVE1", P(lean=88, head=-20, an=(96, 0), af=(94, 0), ln=(-75, 15), lf=(-85, 25))),
+    ("DIVE2", P(lean=80, head=-10, an=(60, 50), af=(40, 60), ln=(-40, 80), lf=(-60, 70))),
+    ("ROLL0", P(lean=95, an=(120, 60), af=(110, 60), ln=(80, 140), lf=(70, 130))),
+    ("ROLL1", P(lean=130, an=(160, 60), af=(150, 60), ln=(140, 120), lf=(130, 110))),
+    ("PANCAKE", P(lean=89, head=-25, an=(92, 0), af=(60, 40), ln=(-80, 10), lf=(-88, 20))),
+    ("DIGKNEE", P(lean=36, head=-6, an=(82, 0), af=(80, 0), ln=(72, 95), lf=(8, 128))),
+    ("DIGLOW", P(lean=58, head=-12, an=(90, 0), af=(88, 0), ln=(82, 118), lf=(-62, 18))),
+    ("DIGSIDE0", P(lean=46, head=-8, an=(102, 0), af=(42, 32), ln=(76, 100), lf=(-42, 28))),
+    ("DIGSIDE1", P(lean=36, head=-12, an=(122, 8), af=(60, 32), ln=(70, 92), lf=(-38, 26))),
+    ("DIGHIGH0", P(lean=-12, head=-22, an=(150, 32), af=(146, 32), ln=(26, 56), lf=(0, 46))),
+    ("DIGHIGH1", P(lean=-6, head=-18, an=(166, 10), af=(162, 10), ln=(20, 40), lf=(-4, 34))),
+    ("SET0", P(lean=0, head=-12, an=(160, 110), af=(155, 110), ln=(12, 22), lf=(-4, 16))),
+    ("SET1", P(lean=2, head=-15, an=(168, 12), af=(163, 12), ln=(8, 10), lf=(-4, 8))),
+    ("BACKSET", P(lean=-16, head=-25, an=(188, 12), af=(184, 12), ln=(10, 12), lf=(-6, 10))),
+    ("JUMPSET0", P(lean=2, head=-12, air=6, an=(160, 105), af=(155, 105), ln=(25, 55), lf=(5, 45))),
+    ("JUMPSET1", P(lean=4, head=-15, air=7, an=(168, 10), af=(163, 10), ln=(18, 40), lf=(0, 35))),
+    ("UNDERSET", P(lean=22, an=(82, 0), af=(80, 0), ln=(32, 42), lf=(2, 32))),
+    ("APPR0", P(lean=26, an=(-60, 10), af=(-55, 10), ln=(42, 22), lf=(-30, 40))),
+    ("APPR1", P(lean=32, an=(-100, 10), af=(-95, 10), ln=(42, 92), lf=(30, 85))),
+    ("JUMPUP", P(lean=4, head=-10, air=8, an=(172, 20), af=(166, 20), ln=(-8, 30), lf=(-20, 22))),
+    ("BACKSWING", P(lean=-14, head=-12, air=10, an=(205, 105), af=(150, 10), ln=(-30, 62), lf=(-20, 50))),
+    ("HIT", P(lean=10, head=-8, air=10, an=(165, 0), af=(60, 30), ln=(10, 32), lf=(-10, 40))),
+    ("FOLLOW", P(lean=30, air=6, an=(70, 10), af=(20, 25), ln=(30, 42), lf=(2, 50))),
+    ("TIP", P(lean=4, head=-12, air=10, an=(170, 32), af=(140, 22), ln=(-8, 40), lf=(-18, 35))),
+    ("ROLLSHOT", P(lean=2, head=-10, air=10, an=(150, 42), af=(120, 22), ln=(-10, 40), lf=(-20, 35))),
+    ("PUSH", P(lean=16, head=-6, air=9, an=(128, 0), af=(112, 0), ln=(5, 38), lf=(-12, 40))),
+    ("LAND", P(lean=22, an=(32, 22), af=(22, 22), ln=(50, 82), lf=(40, 72))),
+    ("BLOCKREADY", P(lean=0, an=(150, 95), af=(145, 95), ln=(16, 32), lf=(0, 26))),
+    ("BLOCK0", P(lean=2, head=-5, air=10, an=(178, 0), af=(176, 0), ln=(0, 12), lf=(-6, 12))),
+    ("BLOCK1", P(lean=12, head=-2, air=10, an=(160, 0), af=(158, 0), ln=(4, 18), lf=(-4, 16))),
+    ("SOFTBLOCK", P(lean=-2, head=-8, air=8, an=(186, 0), af=(184, 0), ln=(0, 14), lf=(-6, 14))),
+    ("STOSS", P(lean=0, head=-12, an=(-22, 22), af=(168, 0), ln=(2, 6), lf=(-10, 6))),
+    ("SJUMPBACK", P(lean=-16, head=-12, air=9, an=(207, 102), af=(150, 10), ln=(-28, 58), lf=(-20, 48))),
+    ("SJUMPHIT", P(lean=14, head=-6, air=9, an=(160, 0), af=(60, 30), ln=(10, 30), lf=(-10, 38))),
+    ("FTOSS", P(lean=2, head=-8, an=(205, 95), af=(128, 20), ln=(8, 6), lf=(-12, 6))),
+    ("FHIT", P(lean=12, an=(148, 0), af=(30, 20), ln=(14, 8), lf=(-12, 10))),
+    ("BOUNCE", P(lean=32, head=10, an=(42, 42), af=(20, 22), ln=(16, 24), lf=(-10, 22))),
+    ("CHEER0", P(lean=-4, head=-12, air=8, an=(175, 32), af=(165, 32), ln=(32, 72), lf=(10, 70))),
+    ("CHEER1", P(lean=0, head=-4, an=(130, 22), af=(125, 22), ln=(10, 10), lf=(-8, 10))),
+    ("CHEER2", P(lean=-6, head=-14, an=(32, 122), af=(26, 122), ln=(22, 10), lf=(-22, 10))),
+    ("SAD0", P(lean=42, head=12, an=(40, 42), af=(36, 42), ln=(26, 32), lf=(10, 26))),
+    ("SAD1", P(lean=14, head=30, an=(6, 6), af=(0, 6), ln=(5, 6), lf=(-5, 6))),
+    ("HUDDLE", P(lean=26, head=10, an=(88, 12), af=(-88, 12), ln=(14, 16), lf=(-8, 14))),
+    ("WALK2", P(lean=4, an=(15, 10), af=(-15, 10), ln=(-12, 12), lf=(15, 8))),
+    ("WALK3", P(lean=4, an=(-15, 10), af=(15, 10), ln=(18, 8), lf=(-15, 12))),
+    ("RUN4", P(lean=21, an=(-25, 70), af=(25, 70), ln=(25, 50), lf=(-15, 40))),
+    ("RUN5", P(lean=21, an=(25, 70), af=(-25, 70), ln=(-15, 40), lf=(25, 50))),
+    ("SIDE2", P(lean=19, an=(46, 30), af=(41, 30), ln=(20, 28), lf=(-14, 25))),
+    ("SIDE3", P(lean=19, an=(46, 30), af=(41, 30), ln=(14, 24), lf=(-10, 22))),
+]
+
+# 머리 장식 (얼굴 중심 기준 16x16 타일, 오른쪽을 본다): 0 단발 1 포니테일 2 똥머리 3 긴 묶음
+HAIR_TILES = 4
+
+
+def dirv(a):
+    r = math.radians(a)
+    return math.sin(r), math.cos(r)
+
+
+def skeleton(p):
+    """관절 좌표 (엉덩이 기준). 반환: dict"""
+    j = {}
+    hip = (0.0, 0.0)
+    j["hip"] = hip
+    tdx, tdy = dirv(180 - p["lean"])
+    sh = (hip[0] + tdx * L_TORSO, hip[1] + tdy * L_TORSO)
+    j["sh"] = sh
+    hdx, hdy = dirv(180 - p["lean"] - p["head"])
+    j["head"] = (sh[0] + hdx * (L_NECK + R_HEAD), sh[1] + hdy * (L_NECK + R_HEAD))
+    j["head_ang"] = p["lean"] + p["head"]
+    for side in ("n", "f"):
+        a, b = p["a" + side]
+        ex, ey = dirv(a)
+        el = (sh[0] + ex * L_UA, sh[1] + ey * L_UA)
+        hx, hy = dirv(a + b)
+        j["el" + side] = el
+        j["ha" + side] = (el[0] + hx * L_FA, el[1] + hy * L_FA)
+        t, k = p["l" + side]
+        kx, ky = dirv(t)
+        kn = (hip[0] + kx * L_TH, hip[1] + ky * L_TH)
+        sx, sy = dirv(t - k)
+        an = (kn[0] + sx * L_SH, kn[1] + sy * L_SH)
+        j["kn" + side] = kn
+        j["an" + side] = an
+    return j
+
+
+def draw_frame(p):
+    j = skeleton(p)
+    pts = [v for k, v in j.items() if isinstance(v, tuple)]
+    low = max(y for x, y in pts) + 1.5          # 가장 낮은 점(발·몸)이 바닥에 닿게
+    oy = GROUND - low          # 점프 높이는 게임에서 위치로 준다
+    # 그림이 프레임 밖으로 잘리지 않게 프레임마다 발 위치를 옮긴다 (팔·머리 여유 5px)
+    xs = [x for x, y in pts]
+    lo, hi = min(xs) - 6, max(xs) + 6
+    ox = FOOT_X
+    if hi + ox > FW - 1: ox = FW - 1 - hi
+    if lo + ox < 1: ox = 1 - lo
+    ox = round(ox)
+    T = lambda q: (q[0] + ox, q[1] + oy)
+    if USE3D:
+        im = render3d.render(j, p, FW, FH, ox, oy)
+        c3, s3 = math.cos(render3d.YAW), math.sin(render3d.YAW)
+        R = lambda q, z=0.0: (ox + q[0] * c3 - z * s3, q[1] + oy)
+        hx, hy = R(j["head"])
+        nx, ny = R(j["han"], render3d.HALF + 0.4)
+        return im, (hx, hy, j["head_ang"], ox, nx, ny)
+    im = Image.new("P", (FW, FH), 0)
+    d = ImageDraw.Draw(im)
+
+    def limb(a, b, w, c):
+        d.line([T(a), T(b)], fill=c, width=w)
+        r = w / 2 - 0.3
+        for q in (a, b):
+            x, y = T(q)
+            d.ellipse([x - r, y - r, x + r, y + r], fill=c)
+
+    # 먼 쪽 팔다리 (그늘색)
+    limb(j["hip"], j["knf"], 4, 3); limb(j["knf"], j["anf"], 3, 3)
+    d.rectangle([T(j["knf"])[0] - 1.5, T(j["knf"])[1] - 1, T(j["knf"])[0] + 1.5, T(j["knf"])[1] + 1.5], fill=11)
+    fx, fy = T(j["anf"]); d.rectangle([fx - 1, fy - 1, fx + 3, fy + 1], fill=13)
+    limb(j["sh"], j["elf"], 3, 7); limb(j["elf"], j["haf"], 3, 3)
+    # 몸통
+    hx, hy = T(j["hip"]); sx, sy = T(j["sh"])
+    nx, ny = -(sy - hy), (sx - hx)
+    ln = math.hypot(nx, ny) or 1
+    nx, ny = nx / ln, ny / ln
+    body = [(sx + nx * 3.6, sy + ny * 3.6), (sx - nx * 3.6, sy - ny * 3.6), (hx - nx * 3.1, hy - ny * 3.1), (hx + nx * 3.1, hy + ny * 3.1)]
+    d.polygon(body, fill=6)
+    d.line([(sx + nx * 3.6, sy + ny * 3.6), (hx + nx * 3.1, hy + ny * 3.1)], fill=7)
+    d.line([(sx - nx * 1.5, sy - ny * 1.5), (sx + nx * 1.5, sy + ny * 1.5)], fill=8)   # 칼라 트림
+    # 반바지
+    mid = (j["hip"][0] * 0.6 + j["sh"][0] * 0.4, j["hip"][1] * 0.6 + j["sh"][1] * 0.4)
+    kn_mid = ((j["knn"][0] + j["knf"][0]) / 2, (j["knn"][1] + j["knf"][1]) / 2)
+    th = (j["hip"][0] * 0.55 + kn_mid[0] * 0.45, j["hip"][1] * 0.55 + kn_mid[1] * 0.45)
+    limb(j["hip"], th, 6, 9)
+    limb((j["hip"][0] * 0.7 + mid[0] * 0.3, j["hip"][1] * 0.7 + mid[1] * 0.3), j["hip"], 6, 9)
+    # 가까운 다리
+    limb(j["hip"], j["knn"], 4, 2); limb(j["knn"], j["ann"], 3, 2)
+    limb(j["hip"], (j["hip"][0] * 0.4 + j["knn"][0] * 0.6, j["hip"][1] * 0.4 + j["knn"][1] * 0.6), 5, 9)
+    kx, ky = T(j["knn"]); d.rectangle([kx - 1.5, ky - 1, kx + 1.5, ky + 1.5], fill=11)
+    fx, fy = T(j["ann"]); d.rectangle([fx - 1, fy - 1, fx + 3, fy + 1], fill=12)
+    d.point((fx - 1, fy + 1), fill=13)
+    # 머리
+    cx, cy = T(j["head"])
+    d.ellipse([cx - R_HEAD, cy - R_HEAD, cx + R_HEAD, cy + R_HEAD], fill=2)
+    ha = math.radians(j["head_ang"])
+    # 머리카락 (뒤통수·정수리) — 고개 기울기를 따른다
+    for k in range(-60, 181, 15):
+        a = math.radians(k + 180) - ha
+        px, py = cx + math.cos(a) * (R_HEAD - 1.1), cy + math.sin(a) * (R_HEAD - 1.1)
+        d.ellipse([px - 1.6, py - 1.6, px + 1.6, py + 1.6], fill=4)
+    fxe, fye = cx + math.cos(-0.25 - ha * 0.2) * 2.4, cy + math.sin(0.25) * 1.2 - 0.5
+    d.point((round(fxe), round(fye)), fill=14)
+    # 가까운 팔
+    limb(j["sh"], j["eln"], 3, 6); limb(j["eln"], j["han"], 3, 2)
+    hx2, hy2 = T(j["han"]); d.point((round(hx2), round(hy2)), fill=2)
+    # 외곽선
+    px = im.load()
+    out = []
+    for y in range(FH):
+        for x in range(FW):
+            if px[x, y] == 0:
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    xx, yy = x + dx, y + dy
+                    if 0 <= xx < FW and 0 <= yy < FH and px[xx, yy] not in (0, 1):
+                        out.append((x, y))
+                        break
+    for q in out:
+        px[q] = 1
+    hnx, hny = T(j["han"])
+    return im, (cx, cy, j["head_ang"], ox, hnx, hny)
+
+
+def hair_tile(style):
+    im = Image.new("P", (16, 16), 0)
+    d = ImageDraw.Draw(im)
+    c = (8, 8)    # 머리 중심
+    if style == 1:      # 포니테일: 뒤쪽으로 흘러내림
+        d.ellipse([1, 4, 5, 8], fill=4)
+        d.polygon([(2, 6), (0, 9), (0, 13), (2, 15), (3, 11), (4, 7)], fill=4)
+        d.line([(1, 8), (1, 13)], fill=5)
+        d.point((3, 6), fill=8)
+    elif style == 2:    # 똥머리
+        d.ellipse([3, 0, 8, 5], fill=4)
+        d.arc([3, 0, 8, 5], 200, 330, fill=5)
+    elif style == 3:    # 긴 묶음 (낮게)
+        d.polygon([(2, 7), (1, 11), (2, 15), (4, 15), (5, 10), (4, 7)], fill=4)
+        d.line([(2, 11), (3, 14)], fill=5)
+    px = im.load()
+    out = []
+    for y in range(16):
+        for x in range(16):
+            if px[x, y] == 0:
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    xx, yy = x + dx, y + dy
+                    if 0 <= xx < 16 and 0 <= yy < 16 and px[xx, yy] not in (0, 1):
+                        out.append((x, y)); break
+    for q in out:
+        px[q] = 1
+    return im
+
+
+PREVIEW_PAL = [
+    (0, 0, 0), (26, 20, 30), (241, 199, 165), (210, 160, 125), (42, 29, 26), (24, 16, 14),
+    (230, 74, 131), (170, 45, 90), (255, 255, 255), (28, 28, 40), (16, 16, 24), (60, 60, 70),
+    (240, 240, 240), (170, 170, 180), (20, 14, 30), (255, 255, 255),
+]
+
+
+SRC = os.environ.get("SPRITE_SRC", "blender")      # blender: Mixamo+Blender 렌더 / sdf: 입체 도형 렌더
+
+
+def main():
+    sheet = Image.new("P", (TW, TH), 0)
+    table = []
+    bl = None
+    if SRC == "blender":
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "blender"))
+        import build
+        bl = build.render_all()
+        build.preview(bl, os.path.join(ROOT, "gfx/blender_preview.png"))
+    for i, (name, p) in enumerate(FRAMES):
+        if bl is not None:
+            im, (hx, hy, ha, fx, nx, ny) = bl[name]
+        else:
+            im, (hx, hy, ha, fx, nx, ny) = draw_frame(p)
+        col, row = i % COLS, i // COLS
+        sheet.paste(im, (col * FW, row * FH))
+        table.append((name, col * FW, row * FH, hx, hy, ha, fx, nx, ny))
+    assert len(FRAMES) <= COLS * ROWS
+    for s in range(HAIR_TILES):
+        sheet.paste(hair_tile(s), (s * 16, HAIR_V))
+    pal = []
+    for c in PREVIEW_PAL:
+        pal.extend(c)
+    sheet.putpalette(pal + [0] * (768 - len(pal)))
+    os.makedirs(os.path.join(ROOT, "gfx"), exist_ok=True)
+    sheet.save(os.path.join(ROOT, "gfx/players_sheet.png"))
+    prev = sheet.convert("RGB").resize((TW * 2, TH * 2), Image.NEAREST)
+    prev.save(os.path.join(ROOT, "gfx/players_preview.png"))
+
+    # 낱장 프레임 라이브러리 (메인 RAM) — VRAM에는 선수별 칸에 지금 프레임만 스트리밍한다
+    px = sheet.load()
+    def pack(x0, y0, w, h):
+        out = bytearray()
+        for y in range(y0, y0 + h):
+            for x in range(x0, x0 + w, 2):
+                out.append((px[x, y] & 15) | ((px[x + 1, y] & 15) << 4))
+        return out
+    lib = bytearray()
+    for name, u, v, *_ in table:
+        lib += pack(u, v, FW, FH)
+    hair = pack(0, HAIR_V, 64, 16)
+    rows = [y for y in range(FH) for x in range(FW) if px[x, y] not in (0, 1)]   # IDLE0 = 시트 첫 칸
+    stand_h = GROUND - min(rows) + 1
+    h = ["// 자동 생성: tools/mksprite.py", "#pragma once", "#include <stdint.h>", "",
+         "typedef struct { int8_t hx, hy; int16_t ha; int8_t fx; int8_t nx, ny; } SprFrame;   // 머리 중심, 고개 각도(도), 발 x, 가까운 손",
+         "extern const uint8_t SPR_LIB[];      // 프레임마다 SPR_W*SPR_H/2 바이트",
+         "extern const uint8_t SPR_HAIR[];     // 64x16 (헤어 장식 4종)",
+         "extern const SprFrame SPR_FRAMES[];",
+         f"#define SPR_W {FW}", f"#define SPR_H {FH}", f"#define SPR_GROUND {GROUND}",
+         f"#define SPR_BYTES {FW * FH // 2}", f"#define SPR_STAND_H {stand_h}.0f   // IDLE0 서 있는 키(텍셀)", "", "enum {"]
+    for name, *_ in table:
+        h.append(f"    FR_{name},")
+    h += ["    FR_COUNT", "};"]
+    open(os.path.join(ROOT, "source/sprite_data.h"), "w").write("\n".join(h) + "\n")
+    c = ["// 자동 생성: tools/mksprite.py", '#include "sprite_data.h"', ""]
+    def arr(name, data):
+        c.append(f"const uint8_t {name}[] __attribute__((aligned(4))) = {{")
+        for k in range(0, len(data), 32):
+            c.append("    " + ",".join(str(x) for x in data[k:k + 32]) + ",")
+        c.append("};")
+    arr("SPR_LIB", lib)
+    arr("SPR_HAIR", hair)
+    c.append("const SprFrame SPR_FRAMES[] = {")
+    for name, u, v, hx, hy, ha, fx, nx, ny in table:
+        c.append(f"    {{{round(hx)}, {round(hy)}, {round(ha)}, {fx}, {round(nx)}, {round(ny)}}},   // {name}")
+    c.append("};")
+    open(os.path.join(ROOT, "source/sprite_data.c"), "w").write("\n".join(c) + "\n")
+    print(f"프레임 {len(table)}개, 라이브러리 {len(lib)}바이트 (VRAM은 선수 칸만 사용)")
+
+
+if __name__ == "__main__":
+    main()

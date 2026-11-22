@@ -1,0 +1,104 @@
+// 매치 엔진 (Godot 프로토타입 match_engine.gd 의 C 포팅)
+#pragma once
+#include "common.h"
+
+enum { BK_SERVE, BK_PASS, BK_DIG, BK_SET, BK_ATTACK, BK_BLOCK, BK_TOUCH, BK_FREE, BK_DEFLECT, BK_LAND };
+enum { HL_NONE, HL_SPIKE, HL_ACE, HL_BLOCK, HL_DIG };
+enum { AK_LEFT, AK_RIGHT, AK_QUICK, AK_PIPE, AK_BACK, AK_DUMP };
+enum { SH_POWER, SH_ROLL, SH_TIP, SH_TOOL, SH_PUSH };
+
+typedef struct { int8_t team, pi; V3 to; } Move;
+
+typedef struct {
+    uint8_t kind;
+    int8_t team, pi;
+    V3 to;
+    bool has_from;
+    V3 from;
+    float dur, peak, wobble;
+    char txt[60];
+    uint8_t hl;
+    float hlp;
+    Move moves[3];
+    uint8_t nmoves;
+    int8_t blk_team;
+    int8_t blk[3];
+    uint8_t nblk;
+    int8_t shot, akind;     // 공격 비트: 기술(SH_*) / 세트·공격 비트: 공격 종류(AK_*) — 화면 동작용
+} Beat;
+
+#define MAX_BEATS 100
+
+typedef struct {
+    int lineup[2][7];          // [팀][자리 1~6] → 로스터 인덱스
+    int server, serving, serve_style, routine;
+    V3 serve_pos, serve_contact;
+    int winner, exchanges;
+    char summary[72];
+    Beat beats[MAX_BEATS];
+    int nbeats;
+} Rally;
+
+enum { EV_TIMEOUT, EV_SUB, EV_SCOUT, EV_ORDER };
+typedef struct { uint8_t type; int8_t team; int8_t p_out, p_in; char text[80]; } Event;
+
+enum { O_FEED, O_TEMPO, O_SERVE_TARGET, O_SERVE_SAFE, O_SERVE_HARD, O_COUNTER, O_FOCUS, O_DIG_UP, O_MOOD, O_COUNT };
+typedef struct {
+    uint8_t id;
+    int8_t pi, habit;
+    int dur;
+    const char *cat;
+    char title[56];
+    char desc[110];
+    char risk[72];
+} Card;
+typedef struct { bool active; int8_t pi, habit; int left, hits, hit_rally; } Order;
+typedef struct { bool timeout; char title[64]; Card cards[3]; int ncards; } Decision;
+typedef struct { bool set_end, match_end; int set_winner; } PointInfo;
+
+typedef struct {
+    Team teams[2];
+    int lineup[2][6];
+    int serving, first_server;
+    int score[2], sets[2];
+    int set_scores[5][2];
+    int nsets;
+    int set_no;
+    bool finished;
+    int winner;
+    int run[2];
+    int last_kill[2];
+    // 랠리 계산 중
+    Rally *cur;
+    int court[2][7];
+    int hl_beat;
+    float hl_best;
+    int avoid;
+    // 이벤트
+    Event events[16];
+    int nevents;
+    // 감독 지시 (플레이어 개입)
+    int human;
+    bool auto_human;
+    Order orders[2][O_COUNT];
+    int rally_no;
+    uint32_t offered;
+    int plan_zone[2], plan_pi[2];   // 작전판 서브 목표 (-1 = 자동)
+    int last_sub[2];                // 마지막 교체한 랠리 번호
+} Match;
+
+extern const V2 BASE[7];
+
+void match_init(Match *m, uint32_t seed);
+void match_sim_rally(Match *m, Rally *r);
+PointInfo match_apply_point(Match *m, int w);
+int match_coach_decisions(Match *m, Event *out, int max);
+bool match_check_decision(Match *m, Decision *d);
+void match_apply_order(Match *m, int t, const Card *c);
+int match_point_team(const Match *m);
+const char *match_point_state(const Match *m);
+void match_court_of(const Match *m, int team, int out[7]);
+void match_mvp(const Match *m, int *team, int *pi);
+V3 match_world(int team, float d, float zf, float y);
+void match_formation_spots(const Match *m, int team, V2 out[MAX_ROSTER], bool has[MAX_ROSTER]);
+bool coach_knows(const Coach *c, int pi, int habit);

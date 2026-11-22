@@ -1,0 +1,100 @@
+// Spike Manager (가제) — NDS
+// 위 화면: TV 중계 (3D 하드웨어 + HUD 비트맵 + 관중 비트맵) / 아래 화면: 감독 태블릿
+#include <nds.h>
+#include <stdio.h>
+#include <time.h>
+#include "gfx.h"
+#include "r3d.h"
+#include "ui.h"
+#include "view.h"
+
+static uint8_t buf_hud[256 * 192], buf_crowd[256 * 192], buf_sub[256 * 192];
+static volatile uint32_t vblanks;
+static void on_vblank(void) { vblanks++; }
+
+int main(void) {
+    videoSetMode(MODE_5_3D);
+    videoSetModeSub(MODE_5_2D);
+    vramSetBankA(VRAM_A_MAIN_BG);
+    vramSetBankC(VRAM_C_SUB_BG);
+    r3_init();
+    int bg2 = bgInit(2, BgType_Bmp8, BgSize_B8_256x256, 0, 0);   // HUD (3D 앞)
+    int bg3 = bgInit(3, BgType_Bmp8, BgSize_B8_256x256, 4, 0);   // 관중 (3D 뒤)
+    bgSetPriority(bg2, 0);
+    bgSetPriority(bg3, 3);
+    REG_BG0CNT = BG_PRIORITY(1);                                 // 3D 레이어
+    int sbg = bgInitSub(3, BgType_Bmp8, BgSize_B8_256x256, 0, 0);
+
+    ui_init();
+    view_init((uint32_t)time(NULL) ^ 0x5EED);
+    pal_init(BG_PALETTE, M.teams[0].rgb, M.teams[1].rgb);
+    pal_init(BG_PALETTE_SUB, M.teams[0].rgb, M.teams[1].rgb);
+
+    Canvas hud = {buf_hud, 256, 192}, crowd = {buf_crowd, 256, 192}, sub = {buf_sub, 256, 192};
+    irqSet(IRQ_VBLANK, on_vblank);
+    irqEnable(IRQ_VBLANK);
+    uint32_t last = vblanks, fps_mark = vblanks;
+    int loops = 0, fps = 60;
+    uint32_t t_ui = 0;
+    while (1) {
+        scanKeys();
+        uint32_t down = keysDown(), held = keysHeld();
+        // 터치: 누르는 첫 프레임은 좌표가 (0,0)으로 오는 기기·에뮬이 있다.
+        // 누르고 있는 동안 처음 들어온 유효 좌표로 한 번만 처리한다.
+        static bool touch_used;
+        touchPosition tp = {0};
+        bool touched = false;
+        if (held & KEY_TOUCH) {
+            touchRead(&tp);
+            if (!touch_used && (tp.px || tp.py) && tp.px < 256 && tp.py < 192) { touched = true; touch_used = true; }
+        } else touch_used = false;
+        ui_update(down, held, tp.px, tp.py, touched);
+        // 실제 흐른 vblank 수로 게임 시간 진행 (프레임이 떨어져도 속도는 유지)
+        uint32_t now = vblanks;
+        int el = (int)(now - last);
+        last = now;
+        if (el < 1) el = 1;
+        if (el > 4) el = 4;
+        cpuStartTiming(0);
+        view_update(el / 60.0f);
+        uint32_t t_upd = cpuGetTiming();
+        bool crowd_dirty = false;
+        view_draw(&hud, &crowd, &crowd_dirty);
+        uint32_t t_draw = cpuGetTiming() - t_upd;
+        loops++;
+        if (now - fps_mark >= 60) { fps = loops * 60 / (int)(now - fps_mark); loops = 0; fps_mark = now; }
+        if (held & KEY_L) {   // L: 성능 표시
+            char b[64];
+            snprintf(b, sizeof(b), "%d fps  upd %lu  draw %lu  ui %lu us", fps, t_upd / 34, t_draw / 34, t_ui / 34);
+            cv_rect(&hud, 0, 60, 200, 13, C_HUD);
+            cv_text(&hud, &FONT_COND, 2, 61, b, C_GOLD, 0);
+            cv_rect(&hud, 0, 74, 200, 13, C_HUD);
+            cv_text(&hud, &FONT_COND, 2, 75, view_debug(), C_GOLD, 0);
+        }
+        bool sub_dirty = ui_take_dirty() || (loops % 60) == 0;   // 아래 화면은 바뀔 때만
+        cpuStartTiming(0);
+        if (sub_dirty) { ui_draw(&sub); t_ui = cpuEndTiming(); }
+
+        // 관중 배경(BG3)을 카메라 줌에 맞춰 확대
+        float cz, ctx, cty;
+        view_cam(&cz, &ctx, &cty);
+        if (cz < 1.0f) cz = 1.0f;
+        int inv = (int)(256.0f / cz);
+        swiWaitForVBlank();
+        r3_stream_flush();   // 바뀐 선수 프레임만 VRAM 칸에
+        REG_BG3PA = inv; REG_BG3PB = 0; REG_BG3PC = 0; REG_BG3PD = inv;
+        REG_BG3X = (int)(ctx * 256.0f);
+        REG_BG3Y = (int)(cty * 256.0f);
+        DC_FlushRange(buf_hud, sizeof(buf_hud));
+        dmaCopy(buf_hud, bgGetGfxPtr(bg2), sizeof(buf_hud));
+        if (crowd_dirty) {
+            DC_FlushRange(buf_crowd, sizeof(buf_crowd));
+            dmaCopy(buf_crowd, bgGetGfxPtr(bg3), sizeof(buf_crowd));
+        }
+        if (sub_dirty) {
+            DC_FlushRange(buf_sub, sizeof(buf_sub));
+            dmaCopy(buf_sub, bgGetGfxPtr(sbg), sizeof(buf_sub));
+        }
+    }
+    return 0;
+}

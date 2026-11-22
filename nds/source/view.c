@@ -1,0 +1,1393 @@
+// 위 화면 TV 중계: 엔진이 만든 비트를 재생한다. 사이드 하이 앵글 카메라가 공을 따라 좌우로 팬.
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include "r3d.h"
+#include "sprite_data.h"
+#include "ui.h"
+#include "view.h"
+
+#define W 256.0f
+#define H 192.0f
+#define CAM_Z (-10.7f)
+#define CAM_H 11.9f
+#define FOCAL 240.0f
+#define CX 128.0f
+#define CY 113.0f
+#define JUMP_DUR 0.62f
+#define JUMP_H 0.85f
+#define CUT_DUR 2.1f
+#define T_IMP 1.2f
+
+enum { PH_SETUP, PH_PLAY, PH_CUT, PH_AFTER, PH_SETBREAK, PH_TIMEOUT, PH_DECIDE, PH_END, PH_SUB };
+
+typedef struct {
+    bool on, run;
+    V3 pos, home, to;
+    float spd, hold, jt, jd, jh;   // jh: 이번 점프 높이 (m)
+    // 동작
+    int an;            // 진행 중인 동작 (AN_*), 0이면 이동·대기
+    float at;          // 동작 시각 (공 접촉 = 0, 그 전은 음수)
+    float dist;        // 걸은 거리 (달리기 프레임)
+    V3 last;
+    float vx, vz;
+    bool leaving;      // 교체돼 나가는 중 (교체 장면 동안만 그린다)
+    float hair_a, hair_w;   // 포니테일 흔들림 (스프링)
+} PState;
+
+// ─────────────────────────────── 동작 표 (공 접촉 시각 기준 키프레임)
+typedef struct { float t; uint8_t f; } KF;
+typedef struct { const KF *k; uint8_t n; float end; } AnimDef;
+enum {
+    AN_NONE, AN_PASS, AN_PASSSIDE, AN_OVERPASS, AN_DIG, AN_DIVE, AN_SET, AN_BACKSET, AN_JUMPSET, AN_UNDERSET,
+    AN_SPIKE, AN_QUICK, AN_TIP, AN_ROLL, AN_PUSH, AN_DUMP_TIP, AN_DUMP_PUSH, AN_BLOCK, AN_SOFTBLOCK,
+    AN_SERVE_SPIKE, AN_SERVE_JF, AN_SERVE_FLOAT, AN_CHEER, AN_CHEER2, AN_SAD, AN_HUDDLE,
+    AN_DIGKNEE, AN_DIGLOW, AN_DIGSIDE, AN_DIGHIGH, AN_DIVEROLL, AN_PANCAKE, AN_HIFIVE, AN_COUNT
+};
+#define K(...) (const KF[]){__VA_ARGS__}
+#define AD(arr, end) {arr, sizeof(arr) / sizeof(KF), end}
+static const KF k_pass[] = {{-0.3f, FR_PASS0}, {0.0f, FR_PASS1}};
+static const KF k_passside[] = {{-0.3f, FR_PASSSIDE}, {0.05f, FR_PASS1}};
+static const KF k_overpass[] = {{-0.3f, FR_OVERPASS}};
+static const KF k_dig[] = {{-0.3f, FR_DIG0}, {-0.02f, FR_DIG1}};
+static const KF k_dive[] = {{-0.35f, FR_DIVE0}, {-0.08f, FR_DIVE1}, {0.4f, FR_DIVE2}, {0.62f, FR_READY0}};
+static const KF k_set[] = {{-0.3f, FR_SET0}, {-0.02f, FR_SET1}};
+static const KF k_backset[] = {{-0.3f, FR_SET0}, {-0.02f, FR_BACKSET}};
+static const KF k_jumpset[] = {{-0.3f, FR_JUMPSET0}, {-0.02f, FR_JUMPSET1}, {0.25f, FR_LAND}};
+static const KF k_underset[] = {{-0.25f, FR_PASS0}, {0.0f, FR_UNDERSET}};
+static const KF k_spike[] = {{-0.85f, FR_APPR0}, {-0.55f, FR_APPR1}, {-0.34f, FR_JUMPUP}, {-0.2f, FR_BACKSWING},
+                             {-0.03f, FR_HIT}, {0.1f, FR_FOLLOW}, {0.28f, FR_LAND}};
+static const KF k_quick[] = {{-0.45f, FR_APPR1}, {-0.32f, FR_JUMPUP}, {-0.16f, FR_BACKSWING}, {-0.03f, FR_HIT},
+                             {0.1f, FR_FOLLOW}, {0.28f, FR_LAND}};
+static const KF k_tip[] = {{-0.85f, FR_APPR0}, {-0.55f, FR_APPR1}, {-0.34f, FR_JUMPUP}, {-0.2f, FR_BACKSWING},
+                           {-0.05f, FR_TIP}, {0.2f, FR_LAND}};
+static const KF k_roll[] = {{-0.85f, FR_APPR0}, {-0.55f, FR_APPR1}, {-0.34f, FR_JUMPUP}, {-0.2f, FR_BACKSWING},
+                            {-0.05f, FR_ROLLSHOT}, {0.2f, FR_LAND}};
+static const KF k_push[] = {{-0.85f, FR_APPR0}, {-0.55f, FR_APPR1}, {-0.34f, FR_JUMPUP}, {-0.15f, FR_BLOCK0},
+                            {-0.04f, FR_PUSH}, {0.2f, FR_LAND}};
+static const KF k_dump_tip[] = {{-0.3f, FR_JUMPSET0}, {-0.05f, FR_TIP}, {0.22f, FR_LAND}};
+static const KF k_dump_push[] = {{-0.3f, FR_JUMPSET0}, {-0.05f, FR_PUSH}, {0.22f, FR_LAND}};
+static const KF k_block[] = {{-0.45f, FR_BLOCKREADY}, {-0.31f, FR_BLOCK0}, {-0.05f, FR_BLOCK1}, {0.3f, FR_LAND}};
+static const KF k_softblock[] = {{-0.45f, FR_BLOCKREADY}, {-0.31f, FR_BLOCK0}, {-0.05f, FR_SOFTBLOCK}, {0.3f, FR_LAND}};
+static const KF k_serve_spike[] = {{-0.8f, FR_STOSS}, {-0.55f, FR_APPR0}, {-0.42f, FR_APPR1}, {-0.32f, FR_SJUMPBACK},
+                                   {-0.04f, FR_SJUMPHIT}, {0.12f, FR_FOLLOW}, {0.3f, FR_LAND}};
+static const KF k_serve_jf[] = {{-0.62f, FR_FTOSS}, {-0.4f, FR_APPR1}, {-0.3f, FR_SJUMPBACK}, {-0.03f, FR_FHIT}, {0.2f, FR_LAND}};
+static const KF k_serve_float[] = {{-0.5f, FR_FTOSS}, {-0.05f, FR_FHIT}};
+static const KF k_cheer[] = {{0.0f, FR_CHEER0}, {0.4f, FR_CHEER1}, {0.8f, FR_CHEER2}};
+static const KF k_cheer2[] = {{0.0f, FR_CHEER2}, {0.45f, FR_CHEER1}, {0.9f, FR_CHEER0}};
+static const KF k_sad[] = {{0.0f, FR_SAD0}, {0.6f, FR_SAD1}};
+static const KF k_huddle[] = {{0.0f, FR_HUDDLE}};
+static const KF k_digknee[] = {{-0.3f, FR_DIG0}, {-0.12f, FR_DIGKNEE}};
+static const KF k_diglow[] = {{-0.25f, FR_DIG0}, {-0.06f, FR_DIGLOW}};
+static const KF k_digside[] = {{-0.3f, FR_SIDE0}, {-0.12f, FR_DIGSIDE0}, {0.05f, FR_DIGSIDE1}};
+static const KF k_dighigh[] = {{-0.3f, FR_DIGHIGH0}, {0.0f, FR_DIGHIGH1}};
+static const KF k_diveroll[] = {{-0.35f, FR_DIVE0}, {-0.08f, FR_DIVE1}, {0.3f, FR_ROLL0}, {0.48f, FR_ROLL1}, {0.66f, FR_READY0}};
+static const KF k_pancake[] = {{-0.3f, FR_DIVE0}, {-0.05f, FR_PANCAKE}, {0.45f, FR_DIVE2}};
+static const KF k_hifive[] = {{0.0f, FR_CHEER1}, {0.35f, FR_IDLE0}};
+static const AnimDef ADEF[AN_COUNT] = {
+    {0, 0, 0}, AD(k_pass, 0.35f), AD(k_passside, 0.35f), AD(k_overpass, 0.25f), AD(k_dig, 0.75f), AD(k_dive, 1.1f),
+    AD(k_set, 0.3f), AD(k_backset, 0.3f), AD(k_jumpset, 0.5f), AD(k_underset, 0.3f),
+    AD(k_spike, 0.5f), AD(k_quick, 0.5f), AD(k_tip, 0.45f), AD(k_roll, 0.45f), AD(k_push, 0.45f),
+    AD(k_dump_tip, 0.45f), AD(k_dump_push, 0.45f), AD(k_block, 0.55f), AD(k_softblock, 0.55f),
+    AD(k_serve_spike, 0.55f), AD(k_serve_jf, 0.45f), AD(k_serve_float, 0.35f),
+    AD(k_cheer, 1.25f), AD(k_cheer2, 1.25f), AD(k_sad, 1.3f), AD(k_huddle, 99.0f),
+    AD(k_digknee, 0.75f), AD(k_diglow, 0.75f), AD(k_digside, 0.7f), AD(k_dighigh, 0.55f),
+    AD(k_diveroll, 1.05f), AD(k_pancake, 1.0f), AD(k_hifive, 0.6f),
+};
+
+Match M;
+static Rally R;
+static PState ps[2][MAX_ROSTER];
+static int phase;
+static float phase_t, toss_t = -1, tm_, speed = 1, cos_t, sin_t, cam_x;
+static bool cut_on = true;
+static int bi;
+static float bt;
+static V3 ball, ball_from, bounce_from, bounce_to;
+static V2 trail[6];
+static int ntrail;
+static char caption[96];
+static int caption_team = -1;
+static bool caption_gold;
+static float caption_t = 99, cheer;
+static int since_hl = 99;
+static PointInfo pending;
+static bool pending_has;
+static char banner[4][72];
+static int nbanner;
+static char point_tag[16];
+static int point_tag_team = -1, timeout_team = -1;
+static Decision decision;
+typedef struct { int team, out, in; } SubShow;
+static SubShow subs[4];
+static int nsubs;
+static bool decision_has;
+// 컷인
+static int cut_kind, cut_team, cut_pi;
+static bool bounce_frame;
+static int16_t slot_frame[30];   // VRAM 칸마다 지금 올라가 있는 프레임
+static float cut_t;
+static float lines_[34][4];
+
+// ─────────────────────────────── 투영
+
+// ── 카메라: 원근 투영(팬) 뒤에 초점 기준 2D 줌. 관중 배경(BG3)도 같은 줌으로 맞춘다.
+static float zoom = 1.0f, shake_amt;
+static V3 focus = {0, 0, 4.5f};
+static V2 pf;                 // 줌 전 화면에서 초점 위치 (프레임마다 갱신)
+static V2 shake_off;
+#define SCR_CX 128.0f
+#define SCR_CY 112.0f
+
+static V3 proj_base(V3 p) {
+    float dz = p.z - CAM_Z, dy = p.y - CAM_H;
+    float depth = maxf(dz * cos_t - dy * sin_t, 0.5f);
+    float vert = dz * sin_t + dy * cos_t;
+    float k = FOCAL / depth;
+    return v3(CX + (p.x - cam_x) * k, CY - vert * k, k);
+}
+
+static V3 proj(V3 p) {
+    V3 b = proj_base(p);
+    return v3(SCR_CX + (b.x - pf.x) * zoom + shake_off.x, SCR_CY + (b.y - pf.y) * zoom + shake_off.y, b.z * zoom);
+}
+
+void view_cam(float *z, float *px, float *py) {
+    *z = zoom;
+    *px = pf.x - (SCR_CX + shake_off.x) / zoom;
+    *py = pf.y - (SCR_CY + shake_off.y) / zoom;
+}
+static V2 p2(V3 p) { V3 v = proj(p); return v2(v.x, v.y); }
+static float depth_of(V3 p) { return (p.z - CAM_Z) * cos_t - (p.y - CAM_H) * sin_t; }
+
+static V3 arc(V3 a, V3 c, float peak, float t) {
+    V3 p = v3_lerp(a, c, t);
+    float h = maxf(0, peak - (a.y + c.y) * 0.5f);
+    p.y = lerpf(a.y, c.y, t) + 4.0f * h * t * (1 - t);
+    return p;
+}
+
+static void caption_set(const char *s, int team) {
+    snprintf(caption, sizeof(caption), "%s", s);
+    caption_team = team;
+    caption_t = 0;
+    caption_gold = false;
+}
+
+// ─────────────────────────────── 랠리 준비
+
+static void formation(int t, int s, V3 out[MAX_ROSTER]) {
+    for (int pos = 1; pos <= 6; pos++) {
+        int pi = R.lineup[t][pos];
+        int role = M.teams[t].roster[pi].pos;
+        V2 v = BASE[pos];
+        if (t != s) {
+            if (pos >= 2 && pos <= 4) v = role == POS_OH ? v2(5.0f, v.y) : (role == POS_S ? v2(1.0f, 2.2f) : v2(1.3f, v.y));
+            else v = role == POS_S ? v2(3.0f, 1.8f) : v2(6.6f, v.y);
+        } else if (pos >= 2 && pos <= 4) v = v2(1.1f, v.y);
+        out[pi] = match_world(t, v.x, v.y, 0);
+    }
+}
+
+static void set_rally_homes(void) {
+    for (int t = 0; t < 2; t++)
+        for (int pos = 1; pos <= 6; pos++)
+            ps[t][R.lineup[t][pos]].home = match_world(t, BASE[pos].x, BASE[pos].y, 0);
+}
+
+static void prepare_rally(bool teleport) {
+    match_sim_rally(&M, &R);
+    bi = 0; bt = 0;
+    int s = R.serving;
+    for (int t = 0; t < 2; t++) {
+        V3 homes[MAX_ROSTER];
+        formation(t, s, homes);
+        bool was[MAX_ROSTER];
+        for (int i = 0; i < MAX_ROSTER; i++) {
+            was[i] = ps[t][i].on;
+            bool out = false;
+            for (int k = 0; k < nsubs; k++) if (subs[k].team == t && subs[k].out == i) out = true;
+            if (out && was[i] && !teleport) {   // 교체 구역으로 걸어 나간다
+                ps[t][i].leaving = true;
+                ps[t][i].home = v3(t == 0 ? -1.6f : 1.6f, 0, -2.0f);
+                ps[t][i].run = false;
+            } else { ps[t][i].on = false; ps[t][i].leaving = false; }
+        }
+        for (int pos = 1; pos <= 6; pos++) {
+            int pi = R.lineup[t][pos];
+            PState *st = &ps[t][pi];
+            if (!was[pi] || teleport) {
+                st->pos = homes[pi];
+                bool sub_in = false;
+                for (int k = 0; k < nsubs; k++) if (subs[k].team == t && subs[k].in == pi) sub_in = true;
+                if (sub_in && !teleport) st->pos = v3(t == 0 ? -2.2f : 2.2f, 0, -2.6f);   // 교체 구역에서 입장
+                else if (!teleport) st->pos = v3(homes[pi].x, 0, -1.5f);                  // 리베로: 사이드에서
+                st->an = AN_NONE; st->leaving = false; st->vx = st->vz = 0;
+            }
+            st->on = true;
+            st->home = homes[pi];
+            st->run = false;
+            st->jt = -1; st->jd = -1; st->jh = JUMP_H;
+        }
+    }
+    PState *srv = &ps[s][R.server];
+    srv->home = R.serve_pos;
+    if (teleport) { srv->pos = R.serve_pos; ball = v3(R.serve_pos.x, 1.1f, R.serve_pos.z); }
+    snprintf(point_tag, sizeof(point_tag), "%s", match_point_state(&M));
+    point_tag_team = match_point_team(&M);
+}
+
+static void run_to(int t, int pi, V3 target, float dur) {
+    PState *st = &ps[t][pi];
+    float d = sqrtf((st->pos.x - target.x) * (st->pos.x - target.x) + (st->pos.z - target.z) * (st->pos.z - target.z));
+    st->to = target;
+    st->run = true;
+    st->spd = clampf(d / maxf(dur * 0.85f, 0.12f), 2.5f, 14.0f);
+    st->hold = 0.7f;
+}
+
+static void anim(int t, int pi, int an, float contact_in) {
+    if (t < 0 || pi < 0 || !ps[t][pi].on) return;
+    ps[t][pi].an = an;
+    ps[t][pi].at = -contact_in;
+}
+
+// 다음 비트에서 공을 만질 선수의 동작 고르기
+// 텍셀당 m (선수 키에 맞춰 스프라이트를 늘린다)
+static float tex_m(const Player *p) { return 1.72f * p->height / 180.0f / SPR_STAND_H; }
+
+// 공을 만지는 순간 보이는 프레임 (접촉 시각 0 이전의 마지막 키)
+static int contact_frame(int an) {
+    const AnimDef *a = &ADEF[an];
+    if (!a->n) return FR_READY0;
+    int f = a->k[0].f;
+    for (int i = 0; i < a->n; i++) if (a->k[i].t <= 0.001f) f = a->k[i].f;
+    return f;
+}
+
+// 공과 몸 사이 거리 (m): 접촉 프레임의 실제 손 위치만큼 공보다 뒤에 선다
+static float reach_back(int an, const Player *p) {
+    const SprFrame *fr = &SPR_FRAMES[contact_frame(an)];
+    return (fr->nx - fr->fx) * tex_m(p);
+}
+
+// 자세가 시작되기 전에 자리에 도착해 있어야 미끄러지지 않는다 (다이빙·스파이크 도움닫기는 움직이며 한다)
+static float arrive_lead(int an) {
+    switch (an) {
+    case AN_DIVE: case AN_DIVEROLL: case AN_PANCAKE: return 0.0f;
+    case AN_SPIKE: case AN_QUICK: case AN_TIP: case AN_ROLL: case AN_PUSH: return 0.36f;   // 점프 전까지 달린다
+    }
+    const AnimDef *a = &ADEF[an];
+    return a->n ? clampf(-a->k[0].t + 0.05f, 0.0f, 0.4f) : 0.0f;
+}
+
+// 접촉 순간 손이 공 높이에 오도록 점프 높이를 정한다
+static float jump_for(int an, const Player *p, float ball_y) {
+    const SprFrame *fr = &SPR_FRAMES[contact_frame(an)];
+    return clampf(ball_y - (SPR_GROUND - fr->ny) * tex_m(p), 0.2f, 1.15f);
+}
+
+static V3 stand_for(int team, int pi, V3 ball_at, int an) {
+    float dir = team == 0 ? 1.0f : -1.0f;   // 팀0은 +x(네트 쪽)를 본다
+    return v3(ball_at.x - dir * reach_back(an, &M.teams[team].roster[pi]), 0, ball_at.z);
+}
+
+static int action_for(const Beat *cur, const Beat *nb, const PState *st) {
+    float dx = cur->to.x - st->pos.x, dz = cur->to.z - st->pos.z, d = sqrtf(dx * dx + dz * dz);
+    const Player *p = &M.teams[nb->team].roster[nb->pi];
+    switch (nb->kind) {
+    case BK_PASS: return cur->to.y > 1.6f ? AN_OVERPASS : (d > 2.0f ? AN_PASSSIDE : AN_PASS);
+    case BK_DIG:   // 공 높이·거리에 따라
+        if (cur->to.y > 1.2f) return AN_DIGHIGH;
+        if (d > 3.0f) { float r = randf(); return r < 0.3f ? AN_PANCAKE : (r < 0.65f ? AN_DIVEROLL : AN_DIVE); }
+        if (d > 1.5f) return randf() < 0.55f ? AN_DIGSIDE : AN_DIGKNEE;
+        return randf() < 0.4f ? AN_DIGLOW : AN_DIG;
+    case BK_FREE: return AN_OVERPASS;
+    case BK_SET:
+        if (p->pos != POS_S) return cur->to.y < 1.2f ? AN_UNDERSET : AN_OVERPASS;
+        if (nb->akind == AK_RIGHT || nb->akind == AK_BACK) return AN_BACKSET;
+        // 점프 토스: 리시브·디그가 좋으면(낮은 궤적) 자주, 속공·파이프면 더 자주
+        if (randf() < (cur->peak < 5.0f ? 0.6f : 0.15f) + ((nb->akind == AK_QUICK || nb->akind == AK_PIPE) ? 0.25f : 0.0f)) return AN_JUMPSET;
+        return AN_SET;
+    case BK_ATTACK:
+        if (nb->akind == AK_DUMP) return nb->shot == SH_PUSH ? AN_DUMP_PUSH : AN_DUMP_TIP;
+        if (nb->shot == SH_TIP) return AN_TIP;
+        if (nb->shot == SH_ROLL) return AN_ROLL;
+        if (nb->shot == SH_PUSH) return AN_PUSH;
+        return nb->akind == AK_QUICK ? AN_QUICK : AN_SPIKE;
+    }
+    return AN_NONE;
+}
+
+static void make_banner_set(void) {
+    int n = M.nsets;
+    nbanner = 3;
+    snprintf(banner[0], 72, "%d세트 종료", n);
+    snprintf(banner[1], 72, "%s  %d : %d  %s", M.teams[0].short_name, M.set_scores[n - 1][0], M.set_scores[n - 1][1], M.teams[1].short_name);
+    snprintf(banner[2], 72, "세트 스코어 %d : %d", M.sets[0], M.sets[1]);
+}
+
+static void make_banner_end(void) {
+    int mt, mp;
+    match_mvp(&M, &mt, &mp);
+    nbanner = 4;
+    snprintf(banner[0], 72, "경기 종료");
+    snprintf(banner[1], 72, "%s 승리", M.teams[M.winner].name);
+    snprintf(banner[2], 72, "세트 스코어 %d : %d", M.sets[0], M.sets[1]);
+    snprintf(banner[3], 72, "MVP %s %d득점", M.teams[mt].roster[mp].name, M.teams[mt].roster[mp].st_pts);
+}
+
+static void log_point(const Rally *r, PointInfo info) {
+    int a, b;
+    if (info.set_end) { a = M.set_scores[M.nsets - 1][0]; b = M.set_scores[M.nsets - 1][1]; }
+    else { a = M.score[0]; b = M.score[1]; }
+    char buf[120];
+    int len = strlen(r->summary);
+    bool err = len >= 6 && strcmp(r->summary + len - 6, "범실") == 0;
+    if (err) snprintf(buf, sizeof(buf), "%d:%d %s 득점 (상대 %s)", a, b, M.teams[r->winner].short_name, r->summary);
+    else snprintf(buf, sizeof(buf), "%d:%d %s %s", a, b, M.teams[r->winner].short_name, r->summary);
+    ui_log(buf);
+    if (info.set_end) { snprintf(buf, sizeof(buf), "▶ %d세트 종료", M.nsets); ui_log(buf); }
+}
+
+static void handle_events(void) {
+    Event ev[16];
+    int n = match_coach_decisions(&M, ev, 16);
+    for (int i = 0; i < n; i++) {
+        char buf[120];
+        snprintf(buf, sizeof(buf), " ▷ %s %s", M.teams[ev[i].team].short_name, ev[i].text);
+        ui_log(buf);
+        if (ev[i].type == EV_TIMEOUT) timeout_team = ev[i].team;
+        if (ev[i].type == EV_SUB && nsubs < 4) subs[nsubs++] = (SubShow){ev[i].team, ev[i].p_out, ev[i].p_in};
+        else if (ev[i].type == EV_ORDER) { caption_set(ev[i].text, ev[i].team); caption_gold = true; cheer = 1; }
+        else { snprintf(buf, sizeof(buf), "%s %s", M.teams[ev[i].team].short_name, ev[i].text); caption_set(buf, ev[i].team); }
+    }
+}
+
+// ─────────────────────────────── 진행
+
+// 선수마다 16색 팔레트: 피부·머리·유니폼(리베로 따로)·트림
+static uint16_t pals[24 * 16];
+static uint16_t c15(int r, int g, int b) { return (uint16_t)((r >> 3) | ((g >> 3) << 5) | ((b >> 3) << 10)); }
+static uint16_t c15k(const uint8_t c[3], float k) {
+    int r = (int)(c[0] * k), g = (int)(c[1] * k), b = (int)(c[2] * k);
+    return c15(r > 255 ? 255 : r, g > 255 ? 255 : g, b > 255 ? 255 : b);
+}
+
+static void build_palettes(void) {
+    static const uint8_t SK[3][2][3] = {{{241, 199, 165}, {205, 155, 122}}, {{224, 176, 138}, {186, 136, 102}}, {{150, 100, 70}, {112, 72, 50}}};
+    for (int t = 0; t < 2; t++)
+        for (int i = 0; i < M.teams[t].n; i++) {
+            const Player *p = &M.teams[t].roster[i];
+            const uint8_t *jc = p->pos == POS_L ? M.teams[t].lib_rgb : M.teams[t].rgb;
+            uint16_t *q = &pals[(t * 12 + i) * 16];
+            q[0] = 0;
+            q[1] = c15(26, 20, 30);
+            q[2] = c15(SK[p->skin][0][0], SK[p->skin][0][1], SK[p->skin][0][2]);
+            q[3] = c15(SK[p->skin][1][0], SK[p->skin][1][1], SK[p->skin][1][2]);
+            q[4] = c15k(p->hair_rgb, 1.0f);
+            q[5] = c15k(p->hair_rgb, 0.6f);
+            q[6] = c15k(jc, 1.0f);
+            q[7] = c15k(jc, 0.7f);
+            q[8] = c15k(M.teams[t].rgb2, 1.0f);
+            q[9] = t == 0 ? c15(32, 30, 48) : c15(26, 40, 36);
+            q[10] = t == 0 ? c15(20, 18, 32) : c15(16, 26, 24);
+            q[11] = c15(62, 62, 74);
+            q[12] = c15(240, 240, 244);
+            q[13] = c15(168, 168, 180);
+            q[14] = c15(20, 14, 30);
+            q[15] = c15(255, 255, 255);
+        }
+    r3_pal_upload(pals, 24);
+}
+
+void view_init(uint32_t seed) {
+    float th = 38.0f * 3.14159265f / 180.0f;
+    cos_t = cosf(th); sin_t = sinf(th);
+    match_init(&M, seed);
+    memset(ps, 0, sizeof(ps));
+    static bool tex_loaded;
+    if (!tex_loaded) { r3_tex_init(SPR_HAIR); tex_loaded = true; }
+    memset(slot_frame, 0xff, sizeof(slot_frame));
+    build_palettes();
+    since_hl = 99;
+    nbanner = 0;
+    pending_has = false;
+    decision_has = false;
+    timeout_team = -1;
+    caption[0] = 0;
+    prepare_rally(true);
+    phase = PH_SETUP; phase_t = 0; toss_t = -1;
+    ui_clear_log();
+    char buf[120];
+    snprintf(buf, sizeof(buf), "경기 시작 %s vs %s", M.teams[0].name, M.teams[1].name);
+    ui_log(buf);
+    ui_log("당신은 인천 핑크스톰 감독입니다");
+}
+
+static void start_cut(int kind, int team, int pi);
+
+// 시험용: 컷인 바로 보기 (R+Y). 종류를 돌아가며
+void view_demo_cut(void) {
+    static int k;
+    if (phase != PH_PLAY) return;
+    int kinds[4] = {HL_SPIKE, HL_BLOCK, HL_DIG, HL_ACE};
+    start_cut(kinds[k++ % 4], 0, 1);
+}
+
+void view_set_speed(float s) { speed = s; }
+float view_speed(void) { return speed; }
+void view_toggle_cut(void) { cut_on = !cut_on; }
+bool view_cut_enabled(void) { return cut_on; }
+bool view_deciding(void) { return phase == PH_DECIDE; }
+bool view_over(void) { return phase == PH_END; }
+
+static bool hl_ok(const Beat *b) {
+    float prio = b->hlp;
+    bool clutch = point_tag[0] != 0;
+    if (clutch) prio += 2;
+    if (prio < 4.2f) return false;
+    return since_hl >= 4 || clutch;
+}
+
+static void start_cut(int kind, int team, int pi) {
+    cut_kind = kind; cut_team = team; cut_pi = pi; cut_t = 0;
+    for (int i = 0; i < 34; i++) {
+        lines_[i][0] = randf() * 380; lines_[i][1] = randf() * 200;
+        lines_[i][2] = randf_range(24, 80); lines_[i][3] = randf_range(420, 900);
+    }
+    phase = PH_CUT;
+    ui_show_card(team, pi);
+}
+
+static void start_beat(int i) {
+    Beat *b = &R.beats[i];
+    bt = 0;
+    if (b->has_from) ball = b->from;
+    ball_from = ball;
+    if (i + 1 < R.nbeats) {
+        Beat *nb = &R.beats[i + 1];
+        if (nb->pi >= 0 && nb->kind != BK_BLOCK && nb->kind != BK_TOUCH && ps[nb->team][nb->pi].on) {
+            int an = action_for(b, nb, &ps[nb->team][nb->pi]);
+            run_to(nb->team, nb->pi, stand_for(nb->team, nb->pi, b->to, an), maxf(b->dur - arrive_lead(an), 0.15f));
+            PState *np = &ps[nb->team][nb->pi];
+            const Player *npl = &M.teams[nb->team].roster[nb->pi];
+            float jump = 0;
+            if (nb->kind == BK_ATTACK && b->to.y > 2.0f) { np->jd = maxf(0, b->dur - 0.34f); jump = np->jh = jump_for(an, npl, b->to.y); }
+            if (an == AN_JUMPSET || an == AN_DUMP_TIP || an == AN_DUMP_PUSH) { np->jd = maxf(0, b->dur - 0.3f); jump = np->jh = jump_for(an, npl, b->to.y); }
+            // 화면의 공은 실제 손 높이로 들어온다 (점프 높이 한계·자세마다 다른 손 높이 보정)
+            const SprFrame *cf = &SPR_FRAMES[contact_frame(an)];
+            if (jump > 0) jump *= sinf(0.34f / JUMP_DUR * 3.14159f);
+            b->to.y = jump + (SPR_GROUND - cf->ny) * tex_m(npl);
+            anim(nb->team, nb->pi, an, b->dur);
+        }
+        if (nb->kind == BK_ATTACK && nb->blk_team >= 0) {
+            for (int k = 0; k < nb->nblk; k++) {
+                int bt_ = nb->blk_team, bp_ = nb->blk[k];
+                if (!ps[bt_][bp_].on) continue;
+                float bx = bt_ == 0 ? -0.45f : 0.45f;
+                float bz = clampf(b->to.z + (k - (nb->nblk - 1) * 0.5f) * 0.8f, 0.3f, 8.7f);
+                run_to(bt_, bp_, v3(bx, 0, bz), b->dur * 0.9f);
+                ps[bt_][bp_].jd = maxf(0, b->dur - 0.22f);
+                ps[bt_][bp_].jh = JUMP_H;
+                anim(bt_, bp_, randf() < 0.2f ? AN_SOFTBLOCK : AN_BLOCK, b->dur + 0.09f);
+            }
+        }
+    }
+    for (int k = 0; k < b->nmoves; k++)
+        if (ps[b->moves[k].team][b->moves[k].pi].on) {
+            float r = randf();
+            int dv = r < 0.25f ? AN_PANCAKE : (r < 0.55f ? AN_DIVEROLL : AN_DIVE);
+            run_to(b->moves[k].team, b->moves[k].pi, stand_for(b->moves[k].team, b->moves[k].pi, b->moves[k].to, dv), b->dur * 1.3f);
+            anim(b->moves[k].team, b->moves[k].pi, dv, b->dur);   // 못 받는 공에 몸을 날린다
+        }
+    if (b->txt[0]) caption_set(b->txt, b->team);
+    if (b->kind == BK_ATTACK && b->shot == SH_POWER && b->akind != AK_DUMP) shake_amt = 2.5f;
+    if (b->kind == BK_BLOCK) shake_amt = 2.0f;
+    if (b->hl && cut_on && hl_ok(b)) { since_hl = 0; start_cut(b->hl, b->team, b->pi); }
+}
+
+static void to_decide(void) {
+    phase = PH_DECIDE; phase_t = 0;
+    int h = M.human;
+    if (decision.timeout) {
+        int i = 0;
+        for (int pi = 0; pi < MAX_ROSTER; pi++) {
+            if (!ps[h][pi].on) continue;
+            float ang = i++ * 6.2831853f / 7.0f;
+            ps[h][pi].home = v3((h == 0 ? -6.0f : 6.0f) + cosf(ang) * 0.9f, 0, -2.6f + sinf(ang) * 0.6f);
+            ps[h][pi].run = false;
+        }
+        nbanner = 3;
+        snprintf(banner[0], 72, "작전 타임");
+        snprintf(banner[1], 72, "%s · %s 감독", M.teams[h].name, M.teams[h].coach.name);
+        snprintf(banner[2], 72, "아래 화면에서 지시를 고르세요");
+    } else {
+        nbanner = 3;
+        snprintf(banner[0], 72, "%s", decision.title);
+        snprintf(banner[1], 72, "벤치 사인을 보낼 때");
+        snprintf(banner[2], 72, "아래 화면에서 지시를 고르세요");
+    }
+    ui_show_decision(&decision);
+}
+
+void view_resolve(int k) {
+    if (phase != PH_DECIDE || k < 0 || k >= decision.ncards) return;
+    Card *c = &decision.cards[k];
+    match_apply_order(&M, M.human, c);
+    char buf[100];
+    snprintf(buf, sizeof(buf), " ▶ 지시 · %s", c->title);
+    ui_log(buf);
+    snprintf(buf, sizeof(buf), "지시 · %s", c->title);
+    caption_set(buf, M.human);
+    caption_gold = true;
+    nbanner = 0;
+    decision_has = false;
+    ui_hide_decision();
+    prepare_rally(false);
+    phase = PH_SETUP; phase_t = 0; toss_t = -1;
+}
+
+static void to_timeout(void) {
+    phase = PH_TIMEOUT; phase_t = 0;
+    int t = timeout_team, i = 0;
+    for (int pi = 0; pi < MAX_ROSTER; pi++) {
+        if (!ps[t][pi].on) continue;
+        float ang = i++ * 6.2831853f / 7.0f;
+        ps[t][pi].home = v3((t == 0 ? -6.0f : 6.0f) + cosf(ang) * 0.9f, 0, -2.6f + sinf(ang) * 0.6f);
+        ps[t][pi].run = false;
+        ps[t][pi].an = AN_NONE;
+    }
+    nbanner = 2;
+    snprintf(banner[0], 72, "작전 타임");
+    snprintf(banner[1], 72, "%s · %s 감독", M.teams[t].name, M.teams[t].coach.name);
+}
+
+static void end_timeout(void) {
+    nbanner = 0;
+    V3 homes[MAX_ROSTER];
+    for (int t = 0; t < 2; t++) {
+        formation(t, R.serving, homes);
+        for (int pos = 1; pos <= 6; pos++) ps[t][R.lineup[t][pos]].home = homes[R.lineup[t][pos]];
+    }
+    ps[R.serving][R.server].home = R.serve_pos;
+    timeout_team = -1;
+    phase = PH_SETUP; phase_t = 0; toss_t = -1;
+}
+
+static void finish_rally(void) {
+    Beat *last = &R.beats[R.nbeats - 1];
+    V3 dir = v3(last->to.x - ball_from.x, 0, last->to.z - ball_from.z);
+    float l = sqrtf(dir.x * dir.x + dir.z * dir.z);
+    if (l < 0.01f) { dir = v3(1, 0, 0); l = 1; }
+    bounce_from = v3(ball.x, 0, ball.z);
+    bounce_to = v3(ball.x + dir.x / l * 2.2f, 0, ball.z + dir.z / l * 2.2f);
+    int w = R.winner;
+    Rally done = R;   // 다음 랠리를 미리 계산해도 로그는 이 랠리로
+    pending = match_apply_point(&M, w);
+    pending_has = true;
+    for (int t = 0; t < 2; t++)
+        for (int pi = 0; pi < MAX_ROSTER; pi++)
+            if (ps[t][pi].on && ps[t][pi].an == AN_NONE) {
+                if (t == w) { anim(t, pi, randf() < 0.5f ? AN_CHEER : AN_CHEER2, randf() * 0.15f); if (randf() < 0.5f) { ps[t][pi].jd = 0.05f; ps[t][pi].jh = 0.45f; } }
+                else if (randf() < 0.7f) anim(t, pi, AN_SAD, randf() * 0.2f);
+            }
+    cheer = 1;
+    char buf[120];
+    snprintf(buf, sizeof(buf), "%s 득점 · %s", M.teams[w].short_name, done.summary);
+    caption_set(buf, w);
+    log_point(&done, pending);
+    timeout_team = -1;
+    decision_has = false;
+    if (!pending.set_end) {
+        handle_events();
+        decision_has = match_check_decision(&M, &decision);
+        if (!decision_has) prepare_rally(false);   // 결정이 걸려 있으면 지시를 받은 뒤 계산
+    }
+    phase = PH_AFTER; phase_t = 0;
+    since_hl++;
+}
+
+static void after_rest(void);
+
+// 교체 장면: 나가는 선수와 들어오는 선수가 교체 구역에서 손을 마주친다
+static void to_sub(void) {
+    phase = PH_SUB; phase_t = 0;
+    char buf[96];
+    SubShow *sb = &subs[0];
+    snprintf(buf, sizeof(buf), "%s 선수 교체 · %s → %s", M.teams[sb->team].short_name,
+             M.teams[sb->team].roster[sb->out].name, M.teams[sb->team].roster[sb->in].name);
+    caption_set(buf, sb->team);
+    for (int k = 0; k < nsubs; k++) {
+        anim(subs[k].team, subs[k].out, AN_HIFIVE, 0.9f);
+        anim(subs[k].team, subs[k].in, AN_HIFIVE, 0.9f);
+    }
+}
+
+static void end_sub(void) {
+    for (int t = 0; t < 2; t++)
+        for (int i = 0; i < MAX_ROSTER; i++)
+            if (ps[t][i].leaving) { ps[t][i].on = false; ps[t][i].leaving = false; }
+    nsubs = 0;
+    after_rest();
+}
+
+static void after_done(void) {
+    if (nsubs > 0 && !(pending_has && (pending.set_end || pending.match_end))) { to_sub(); return; }
+    nsubs = 0;
+    after_rest();
+}
+
+static void after_rest(void) {
+    if (pending_has && pending.match_end) { phase = PH_END; make_banner_end(); }
+    else if (pending_has && pending.set_end) { phase = PH_SETBREAK; phase_t = 0; make_banner_set(); }
+    else if (decision_has) to_decide();
+    else if (timeout_team >= 0) to_timeout();
+    else { phase = PH_SETUP; phase_t = 0; toss_t = -1; }
+    pending_has = false;
+}
+
+void view_skip_set(void) {
+    if (phase == PH_END) return;
+    if (phase == PH_AFTER && pending_has && pending.set_end) { after_done(); return; }
+    timeout_team = -1;
+    if (phase == PH_DECIDE) { decision_has = false; nbanner = 0; ui_hide_decision(); }
+    if (phase == PH_CUT) ui_hide_card();
+    if (phase == PH_SETUP || phase == PH_PLAY || phase == PH_CUT) {
+        PointInfo info = match_apply_point(&M, R.winner);
+        log_point(&R, info);
+    }
+    int cur = M.set_no;
+    static Rally tmp;
+    while (!M.finished && M.set_no == cur) {
+        match_sim_rally(&M, &tmp);
+        PointInfo info = match_apply_point(&M, tmp.winner);
+        log_point(&tmp, info);
+        if (!info.set_end) {
+            Event ev[16];
+            int n = match_coach_decisions(&M, ev, 16);
+            for (int i = 0; i < n; i++) {
+                char buf[120];
+                snprintf(buf, sizeof(buf), " ▷ %s %s", M.teams[ev[i].team].short_name, ev[i].text);
+                ui_log(buf);
+            }
+        }
+    }
+    pending_has = false;
+    if (M.finished) { phase = PH_END; make_banner_end(); }
+    else { phase = PH_SETBREAK; phase_t = 0; make_banner_set(); }
+}
+
+static void update_players(float dt) {
+    for (int t = 0; t < 2; t++)
+        for (int pi = 0; pi < MAX_ROSTER; pi++) {
+            PState *st = &ps[t][pi];
+            if (!st->on) continue;
+            if (st->jd > -0.5f) { st->jd -= dt; if (st->jd <= 0) { st->jt = 0; st->jd = -1; } }
+            if (st->jt >= 0) { st->jt += dt; if (st->jt >= JUMP_DUR) st->jt = -1; }
+            if (st->an) {
+                st->at += dt;
+                if (st->at > ADEF[st->an].end) st->an = AN_NONE;
+            }
+            V3 target = st->run ? st->to : st->home;
+            float spd = st->run ? st->spd : 3.2f;
+            float dx = target.x - st->pos.x, dz = target.z - st->pos.z, dist = sqrtf(dx * dx + dz * dz), step = spd * dt;
+            V3 before = st->pos;
+            if (dist <= step) {
+                st->pos = v3(target.x, 0, target.z);
+                if (st->run) { st->hold -= dt; if (st->hold <= 0) st->run = false; }
+            } else { st->pos.x += dx / dist * step; st->pos.z += dz / dist * step; }
+            float mx = st->pos.x - before.x, mz = st->pos.z - before.z;
+            if (dt > 0) { st->vx = lerpf(st->vx, mx / dt, 0.3f); st->vz = lerpf(st->vz, mz / dt, 0.3f); }
+            st->dist += sqrtf(mx * mx + mz * mz);
+            // 포니테일: 달리면 뒤로 날리고, 점프 올라갈 땐 처지고 내려올 땐 떠오른다, 서 있으면 살랑
+            float facing = t == 0 ? 1.0f : -1.0f;
+            float run_v = st->vx * facing;
+            float h_tgt = -clampf(run_v * 0.11f, -0.7f, 0.7f) + sinf(tm_ * 2.3f + pi) * 0.06f;
+            if (st->jt >= 0) h_tgt += cosf(st->jt / JUMP_DUR * 3.14159f) > 0 ? 0.35f : -0.55f;
+            st->hair_w += ((h_tgt - st->hair_a) * 55.0f - st->hair_w * 5.5f) * dt;
+            st->hair_a = clampf(st->hair_a + st->hair_w * dt, -1.1f, 1.1f);
+        }
+}
+
+static void update_setup(float dt) {
+    int s = R.serving;
+    PState *srv = &ps[s][R.server];
+    V3 sp = R.serve_pos;
+    // 드리블 공은 스프라이트의 실제 손 위치에서 바닥까지 오르내린다
+    const SprFrame *bf = &SPR_FRAMES[FR_BOUNCE];
+    float mpt = tex_m(&M.teams[s].roster[R.server]);   // 텍셀당 m
+    float fwd = (bf->nx - bf->fx) * mpt * (s == 0 ? 1.0f : -1.0f);
+    float hand_y = (SPR_GROUND - bf->ny) * mpt;
+    if (toss_t < 0) {   // 서브 위치로 걸어가는 동안: 걷는 방향 옆구리에 들고 간다
+        float sp_ = sqrtf(srv->vx * srv->vx + srv->vz * srv->vz);
+        float side = sp_ > 0.4f ? (srv->vx >= 0 ? 0.18f : -0.18f) : fwd * 0.5f;
+        ball = v3(srv->pos.x + side, sp_ > 0.4f ? 0.85f : hand_y, srv->pos.z + (sp_ > 0.4f ? -0.12f : 0));
+        float dist = sqrtf((srv->pos.x - sp.x) * (srv->pos.x - sp.x) + (srv->pos.z - sp.z) * (srv->pos.z - sp.z));
+        if (phase_t > 0.5f && (dist < 0.25f || phase_t > 2.6f)) { toss_t = 0; srv->pos = sp; }
+        return;
+    }
+    // 서브 루틴(공 튕기기) → 토스 → 런업·점프
+    int style = R.serve_style;
+    V3 c = R.serve_contact;
+    float rt = R.routine * 0.42f;
+    float tdur = style == SV_SPIKE ? 0.8f : (style == SV_JFLOAT ? 0.62f : 0.5f);
+    float prev = toss_t;
+    toss_t += dt;
+    if (toss_t < rt) {
+        float u = fmodf(toss_t, 0.42f) / 0.42f;
+        ball = v3(sp.x + fwd, hand_y - (hand_y - 0.11f) * sinf(u * 3.14159f), sp.z);
+        srv->an = AN_NONE;
+        bounce_frame = true;
+        return;
+    }
+    if (prev < rt + 0.0001f && (toss_t >= rt || rt == 0) && srv->an != AN_SERVE_SPIKE && srv->an != AN_SERVE_JF && srv->an != AN_SERVE_FLOAT)
+        anim(s, R.server, style == SV_SPIKE ? AN_SERVE_SPIKE : (style == SV_JFLOAT ? AN_SERVE_JF : AN_SERVE_FLOAT), rt + tdur - toss_t);
+    float tpeak = style == SV_SPIKE ? 5.2f : (style == SV_JFLOAT ? 3.9f : 3.0f);
+    ball = arc(v3(sp.x + fwd, hand_y, sp.z), c, tpeak, clampf((toss_t - rt) / tdur, 0, 1));
+    int san = style == SV_SPIKE ? AN_SERVE_SPIKE : (style == SV_JFLOAT ? AN_SERVE_JF : AN_SERVE_FLOAT);
+    if (prev < rt && toss_t >= rt) {
+        run_to(s, R.server, stand_for(s, R.server, c, san), tdur * 0.8f);   // 타점이 손에 오게
+        const Player *sv = &M.teams[s].roster[R.server];
+        float j = style == SV_FLOAT ? 0 : jump_for(san, sv, c.y) * sinf(0.32f / JUMP_DUR * 3.14159f);
+        R.serve_contact.y = j + (SPR_GROUND - SPR_FRAMES[contact_frame(san)].ny) * tex_m(sv);
+        c = R.serve_contact;
+        if (R.nbeats > 0 && R.beats[0].has_from) R.beats[0].from.y = c.y;
+    }
+    float jump_at = rt + tdur - 0.32f;
+    if (style != SV_FLOAT && prev < jump_at && toss_t >= jump_at) { srv->jt = 0; srv->jh = jump_for(san, &M.teams[s].roster[R.server], c.y); }
+    if (toss_t >= rt + tdur) {
+        toss_t = -1;
+        phase = PH_PLAY; phase_t = 0;
+        set_rally_homes();
+        start_beat(0);
+    }
+}
+
+// ── 공 접촉 정렬 측정 (L 누르면 표시): 접촉 순간 손(스프라이트 메타)과 공의 거리
+static int dbg_n, dbg_badf, dbg_moving;
+static float dbg_dx, dbg_dy, dbg_max;
+static char dbg_txt[80];
+static int pick_frame(int t, int pi, PState *st, bool *flip);
+static void measure_contact(const Beat *b, const Beat *nb) {
+    if (nb->pi < 0 || nb->kind == BK_BLOCK || nb->kind == BK_TOUCH) return;
+    PState *st = &ps[nb->team][nb->pi];
+    if (!st->on) return;
+    const Player *pl = &M.teams[nb->team].roster[nb->pi];
+    bool flip;
+    int fi = pick_frame(nb->team, nb->pi, st, &flip);
+    const SprFrame *fr = &SPR_FRAMES[fi];
+    float m = tex_m(pl), dir = flip ? -1.0f : 1.0f;
+    float jy = st->jt >= 0 ? sinf(st->jt / JUMP_DUR * 3.14159f) * st->jh : 0;
+    float hx = st->pos.x + dir * (fr->nx - fr->fx) * m, hy = jy + (SPR_GROUND - fr->ny) * m;
+    float dx = absf(hx - b->to.x), dy = absf(hy - b->to.y);
+    dbg_n++; dbg_dx += dx; dbg_dy += dy; dbg_max = maxf(dbg_max, maxf(dx, dy));
+    if (!st->an || fi != contact_frame(st->an)) dbg_badf++;
+    float ddx = st->to.x - st->pos.x, ddz = st->to.z - st->pos.z;
+    if (st->run && ddx * ddx + ddz * ddz > 0.01f) dbg_moving++;
+    snprintf(dbg_txt, sizeof(dbg_txt), "n%d dx%.2f dy%.2f max%.2f badf%d mov%d", dbg_n, dbg_dx / dbg_n, dbg_dy / dbg_n, dbg_max, dbg_badf, dbg_moving);
+}
+const char *view_debug(void) { return dbg_txt; }
+
+static void update_play(float dt) {
+    Beat *b = &R.beats[bi];
+    bt += dt;
+    float u = clampf(bt / b->dur, 0, 1);
+    ball = arc(ball_from, b->to, b->peak, u);
+    if (b->wobble > 0) {   // 무회전 플로터: 공이 흔들리며 날아온다
+        float env = 4 * u * (1 - u);
+        ball.z += sinf(u * 11) * b->wobble * env;
+        ball.y += sinf(u * 17) * b->wobble * 0.5f * env;
+    }
+    if (bt >= b->dur) {
+        if (bi + 1 < R.nbeats) measure_contact(b, &R.beats[bi + 1]);
+        bi++;
+        if (bi >= R.nbeats) finish_rally();
+        else start_beat(bi);
+    }
+}
+
+void view_update(float rdt) {
+    tm_ += rdt;
+    caption_t += rdt;
+    cheer = maxf(0, cheer - rdt * 0.6f);
+    if (phase == PH_CUT) {
+        cut_t += rdt;
+        if (cut_t >= CUT_DUR) { phase = PH_PLAY; ui_hide_card(); }
+        return;
+    }
+    if (phase == PH_END || phase == PH_DECIDE) {
+        update_players(rdt);
+        return;
+    }
+    float dt = rdt * speed;
+    phase_t += dt;
+    update_players(dt);
+    switch (phase) {
+    case PH_SETUP: update_setup(dt); break;
+    case PH_PLAY: update_play(dt); break;
+    case PH_AFTER:
+        ball = arc(bounce_from, bounce_to, 0.9f, clampf(phase_t / 0.55f, 0, 1));
+        if (phase_t >= 1.5f) after_done();
+        break;
+    case PH_TIMEOUT:
+        if (phase_t >= 3.4f) end_timeout();
+        break;
+    case PH_SUB:
+        if (phase_t >= 2.6f) end_sub();
+        break;
+    case PH_SETBREAK:
+        if (phase_t >= 3.2f) { nbanner = 0; nsubs = 0; prepare_rally(true); phase = PH_SETUP; phase_t = 0; toss_t = -1; }
+        break;
+    }
+    V2 pb = p2(ball);
+    for (int i = 5; i > 0; i--) trail[i] = trail[i - 1];
+    trail[0] = pb;
+    if (ntrail < 6) ntrail++;
+    // ── 중계 카메라 연출
+    V3 ft = v3(0, 0.6f, 4.5f);
+    float zt = 1.0f, fs = 2.2f;
+    switch (phase) {
+    case PH_SETUP: {
+        V3 sp = ps[R.serving][R.server].pos;
+        float rt = R.routine * 0.42f;
+        if (toss_t < 0) { ft = v3(sp.x * 0.85f, 1.0f, sp.z * 0.7f + 1.4f); zt = 1.8f; }
+        else if (toss_t < rt + 0.1f) { ft = v3(sp.x, 1.1f, sp.z * 0.9f + 0.4f); zt = 2.6f; fs = 3.0f; }   // 서브 루틴 클로즈업
+        else { ft = v3(sp.x * 0.6f, 1.0f, lerpf(4.5f, sp.z, 0.4f)); zt = 1.45f; fs = 3.2f; }
+        break;
+    }
+    case PH_PLAY: {
+        ft = v3(clampf(ball.x * 0.92f, -8.0f, 8.0f), clampf(ball.y * 0.45f, 0, 1.8f), lerpf(4.5f, ball.z, 0.55f));
+        zt = 1.5f - clampf(ball.y - 3.0f, 0, 3) * 0.06f;
+        fs = 3.2f;
+        const Beat *cb = bi < R.nbeats ? &R.beats[bi] : 0;
+        if (cb && cb->kind == BK_SET) {           // 토스: 공격 지점으로 미리 당긴다
+            ft = v3(cb->to.x * 0.9f, 1.4f, lerpf(4.5f, cb->to.z, 0.6f));
+            zt = 1.7f;
+        } else if (cb && (cb->kind == BK_ATTACK || cb->kind == BK_BLOCK)) {   // 스파이크·블로킹: 확 당김
+            ft = v3(ball.x * 0.8f, 1.6f, lerpf(4.5f, ball.z, 0.6f));
+            zt = 2.0f; fs = 5.0f;
+        }
+        break;
+    }
+    case PH_AFTER: {   // 득점한 쪽 세리머니로 다가간다
+        int w = R.winner;
+        ft = v3(w == 0 ? -4.0f : 4.0f, 1.0f, 4.0f);
+        zt = 2.2f; fs = 1.8f;
+        break;
+    }
+    case PH_SUB:
+        if (nsubs > 0) { ft = v3(subs[0].team == 0 ? -1.9f : 1.9f, 1.0f, -1.8f); zt = 2.6f; fs = 2.2f; }
+        break;
+    case PH_TIMEOUT:
+    case PH_DECIDE: {
+        int t = phase == PH_TIMEOUT ? timeout_team : M.human;
+        if (t < 0) t = 0;
+        ft = v3(t == 0 ? -6.0f : 6.0f, 1.0f, -1.2f);
+        zt = 2.6f; fs = 1.8f;
+        break;
+    }
+    default: break;
+    }
+    float a = 1 - expf(-dt * fs);
+    focus = v3_lerp(focus, ft, a);
+    zoom = lerpf(zoom, zt, 1 - expf(-dt * fs * 0.8f));
+    cam_x = lerpf(cam_x, clampf(focus.x * 0.6f, -4.5f, 4.5f), 1 - expf(-dt * 2.0f));
+    shake_amt = maxf(0, shake_amt - dt * 12);
+}
+
+// ─────────────────────────────── 그리기: 코트
+
+static Col team_col(int t) { return col_rgb(M.teams[t].rgb); }
+
+static void quad3(V3 a, V3 b, V3 c, V3 d, Col col, int alpha) { r3_quad(p2(a), p2(b), p2(c), p2(d), col, alpha); }
+static void line3(V3 a, V3 b, float w, Col col, int alpha) { V2 p = p2(a), q = p2(b); r3_line(p.x, p.y, q.x, q.y, w, col, alpha); }
+// 바닥 사각형을 nx×nz 조각으로 (화면 밖 먼 꼭짓점 때문에 모양이 틀어지지 않게)
+static void floor3(float x0, float x1, float z0, float z1, int nx, int nz, Col col) {
+    for (int i = 0; i < nx; i++)
+        for (int k = 0; k < nz; k++) {
+            float a = x0 + (x1 - x0) * i / nx, b = x0 + (x1 - x0) * (i + 1) / nx;
+            float c = z0 + (z1 - z0) * k / nz, d = z0 + (z1 - z0) * (k + 1) / nz;
+            V2 q[4] = {p2(v3(a, 0, c)), p2(v3(b, 0, c)), p2(v3(b, 0, d)), p2(v3(a, 0, d))};
+            int l = 0, r = 0, u = 0, dn = 0;   // 네 꼭짓점이 모두 같은 쪽 화면 밖이면 건너뛴다
+            for (int m = 0; m < 4; m++) { l += q[m].x < 0; r += q[m].x > 256; u += q[m].y < 0; dn += q[m].y > 192; }
+            if (l == 4 || r == 4 || u == 4 || dn == 4) continue;
+            r3_quad(q[0], q[1], q[2], q[3], col, 31);
+        }
+}
+static void lineseg3(V3 a, V3 b, int n, float w, Col col) {
+    for (int i = 0; i < n; i++) line3(v3_lerp(a, b, (float)i / n), v3_lerp(a, b, (float)(i + 1) / n), w, col, 31);
+}
+
+static void draw_floor(void) {
+    floor3(-40, 40, -5, 13, 8, 3, col_hex(0x1f5f86));
+    quad3(v3(-40, 0, 13), v3(40, 0, 13), v3(40, 0.9f, 13), v3(-40, 0.9f, 13), col_hex(0x0d1020), 31);
+    floor3(-9, 9, 0, 9, 6, 3, col_hex(0xde7a3a));
+    floor3(-3, 3, 0, 9, 2, 3, col_hex(0xe88c4c));
+    Col L = col_hex(0xf4f4f4);
+    lineseg3(v3(-9, 0, 0), v3(9, 0, 0), 6, 1, L);
+    lineseg3(v3(-9, 0, 9), v3(9, 0, 9), 6, 1, L);
+    line3(v3(-9, 0, 0), v3(-9, 0, 9), 1, L, 31);
+    line3(v3(9, 0, 0), v3(9, 0, 9), 1, L, 31);
+    line3(v3(0, 0, -0.3f), v3(0, 0, 9.3f), 1, L, 31);
+    line3(v3(-3, 0, 0), v3(-3, 0, 9), 0.8f, L, 31);
+    line3(v3(3, 0, 0), v3(3, 0, 9), 0.8f, L, 31);
+}
+
+static void draw_shadows(void) {
+    for (int t = 0; t < 2; t++)
+        for (int pi = 0; pi < MAX_ROSTER; pi++) {
+            if (!ps[t][pi].on) continue;
+            V3 f = proj(v3(ps[t][pi].pos.x, 0, ps[t][pi].pos.z));
+            r3_ellipse(f.x, f.y, 0.36f * f.z, 0.13f * f.z, col_hex(0x000000), 10);
+        }
+    if (phase != PH_SETBREAK) {
+        V3 g = proj(v3(ball.x, 0, ball.z));
+        r3_ellipse(g.x, g.y, 0.16f * g.z, 0.06f * g.z, col_hex(0x000000), (int)clampf(14 - ball.y * 2, 4, 14));
+    }
+}
+
+static void draw_net(void) {
+    float nh = 2.24f;
+    Col post = col_hex(0xc9ccd6);
+    line3(v3(0, 0, -0.7f), v3(0, nh + 0.2f, -0.7f), 1.6f, post, 31);
+    line3(v3(0, 0, 9.7f), v3(0, nh + 0.2f, 9.7f), 1.6f, post, 31);
+    quad3(v3(0, nh, 0), v3(0, nh, 9), v3(0, nh - 1, 9), v3(0, nh - 1, 0), col_hex(0x0a0c14), 15);
+    for (int i = 1; i < 6; i++) line3(v3(0, nh, i * 1.5f), v3(0, nh - 1, i * 1.5f), 0.5f, col_hex(0xffffff), 6);
+    line3(v3(0, nh, -0.7f), v3(0, nh, 9.7f), 1.7f, col_hex(0xffffff), 31);
+    line3(v3(0, nh - 1, 0), v3(0, nh - 1, 9), 0.8f, col_hex(0xd8d8d8), 31);
+    for (int k = 0; k < 2; k++) {   // 안테나: 빨강·흰색 두 토막
+        line3(v3(0, nh - 0.2f, k * 9.0f), v3(0, nh + 0.3f, k * 9.0f), 1.1f, col_hex(0xe63946), 31);
+        line3(v3(0, nh + 0.3f, k * 9.0f), v3(0, nh + 0.8f, k * 9.0f), 1.1f, col_hex(0xffffff), 31);
+    }
+}
+
+// 지금 보여줄 프레임: 동작 중이면 동작 표, 아니면 이동·대기
+static int pick_frame(int t, int pi, PState *st, bool *flip) {
+    *flip = t == 1;    // 기본: 네트를 본다 (팀0 오른쪽, 팀1 왼쪽)
+    float sp = sqrtf(st->vx * st->vx + st->vz * st->vz);
+    if (st->an && st->at >= ADEF[st->an].k[0].t) {   // 첫 키프레임 전에는 아직 달려가는 중
+        const AnimDef *d = &ADEF[st->an];
+        int f = d->k[0].f;
+        for (int i = 0; i < d->n; i++) if (st->at >= d->k[i].t) f = d->k[i].f;
+        // 도움닫기 첫 자세에서 아직 달리고 있으면 달리기 동작을 이어 간다
+        if (!(f == FR_APPR0 && sp > 2.0f && st->jt < 0)) return f;
+    }
+    if (phase == PH_SETUP && t == R.serving && pi == R.server && toss_t >= 0 && bounce_frame) return FR_BOUNCE;
+    if (sp > 0.5f) {
+        float away = t == 0 ? -st->vx : st->vx;
+        if (away > 1.0f && absf(st->vx) > absf(st->vz)) *flip = !*flip;   // 뒤로 걸어갈 땐 돌아선다
+        if (absf(st->vx) >= absf(st->vz) * 0.7f) {
+            if (sp < 2.2f) {   // 걷기 4장: 한 걸음 0.35m
+                static const int WALK[4] = {FR_WALK0, FR_WALK1, FR_WALK2, FR_WALK3};
+                return WALK[(int)(st->dist / 0.35f) & 3];
+            }
+            static const int RUN[6] = {FR_RUN0, FR_RUN4, FR_RUN1, FR_RUN2, FR_RUN5, FR_RUN3};
+            return RUN[(int)(st->dist / 0.38f) % 6];
+        }
+        static const int SIDE[4] = {FR_SIDE0, FR_SIDE2, FR_SIDE1, FR_SIDE3};
+        return SIDE[(int)(st->dist / 0.28f) & 3];
+    }
+    bool ready = phase == PH_PLAY || (phase == PH_SETUP && t != R.serving);
+    int b = ((int)(tm_ * 1.6f + pi * 0.37f)) & 1;
+    if (ready) return b ? FR_READY1 : FR_READY0;
+    return b ? FR_IDLE1 : FR_IDLE0;
+}
+
+static void draw_player(int t, int pi) {
+    PState *st = &ps[t][pi];
+    const Player *d = &M.teams[t].roster[pi];
+    float jy = st->jt >= 0 ? sinf(st->jt / JUMP_DUR * 3.14159f) * st->jh : 0;
+    V3 f = proj(v3(st->pos.x, jy, st->pos.z));
+    float hgt = 1.72f * f.z * d->height / 180.0f;
+    float s = hgt / SPR_STAND_H;
+    bool flip;
+    int fi = pick_frame(t, pi, st, &flip);
+    const SprFrame *fr = &SPR_FRAMES[fi];
+    float fx = flip ? (SPR_W - fr->fx) : fr->fx;
+    float left = f.x - fx * s, top = f.y - SPR_GROUND * s;
+    V2 q[4] = {v2(left, top), v2(left + SPR_W * s, top), v2(left + SPR_W * s, top + SPR_H * s), v2(left, top + SPR_H * s)};
+    int slot = t * 12 + pi;
+    if (slot_frame[slot] != fi) { r3_slot_set(slot, SPR_LIB + fi * SPR_BYTES); slot_frame[slot] = fi; }
+    float u0 = slot_u(slot), u1 = u0 + SPR_W, v0 = slot_v(slot);
+    if (flip) { float k = u0; u0 = u1; u1 = k; }
+    int pal = t * 12 + pi;
+    r3_sprite(q, u0, v0, u1, v0 + SPR_H, pal, 31);
+    // 헤어 장식 (포니테일·똥머리·긴 묶음): 머리 중심에 붙이고 고개 각도만큼 돌린다
+    if (d->hair_style) {
+        float hx = flip ? SPR_W - fr->hx : fr->hx;
+        V2 hc = v2(left + hx * s, top + fr->hy * s);
+        float ang = (fr->ha * 0.0174533f + st->hair_a) * (flip ? -1.0f : 1.0f);
+        float c = cosf(ang), sn = sinf(ang), h8 = 8 * s;
+        static const float OFF[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
+        V2 hq[4];
+        for (int i = 0; i < 4; i++) {
+            float ox = OFF[i][0] * h8, oy = OFF[i][1] * h8;
+            hq[i] = v2(hc.x + ox * c - oy * sn, hc.y + ox * sn + oy * c);
+        }
+        float hu0 = d->hair_style * 16, hu1 = hu0 + 16;
+        if (flip) { float k = hu0; hu0 = hu1; hu1 = k; }
+        r3_sprite(hq, hu0, SLOT_HAIR_V, hu1, SLOT_HAIR_V + 16, pal, 31);
+    }
+}
+
+static void draw_ball(void) {
+    if (phase == PH_PLAY && bi < R.nbeats && R.beats[bi].kind == BK_ATTACK)
+        for (int i = 1; i < ntrail; i++) r3_circle(trail[i].x, trail[i].y, maxf(1, 2.2f - i * 0.3f), col_hex(0xfff2a0), 12 - i * 2);
+    V3 f = proj(ball);
+    float r = maxf(1.8f, 0.17f * f.z);
+    r3_circle(f.x, f.y, r + 0.6f, col_hex(0x3a3000), 31);
+    r3_circle(f.x, f.y, r, col_hex(0xf6d743), 31);
+    float sp = tm_ * 9;
+    r3_circle(f.x + cosf(sp) * r * 0.45f, f.y + sinf(sp) * r * 0.45f, r * 0.38f, col_hex(0x2f6fd6), 31);
+}
+
+typedef struct { int side; float depth; int type, t, pi; } Item;
+
+static void draw_objects(void) {
+    Item it[32];
+    int n = 0;
+    int cam_side = cam_x < 0 ? -1 : 1;
+    for (int t = 0; t < 2; t++)
+        for (int pi = 0; pi < MAX_ROSTER; pi++)
+            if (ps[t][pi].on) it[n++] = (Item){ps[t][pi].pos.x * cam_side > 0 ? 2 : 0, depth_of(ps[t][pi].pos), 0, t, pi};
+    it[n++] = (Item){1, 0, 2, 0, 0};
+    if (phase != PH_SETBREAK) it[n++] = (Item){ball.x * cam_side > 0 ? 2 : 0, depth_of(ball) - 0.05f, 1, 0, 0};
+    for (int i = 1; i < n; i++) {   // 카메라 반대편 → 네트 → 카메라 쪽, 그룹 안은 먼 것부터
+        Item x = it[i];
+        int j = i - 1;
+        while (j >= 0 && (it[j].side > x.side || (it[j].side == x.side && it[j].depth < x.depth))) { it[j + 1] = it[j]; j--; }
+        it[j + 1] = x;
+    }
+    for (int i = 0; i < n; i++) {
+        if (it[i].type == 0) draw_player(it[i].t, it[i].pi);
+        else if (it[i].type == 1) draw_ball();
+        else draw_net();
+    }
+}
+
+// ─────────────────────────────── 그리기: 컷인 (유사 라이브2D 레이어 리그)
+
+typedef struct { float a, b, c, d, tx, ty; } Xf;
+static V2 xp(Xf m, V2 p) { return v2(m.a * p.x + m.c * p.y + m.tx, m.b * p.x + m.d * p.y + m.ty); }
+static Xf xmul(Xf m, Xf n) {
+    Xf r = {m.a * n.a + m.c * n.b, m.b * n.a + m.d * n.b, m.a * n.c + m.c * n.d, m.b * n.c + m.d * n.d,
+            m.a * n.tx + m.c * n.ty + m.tx, m.b * n.tx + m.d * n.ty + m.ty};
+    return r;
+}
+static Xf xrot(float ang, V2 at) {   // at 기준 회전
+    float c = cosf(ang), s = sinf(ang);
+    Xf r = {c, s, -s, c, at.x - (c * at.x - s * at.y), at.y - (s * at.x + c * at.y)};
+    return r;
+}
+static float xscale(Xf m) { return sqrtf(absf(m.a * m.d - m.b * m.c)); }
+static void xpoly(Xf m, const V2 *pts, int n, Col col) {
+    V2 q[24];
+    for (int i = 0; i < n; i++) q[i] = xp(m, pts[i]);
+    r3_poly(q, n, col, 31);
+}
+static void xcircle(Xf m, V2 c, float r, Col col) { V2 p = xp(m, c); r3_circle(p.x, p.y, r * xscale(m), col, 31); }
+static void xline(Xf m, V2 a, V2 b, float w, Col col) { V2 p = xp(m, a), q = xp(m, b); r3_line(p.x, p.y, q.x, q.y, w * xscale(m), col, 31); }
+
+typedef struct { float lean, f1, f2, b1, b2; } Pose;
+typedef struct { float t; Pose p; } Key;
+static const Key K_SPIKE[] = {{0, {0, 1.9f, 0.3f, 1.9f, 0.3f}}, {0.6f, {-0.14f, 0.86f, -0.5f, 1.08f, 0.1f}}, {1.12f, {-0.18f, 0.84f, -0.7f, 1.1f, 0.05f}},
+                              {1.26f, {0.08f, 1.14f, 0, 1.6f, 0.4f}}, {1.65f, {0.18f, 1.6f, 0.25f, 1.85f, 0.4f}}, {CUT_DUR, {0.18f, 1.62f, 0.28f, 1.85f, 0.4f}}};
+static const Key K_BLOCK[] = {{0, {0.05f, 1.9f, 0.3f, 1.9f, 0.3f}}, {0.6f, {-0.02f, 1.02f, 0, 0.98f, 0}}, {1.12f, {-0.04f, 1.0f, 0, 0.97f, 0}},
+                              {1.24f, {0.12f, 1.1f, 0.1f, 1.08f, 0.1f}}, {CUT_DUR, {0.1f, 1.09f, 0.08f, 1.07f, 0.08f}}};
+static const Key K_DIG[] = {{0, {0.1f, 1.9f, 0, 1.9f, 0}}, {0.6f, {0.34f, 1.78f, 0, 1.76f, 0}}, {1.12f, {0.38f, 1.77f, 0, 1.75f, 0}},
+                            {1.26f, {0.26f, 1.6f, 0, 1.58f, 0}}, {CUT_DUR, {0.22f, 1.56f, 0, 1.54f, 0}}};
+
+static Pose pose_at(float t) {
+    const Key *k = cut_kind == HL_BLOCK ? K_BLOCK : (cut_kind == HL_DIG ? K_DIG : K_SPIKE);
+    int n = cut_kind == HL_BLOCK ? 5 : (cut_kind == HL_DIG ? 5 : 6);
+    for (int i = 0; i < n - 1; i++)
+        if (t <= k[i + 1].t) {
+            float u = clampf((t - k[i].t) / (k[i + 1].t - k[i].t), 0, 1);
+            u = u * u * (3 - 2 * u);
+            Pose a = k[i].p, b = k[i + 1].p, r;
+            r.lean = lerpf(a.lean, b.lean, u); r.f1 = lerpf(a.f1, b.f1, u); r.f2 = lerpf(a.f2, b.f2, u);
+            r.b1 = lerpf(a.b1, b.b1, u); r.b2 = lerpf(a.b2, b.b2, u);
+            return r;
+        }
+    return k[n - 1].p;
+}
+
+static float smooth(float a, float b, float x) { float u = clampf((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); }
+
+static Xf xf_base(float t, V2 shake) {
+    float push = 1.22f + 0.07f * smooth(0, T_IMP, t);
+    if (t > T_IMP) push += 0.06f * expf(-(t - T_IMP) * 9);
+    V2 bp = cut_kind == HL_DIG ? v2(74, 224) : v2(80, 212);
+    float breath = 1.0f + 0.012f * sinf(t * 6);
+    Xf m = {push, 0, 0, push * breath, bp.x + shake.x, bp.y + shake.y};
+    return m;
+}
+
+static void arm_pts(V2 sh, float a1, float a2, V2 *el, V2 *hd) {
+    float r1 = a1 * 3.14159265f;
+    *el = v2(sh.x - 30 * sinf(r1), sh.y + 30 * cosf(r1));
+    *hd = v2(el->x - 27 * sinf(r1 + a2), el->y + 27 * cosf(r1 + a2));
+}
+
+static V2 front_hand(float t) {
+    Pose p = pose_at(t);
+    Xf body = xmul(xf_base(t, v2(0, 0)), xrot(p.lean, v2(0, 0)));
+    V2 el, hd;
+    arm_pts(v2(22, -68), p.f1, p.f2, &el, &hd);
+    return xp(body, hd);
+}
+
+static void draw_arm(Xf m, V2 sh, float a1, float a2, Col jersey, Col trim, bool near) {
+    V2 el, hd;
+    arm_pts(sh, a1, a2, &el, &hd);
+    Col skin = near ? col_hex(0xf3cdb0) : col_hex(0xdca889);
+    xline(m, sh, el, 11, skin);
+    xline(m, el, hd, 10, skin);
+    xcircle(m, el, 5.2f, skin);
+    xcircle(m, hd, 6.6f, skin);
+    V2 sl = v2(sh.x + (el.x - sh.x) * 0.4f, sh.y + (el.y - sh.y) * 0.4f);
+    Col jc = near ? jersey : col_mul(jersey, 0.75f);
+    xline(m, sh, sl, 14, jc);
+    xcircle(m, sh, 7, jc);
+    (void)trim;
+}
+
+static void draw_cut(Canvas *hud) {
+    float t = cut_t;
+    Team *tm = &M.teams[cut_team];
+    const Player *pl = &tm->roster[cut_pi];
+    Col c1 = team_col(cut_team), c2 = col_rgb(tm->rgb2), hair = col_rgb(tm->hair);
+    Col skin = col_hex(0xf3cdb0), skin_sh = col_hex(0xdca889);
+    // 배경: 팀 색 대각 스트라이프 + 스피드 라인
+    r3_rect(0, 0, W, H, col_mul(c1, 0.4f), 31);
+    for (int i = -4; i < 12; i++) {
+        float x = i * 34.0f + fmodf(t * 70, 34);
+        V2 q[4] = {v2(x, 0), v2(x + 15, 0), v2(x - 41, 192), v2(x - 56, 192)};
+        r3_quad(q[0], q[1], q[2], q[3], col_mul(c1, 0.58f), 31);
+    }
+    for (int i = 0; i < 34; i++) {
+        float lx = fmodf(lines_[i][0] - t * lines_[i][3] + 3800, 380) - 60;
+        r3_line(lx, lines_[i][1], lx + lines_[i][2], lines_[i][1] - lines_[i][2] * 0.2f, 1, col_hex(0xffffff), 9);
+    }
+    V2 hit = front_hand(T_IMP);
+    hit.x += 4; hit.y -= 6;
+    if (t >= T_IMP) {
+        float e = t - T_IMP, a = clampf(1 - e * 2.2f, 0, 1);
+        for (int i = 0; i < 18; i++) {
+            float ang = i * 6.2831853f / 18 + 0.1f, r0 = 12 + e * 260;
+            r3_line(hit.x + cosf(ang) * r0, hit.y + sinf(ang) * r0, hit.x + cosf(ang) * (r0 + 26), hit.y + sinf(ang) * (r0 + 26), 2, col_hex(0xffffd8), (int)(a * 30) + 1);
+        }
+    }
+    // 리그
+    V2 shake = v2(0, 0);
+    if (t > T_IMP && t < T_IMP + 0.3f) { float s = (1 - (t - T_IMP) / 0.3f) * 3.5f; shake = v2(randf_range(-s, s), randf_range(-s, s)); }
+    Pose p = pose_at(t);
+    Xf base = xf_base(t, shake);
+    Xf body = xmul(base, xrot(p.lean, v2(0, 0)));
+    Xf head = xmul(body, xrot(0.035f * sinf(t * 3.1f) - p.lean * 0.35f, v2(1, -80)));
+    float sway = 0.22f * sinf(t * 7);
+    if (t > T_IMP) sway += 0.6f * expf(-(t - T_IMP) * 5) * sinf((t - T_IMP) * 18);
+    Xf tail = xmul(head, xrot(sway, v2(-16, -112)));
+    bool behind = (cut_kind == HL_SPIKE || cut_kind == HL_ACE) && t < T_IMP + 0.02f;
+    draw_arm(body, v2(-18, -70), p.b1, p.b2, c1, c2, false);
+    static const V2 TAIL[8] = {{-16, -112}, {-24, -120}, {-42, -116}, {-58, -100}, {-66, -76}, {-56, -85}, {-46, -93}, {-30, -102}};
+    xpoly(tail, TAIL, 8, hair);
+    xcircle(tail, v2(-16, -112), 3.6f, c1);
+    // 몸
+    xline(body, v2(0, -88), v2(0, -74), 13, skin_sh);
+    static const V2 TORSO[8] = {{-25, -72}, {-8, -79}, {10, -79}, {27, -71}, {22, -32}, {18, 8}, {-17, 8}, {-22, -32}};
+    xpoly(body, TORSO, 8, c1);
+    static const V2 SIDE[6] = {{-25, -72}, {-15, -71}, {-11, -30}, {-8, 8}, {-17, 8}, {-22, -32}};
+    xpoly(body, SIDE, 6, col_mul(c1, 0.75f));
+    static const V2 COLLAR[3] = {{-8, -79}, {10, -79}, {1, -64}};
+    xpoly(body, COLLAR, 3, skin);
+    xline(body, v2(-9, -79), v2(1, -63), 2, c2);
+    xline(body, v2(1, -63), v2(11, -79), 2, c2);
+    if (behind) draw_arm(body, v2(22, -68), p.f1, p.f2, c1, c2, true);
+    // 머리
+    xcircle(head, v2(0, -102), 23, hair);
+    xcircle(head, v2(3, -99), 18.5f, skin);
+    static const V2 JAW[5] = {{-14, -96}, {20, -98}, {11, -82}, {2, -79}, {-9, -86}};
+    xpoly(head, JAW, 5, skin);
+    xcircle(head, v2(-12, -97), 4, skin_sh);
+    for (int e = 0; e < 2; e++) {
+        V2 ec = e ? v2(15, -99) : v2(3, -99);
+        V2 c = xp(head, ec);
+        float s = xscale(head);
+        r3_ellipse(c.x, c.y, 3.2f * s * (e ? 0.78f : 1.0f), 4.3f * s, col_hex(0x1d1626), 31);
+        r3_ellipse(c.x, c.y + 0.8f * s, 1.8f * s * (e ? 0.78f : 1.0f), 2.4f * s, col_hex(0x4a3b78), 31);
+        r3_circle(c.x + 0.9f * s, c.y - 1.4f * s, 1.0f * s, col_hex(0xffffff), 31);
+    }
+    xline(head, v2(-3, -108), v2(7, -105), 2.2f, hair);
+    xline(head, v2(12, -105), v2(19, -108), 2.2f, hair);
+    xcircle(head, v2(17, -91), 2.6f, col_hex(0xf59a9a));
+    if (t > T_IMP - 0.05f && t < T_IMP + 0.7f) xcircle(head, v2(10, -87), 3, col_hex(0x7a2a32));
+    else xline(head, v2(7, -87), v2(13, -88), 1.3f, col_hex(0xa2525a));
+    static const V2 BANGS[14] = {{-21, -100}, {-22, -114}, {-12, -125}, {2, -128}, {16, -123}, {24, -111}, {23, -98},
+                                 {18, -106}, {14, -99}, {9, -108}, {4, -101}, {-2, -110}, {-8, -101}, {-13, -108}};
+    xpoly(head, BANGS, 14, hair);
+    static const V2 LOCK[4] = {{-20, -104}, {-14, -104}, {-12, -84}, {-17, -88}};
+    xpoly(head, LOCK, 4, hair);
+    xline(head, v2(-22, -113), v2(22, -116), 3, c1);
+    if (!behind) draw_arm(body, v2(22, -68), p.f1, p.f2, c1, c2, true);
+    // 공
+    V2 start, vel;
+    if (cut_kind == HL_BLOCK) { start = v2(280, 40); vel = v2(300, 520); }
+    else if (cut_kind == HL_DIG) { start = v2(260, 0); vel = v2(140, -520); }
+    else { start = v2(hit.x + 40, hit.y - 64); vel = v2(840, 430); }
+    V2 bp;
+    if (t < T_IMP) { float u = smooth(0.1f, T_IMP, t); bp = v2(lerpf(start.x, hit.x, u), lerpf(start.y, hit.y, u)); }
+    else {
+        bp = v2(hit.x + vel.x * (t - T_IMP), hit.y + vel.y * (t - T_IMP));
+        for (int i = 1; i < 7; i++) {
+            float dt = maxf(0, t - T_IMP - i * 0.012f);
+            r3_circle(hit.x + vel.x * dt, hit.y + vel.y * dt, 8 - i, col_hex(0xffff99), 9 - i);
+        }
+    }
+    r3_circle(bp.x, bp.y, 9.3f, col_hex(0x3a3000), 31);
+    r3_circle(bp.x, bp.y, 8.5f, col_hex(0xf6d743), 31);
+    float sp = t * 14;
+    r3_circle(bp.x + cosf(sp) * 3.5f, bp.y + sinf(sp) * 3.5f, 3, col_hex(0x2f6fd6), 31);
+    // 이름 플레이트
+    float py = cut_kind == HL_DIG ? 100 : 142;
+    float px = lerpf(270, 126, smooth(0.15f, 0.45f, t));
+    r3_quad(v2(px + 8, py), v2(px + 150, py), v2(px + 142, py + 32), v2(px, py + 32), col_hex(0x0a0d17), 31);
+    r3_quad(v2(px + 8, py), v2(px + 13, py), v2(px + 5, py + 32), v2(px, py + 32), c1, 31);
+    if (t < 0.12f) r3_rect(0, 0, W, H, col_hex(0xffffff), (int)((1 - t / 0.12f) * 26) + 1);
+    if (t >= T_IMP && t < T_IMP + 0.18f) r3_rect(0, 0, W, H, col_hex(0xffffff), (int)((1 - (t - T_IMP) / 0.18f) * 27) + 1);
+    // 글자 (HUD 캔버스)
+    char buf[64];
+    cv_text(hud, &FONT_REG, (int)px + 14, (int)py + 4, pl->name, C_WHITE, 0);
+    snprintf(buf, sizeof(buf), "#%d %s · %s", pl->num, pos_name(pl->pos), tm->short_name);
+    cv_text(hud, &FONT_COND, (int)px + 14, (int)py + 18, buf, C_DIM, 0);
+    // 등번호 (가슴)
+    V2 nb = xp(body, v2(0, -50));
+    snprintf(buf, sizeof(buf), "%d", pl->num);
+    cv_text_big(hud, &FONT_REG, (int)nb.x - text_w(&FONT_REG, buf), (int)nb.y - 16, buf, C_WHITE, cut_team == 0 ? C_T0D : C_T1D, 2);
+    if (t >= T_IMP) {
+        static const char *LBL[] = {"", "SPIKE!", "SERVICE ACE!", "BLOCK!", "SUPER DIG!"};
+        static const char *SUB[] = {"", "강스파이크", "서브 에이스", "철벽 블로킹", "슈퍼 디그"};
+        const char *l = LBL[cut_kind];
+        int sc = strlen(l) > 8 ? 2 : 3;
+        int lw = text_w(&FONT_REG, l) * sc;
+        cv_text_big(hud, &FONT_REG, 176 - lw / 2, 12, l, C_GOLD, C_BLACK, sc);
+        cv_text_o(hud, &FONT_REG, 176 - text_w(&FONT_REG, SUB[cut_kind]) / 2, 12 + 12 * sc + 4, SUB[cut_kind], C_WHITE, C_BLACK);
+    }
+}
+
+// ─────────────────────────────── 그리기: HUD
+
+static void draw_hud(Canvas *c) {
+    // 스코어 버그
+    cv_rect(c, 4, 4, 100, 27, C_HUD);
+    for (int t = 0; t < 2; t++) {
+        int yy = 6 + t * 12;
+        cv_rect(c, 6, yy, 3, 11, t == 0 ? C_T0 : C_T1);
+        cv_text(c, &FONT_REG, 12, yy - 1, M.teams[t].short_name, C_WHITE, 0);
+        if (M.serving == t && phase != PH_END) cv_circle(c, 45, yy + 5, 1, C_BALL);
+        cv_rect(c, 50, yy, 13, 11, C_GRAY);
+        char buf[8];
+        snprintf(buf, sizeof(buf), "%d", M.sets[t]);
+        cv_text_c(c, &FONT_REG, 50, 13, yy - 1, buf, C_GOLD);
+        snprintf(buf, sizeof(buf), "%d", M.score[t]);
+        cv_text_r(c, &FONT_REG, 100, yy - 1, buf, C_WHITE);
+    }
+    char sl[24];
+    if (M.finished) snprintf(sl, sizeof(sl), "경기 종료");
+    else snprintf(sl, sizeof(sl), "%d세트", M.set_no);
+    cv_rect(c, 4, 31, 100, 12, C_WHITE);
+    cv_text_c(c, &FONT_COND, 4, 100, 31, sl, C_BLACK);
+    if (point_tag[0] && point_tag_team >= 0 && (phase == PH_SETUP || phase == PH_PLAY)) {
+        char buf[32];
+        snprintf(buf, sizeof(buf), "%s %s", M.teams[point_tag_team].short_name, point_tag);
+        cv_rect(c, 4, 43, 100, 12, point_tag_team == 0 ? C_T0 : C_T1);
+        cv_text_c(c, &FONT_COND, 4, 100, 43, buf, C_WHITE);
+    }
+    // LIVE
+    cv_rect(c, 210, 4, 42, 13, C_HUD);
+    if (((int)(tm_ * 2)) % 2 == 0) cv_circle(c, 217, 10, 2, C_LIVE);
+    cv_text(c, &FONT_REG, 222, 4, "LIVE", C_WHITE, 0);
+    if (speed > 1) {
+        char buf[16];
+        snprintf(buf, sizeof(buf), "▶▶ x%d", (int)speed);
+        cv_text_r(c, &FONT_COND, 252, 19, buf, C_GOLD);
+    }
+    // 광고판
+    V2 bp = p2(v3(0, 0.62f, 13));
+    cv_text_c(c, &FONT_COND, (int)bp.x - 70, 140, (int)bp.y - 9, "V-STAR LEAGUE · 여자부", ((int)(tm_ / 4)) % 2 ? C_T1L : C_T0L);
+    // 하단 자막
+    if (caption[0] && caption_t < 2.6f && phase != PH_SETBREAK && phase != PH_END) {
+        int cw = text_w(&FONT_REG, caption) + 16;
+        if (cw > 256) cw = 256;
+        int slide = (int)((1 - clampf(caption_t / 0.15f, 0, 1)) * cw);
+        cv_rect(c, -slide, 175, cw, 16, C_HUD);
+        uint8_t sc = caption_gold ? C_GOLD : (caption_team == 0 ? C_T0 : (caption_team == 1 ? C_T1 : C_GRAY));
+        cv_rect(c, -slide, 175, 4, 16, sc);
+        cv_text(c, &FONT_REG, 9 - slide, 177, caption, caption_gold ? C_GOLD : C_WHITE, cw - 12);
+    }
+    // 배너
+    if (nbanner > 0) {
+        int bh = 22 + nbanner * 17, by = (192 - bh) / 2;
+        cv_rect(c, 20, by, 216, bh, C_HUD);
+        cv_rect(c, 20, by, 108, 3, C_T0);
+        cv_rect(c, 128, by, 108, 3, C_T1);
+        for (int i = 0; i < nbanner; i++) {
+            const Font *f = i == 0 ? &FONT_REG : &FONT_COND;
+            cv_text_c(c, f, 20, 216, by + 9 + i * 17, banner[i], i == 0 ? C_GOLD : C_WHITE);
+        }
+    }
+}
+
+// 관중 (BG3, 3D 뒤)
+static void draw_crowd(Canvas *c) {
+    static bool made;
+    static uint8_t cx_[4800], cy_[4800], cc[4800], cph[4800];
+    static int n;
+    if (!made) {
+        made = true;
+        n = 0;
+        for (int row = 0; row < 58 && n < 4800; row++) {
+            for (int x = (row & 1) * 2; x < 256 && n < 4800; x += 3) {
+                cx_[n] = x + randi_range(0, 1);
+                cy_[n] = row * 3 + 1;
+                cc[n] = C_CROWD0 + randi_range(0, 7) * 2 + (randf() < 0.5f ? 1 : 0);
+                cph[n] = randi_range(0, 255);
+                n++;
+            }
+        }
+    }
+    cv_clear(c, C_HUD);
+    int off[16];
+    float amp = cheer * 2.2f, fr = 11;
+    for (int k = 0; k < 16; k++) off[k] = (int)(absf(sinf(tm_ * fr + k * 0.39f)) * amp + 0.5f);
+    for (int i = 0; i < n; i++) {
+        int y = cy_[i] - off[cph[i] & 15];
+        if (y < 0) y = 0;
+        uint8_t *row = c->px + y * 256 + cx_[i];
+        row[0] = row[1] = row[256] = row[257] = cc[i];
+    }
+}
+
+void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
+    V3 fb = proj_base(focus);
+    pf = v2(fb.x, fb.y);
+    shake_off = shake_amt > 0 ? v2(randf_range(-shake_amt, shake_amt), randf_range(-shake_amt, shake_amt)) : v2(0, 0);
+    static int frame;
+    static bool calm_drawn;
+    frame++;
+    if (cheer > 0.01f) {
+        if (frame % 2 == 0) { draw_crowd(crowd); *crowd_dirty = true; }
+        calm_drawn = false;
+    } else if (!calm_drawn) { draw_crowd(crowd); *crowd_dirty = true; calm_drawn = true; }
+    cv_clear(hud, C_CLEAR);
+    r3_begin();
+    if (phase == PH_CUT) draw_cut(hud);
+    else {
+        draw_floor();
+        draw_shadows();
+        draw_objects();
+        draw_hud(hud);
+    }
+    r3_end();
+}

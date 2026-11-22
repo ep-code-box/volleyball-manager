@@ -1,0 +1,17 @@
+# Godot
+.godot/
+*.import
+
+# NDS 빌드 결과
+nds/build/
+nds/*.nds
+nds/*.elf
+nds/gfx/*.png
+
+# Mixamo 원본 FBX: 재배포 금지 (롬 안에 렌더한 픽셀만 쓴다). 받는 목록은 nds/mixamo.md
+nds/mixamo/
+
+# 기타
+.DS_Store
+__pycache__/
+*.pyc

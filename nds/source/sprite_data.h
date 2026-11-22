@@ -1,0 +1,85 @@
+// 자동 생성: tools/mksprite.py
+#pragma once
+#include <stdint.h>
+
+typedef struct { int8_t hx, hy; int16_t ha; int8_t fx; int8_t nx, ny; } SprFrame;   // 머리 중심, 고개 각도(도), 발 x, 가까운 손
+extern const uint8_t SPR_LIB[];      // 프레임마다 SPR_W*SPR_H/2 바이트
+extern const uint8_t SPR_HAIR[];     // 64x16 (헤어 장식 4종)
+extern const SprFrame SPR_FRAMES[];
+#define SPR_W 48
+#define SPR_H 56
+#define SPR_GROUND 54
+#define SPR_BYTES 1344
+#define SPR_STAND_H 46.0f   // IDLE0 서 있는 키(텍셀)
+
+enum {
+    FR_IDLE0,
+    FR_IDLE1,
+    FR_READY0,
+    FR_READY1,
+    FR_RUN0,
+    FR_RUN1,
+    FR_RUN2,
+    FR_RUN3,
+    FR_SIDE0,
+    FR_SIDE1,
+    FR_WALK0,
+    FR_WALK1,
+    FR_PASS0,
+    FR_PASS1,
+    FR_PASSSIDE,
+    FR_OVERPASS,
+    FR_DIG0,
+    FR_DIG1,
+    FR_DIVE0,
+    FR_DIVE1,
+    FR_DIVE2,
+    FR_ROLL0,
+    FR_ROLL1,
+    FR_PANCAKE,
+    FR_DIGKNEE,
+    FR_DIGLOW,
+    FR_DIGSIDE0,
+    FR_DIGSIDE1,
+    FR_DIGHIGH0,
+    FR_DIGHIGH1,
+    FR_SET0,
+    FR_SET1,
+    FR_BACKSET,
+    FR_JUMPSET0,
+    FR_JUMPSET1,
+    FR_UNDERSET,
+    FR_APPR0,
+    FR_APPR1,
+    FR_JUMPUP,
+    FR_BACKSWING,
+    FR_HIT,
+    FR_FOLLOW,
+    FR_TIP,
+    FR_ROLLSHOT,
+    FR_PUSH,
+    FR_LAND,
+    FR_BLOCKREADY,
+    FR_BLOCK0,
+    FR_BLOCK1,
+    FR_SOFTBLOCK,
+    FR_STOSS,
+    FR_SJUMPBACK,
+    FR_SJUMPHIT,
+    FR_FTOSS,
+    FR_FHIT,
+    FR_BOUNCE,
+    FR_CHEER0,
+    FR_CHEER1,
+    FR_CHEER2,
+    FR_SAD0,
+    FR_SAD1,
+    FR_HUDDLE,
+    FR_WALK2,
+    FR_WALK3,
+    FR_RUN4,
+    FR_RUN5,
+    FR_SIDE2,
+    FR_SIDE3,
+    FR_COUNT
+};

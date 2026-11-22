@@ -1,0 +1,225 @@
+#include <math.h>
+#include <nds.h>
+#include "r3d.h"
+
+static int zi;   // 그린 순서 → 깊이 (나중에 그린 것이 앞)
+static int cur_alpha = -1, trans_id = 1;
+static bool tex_on;
+static inline void tex_off(void) {
+    if (tex_on) { GFX_TEX_FORMAT = 0; tex_on = false; }
+}
+
+static void circle_tables(void);
+
+void r3_init(void) {
+    circle_tables();
+    glInit();
+    glEnable(GL_BLEND);
+    glEnable(GL_TEXTURE_2D);
+    glClearColor(0, 0, 0, 0);      // 알파 0: 3D 없는 곳은 뒤 배경(BG3)이 보인다
+    glClearPolyID(63);
+    glClearDepth(GL_MAX_DEPTH);
+    glViewport(0, 0, 255, 191);
+}
+
+void r3_begin(void) {
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    glOrthof32(0, inttof32(2), floattof32(1.5f), 0, floattof32(0.1f), inttof32(8));
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+    zi = -31000;
+    cur_alpha = -1;
+}
+
+void r3_end(void) { tex_off(); glFlush(0); }
+
+
+
+static void fmt(int alpha) {
+    tex_off();
+    if (alpha >= 31) {
+        if (cur_alpha != 31) glPolyFmt(POLY_ALPHA(31) | POLY_CULL_NONE | POLY_ID(0));
+        cur_alpha = 31;
+    } else {
+        trans_id = trans_id % 60 + 1;   // 반투명끼리 같은 ID면 겹쳐 그려지지 않는다
+        glPolyFmt(POLY_ALPHA(alpha < 1 ? 1 : alpha) | POLY_CULL_NONE | POLY_ID(trans_id));
+        cur_alpha = alpha;
+    }
+}
+
+// 화면 픽셀 → v16 (1.0 = 64px 이므로 x*64). 나눗셈 없이 곱셈 한 번.
+static inline v16 cx16(float x) {
+    int v = (int)(x * 32.0f);   // 1.0 = 128px → ±1000px 까지
+    return v > 32000 ? 32000 : (v < -32000 ? -32000 : v);
+}
+
+static inline void vtx(V2 p, v16 z) { glVertex3v16(cx16(p.x), cx16(p.y), z); }
+static inline void vtxi(v16 x, v16 y, v16 z) { glVertex3v16(x, y, z); }
+
+static v16 nextz(void) {
+    zi += 9;   // 약 0.0022
+    return (v16)zi;
+}
+
+void r3_tri(V2 a, V2 b, V2 c, Col col, int alpha) {
+    fmt(alpha);
+    v16 z = nextz();
+    glBegin(GL_TRIANGLES);
+    glColor3b(col.r, col.g, col.b);
+    vtx(a, z); vtx(b, z); vtx(c, z);
+    glEnd();
+}
+
+void r3_quad(V2 a, V2 b, V2 c, V2 d, Col col, int alpha) {
+    fmt(alpha);
+    v16 z = nextz();
+    glBegin(GL_QUADS);
+    glColor3b(col.r, col.g, col.b);
+    vtx(a, z); vtx(b, z); vtx(c, z); vtx(d, z);
+    glEnd();
+}
+
+void r3_rect(float x, float y, float w, float h, Col col, int alpha) {
+    r3_quad(v2(x, y), v2(x + w, y), v2(x + w, y + h), v2(x, y + h), col, alpha);
+}
+
+void r3_line(float x0, float y0, float x1, float y1, float w, Col col, int alpha) {
+    float dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy;
+    if (l2 < 0.0001f) return;
+    float k = w * 0.5f / sqrtf(l2);   // 나눗셈 한 번
+    float nx = -dy * k, ny = dx * k;
+    r3_quad(v2(x0 + nx, y0 + ny), v2(x1 + nx, y1 + ny), v2(x1 - nx, y1 - ny), v2(x0 - nx, y0 - ny), col, alpha);
+}
+
+// 원 꼭짓점 표 (FPU가 없어서 매번 sin/cos 계산하면 느리다)
+static float C8[9][2], C12[13][2];
+static void circle_tables(void) {
+    for (int i = 0; i <= 8; i++) { C8[i][0] = cosf(6.2831853f * i / 8); C8[i][1] = sinf(6.2831853f * i / 8); }
+    for (int i = 0; i <= 12; i++) { C12[i][0] = cosf(6.2831853f * i / 12); C12[i][1] = sinf(6.2831853f * i / 12); }
+}
+
+void r3_ellipse(float cx, float cy, float rx, float ry, Col col, int alpha) {
+    if (rx < 0.3f) return;
+    int seg = rx > 6 ? 12 : 8;
+    float (*T)[2] = seg == 12 ? C12 : C8;
+    fmt(alpha);
+    v16 z = nextz();
+    // 중심 + 이웃 세 점 = 볼록 사각형. 삼각형보다 꼭짓점이 적다
+    v16 X[13], Y[13];
+    for (int i = 0; i <= seg; i++) { X[i] = cx16(cx + T[i][0] * rx); Y[i] = cx16(cy + T[i][1] * ry); }
+    v16 ccx = cx16(cx), ccy = cx16(cy);
+    glBegin(GL_QUADS);
+    glColor3b(col.r, col.g, col.b);
+    for (int i = 0; i < seg; i += 2) {
+        vtxi(ccx, ccy, z); vtxi(X[i], Y[i], z); vtxi(X[i + 1], Y[i + 1], z); vtxi(X[i + 2], Y[i + 2], z);
+    }
+    glEnd();
+}
+
+void r3_circle(float cx, float cy, float r, Col col, int alpha) { r3_ellipse(cx, cy, r, r, col, alpha); }
+
+static float cross2(V2 o, V2 a, V2 b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x); }
+
+static bool in_tri(V2 p, V2 a, V2 b, V2 c) {
+    float d1 = cross2(a, b, p), d2 = cross2(b, c, p), d3 = cross2(c, a, p);
+    bool neg = d1 < 0 || d2 < 0 || d3 < 0, pos = d1 > 0 || d2 > 0 || d3 > 0;
+    return !(neg && pos);
+}
+
+// 오목 다각형도 그린다 (귀 자르기 삼각분할, 점 24개까지)
+void r3_poly(const V2 *p, int n, Col col, int alpha) {
+    if (n < 3 || n > 24) return;
+    int idx[24], m = n;
+    float area = 0;
+    for (int i = 0; i < n; i++) { idx[i] = i; area += p[i].x * p[(i + 1) % n].y - p[(i + 1) % n].x * p[i].y; }
+    float sgn = area > 0 ? 1.0f : -1.0f;
+    fmt(alpha);
+    v16 z = nextz();
+    glBegin(GL_TRIANGLES);
+    glColor3b(col.r, col.g, col.b);
+    int guard = 0;
+    while (m > 3 && guard++ < 200) {
+        bool cut = false;
+        for (int i = 0; i < m; i++) {
+            V2 a = p[idx[(i + m - 1) % m]], b = p[idx[i]], c = p[idx[(i + 1) % m]];
+            if (cross2(a, b, c) * sgn <= 0) continue;
+            bool inside = false;
+            for (int k = 0; k < m && !inside; k++) {
+                int v = idx[k];
+                if (v == idx[(i + m - 1) % m] || v == idx[i] || v == idx[(i + 1) % m]) continue;
+                inside = in_tri(p[v], a, b, c);
+            }
+            if (inside) continue;
+            vtx(a, z); vtx(b, z); vtx(c, z);
+            for (int k = i; k < m - 1; k++) idx[k] = idx[k + 1];
+            m--;
+            cut = true;
+            break;
+        }
+        if (!cut) break;
+    }
+    if (m >= 3) { vtx(p[idx[0]], z); vtx(p[idx[1]], z); vtx(p[idx[2]], z); }
+    glEnd();
+}
+
+// VRAM B = 텍스처 슬롯 0 (512x512 4bpp = 128KB). 선수 칸 30개 + 헤어 장식
+#define MAX_SLOTS 30
+static const uint8_t *pending[MAX_SLOTS];
+
+static void copy_rect(const uint8_t *src, int u, int v, int w, int h) {
+    uint16_t *dst = (uint16_t *)VRAM_B;
+    const uint16_t *s16 = (const uint16_t *)src;
+    for (int y = 0; y < h; y++) {
+        uint16_t *row = dst + ((v + y) * 512 + u) / 4;   // 4bpp: 한 u16 = 4픽셀
+        for (int x = 0; x < w / 4; x++) row[x] = s16[y * (w / 4) + x];
+    }
+}
+
+void r3_tex_init(const uint8_t *hair) {
+    vramSetBankB(VRAM_B_LCD);
+    dmaFillHalfWords(0, VRAM_B, 128 * 1024);
+    copy_rect(hair, 0, SLOT_HAIR_V, 64, 16);
+    vramSetBankB(VRAM_B_TEXTURE_SLOT0);   // 슬롯 0 = 텍스처 주소 0
+}
+
+void r3_slot_set(int slot, const uint8_t *frame) {
+    if (slot >= 0 && slot < MAX_SLOTS) pending[slot] = frame;
+}
+
+void r3_stream_flush(void) {
+    bool any = false;
+    for (int i = 0; i < MAX_SLOTS; i++) if (pending[i]) { any = true; break; }
+    if (!any) return;
+    vramSetBankB(VRAM_B_LCD);
+    for (int i = 0; i < MAX_SLOTS; i++)
+        if (pending[i]) { copy_rect(pending[i], (int)slot_u(i), (int)slot_v(i), SLOT_W, SLOT_H); pending[i] = 0; }
+    vramSetBankB(VRAM_B_TEXTURE_SLOT0);
+}
+
+void r3_pal_upload(const uint16_t *pals, int count) {
+    vramSetBankE(VRAM_E_LCD);
+    DC_FlushRange(pals, count * 32);
+    dmaCopy(pals, VRAM_E, count * 32);
+    vramSetBankE(VRAM_E_TEX_PALETTE);
+}
+
+#define TEX_FMT ((0u >> 3) | (6u << 20) | (6u << 23) | (3u << 26) | (1u << 29))   // 512x512, 16색, 0번 투명
+
+void r3_sprite(const V2 q[4], float u0, float v0, float u1, float v1, int pal, int alpha) {
+    if (cur_alpha != alpha || !tex_on) {
+        glPolyFmt(POLY_ALPHA(alpha) | POLY_CULL_NONE | POLY_ID(alpha >= 31 ? 0 : 61));
+        cur_alpha = alpha;
+    }
+    GFX_TEX_FORMAT = TEX_FMT;
+    tex_on = true;
+    GFX_PAL_FORMAT = pal * 2;       // 16색 팔레트는 16바이트 단위 주소
+    v16 z = nextz();
+    glBegin(GL_QUADS);
+    glColor3b(255, 255, 255);
+    glTexCoord2t16(inttot16((int)u0), inttot16((int)v0)); vtx(q[0], z);
+    glTexCoord2t16(inttot16((int)u1), inttot16((int)v0)); vtx(q[1], z);
+    glTexCoord2t16(inttot16((int)u1), inttot16((int)v1)); vtx(q[2], z);
+    glTexCoord2t16(inttot16((int)u0), inttot16((int)v1)); vtx(q[3], z);
+    glEnd();
+}
