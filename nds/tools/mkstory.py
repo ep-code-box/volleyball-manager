@@ -6,7 +6,7 @@ import os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES = ["story/ep1.txt"]
 
-OPS = ["SAY", "BG", "TITLE", "SHOW", "HIDE", "CHOICE", "OPT", "JUMP", "IF", "HUB", "MATCH", "END", "RETURN", "DO"]
+OPS = ["SAY", "BG", "TITLE", "SHOW", "HIDE", "CHOICE", "OPT", "JUMP", "IF", "HUB", "MATCH", "END", "RETURN", "DO", "EMO"]
 BGS = {"black": "BG_BLACK", "gym": "BG_GYM", "office": "BG_OFFICE", "locker": "BG_LOCKER", "court": "BG_COURT", "night": "BG_NIGHT"}
 SIDES = {"L": 0, "R": 1, "C": 2, "X": 3, "all": 255}
 # 표정 이름 → (스프라이트 프레임, 얼굴 컷 표정)
@@ -34,6 +34,7 @@ class Err(Exception):
 def main():
     chars, char_idx, flags = [], {}, []
     portraits = {}   # 인물 번호 → 초상 파일 이름
+    tags = []        # 대사 안 표정 전환 (글자 위치, 프레임, 표정)
     ops, effs, labels, fixups = [], [], {}, []   # fixups: (op index, field, label, 줄)
 
     def flag_id(n):
@@ -98,7 +99,8 @@ def main():
                     if name not in char_idx:
                         raise Err(f"{ln}: 모르는 인물 '{name}' (@char 먼저)")
                     if not os.path.exists(os.path.join(ROOT, "portraits/raw", key + ".png")):
-                        raise Err(f"{ln}: portraits/raw/{key}.png (기본 표정)가 없다")
+                        print(f"경고 {ln}: portraits/raw/{key}.png 가 아직 없다 → {name}은 스프라이트로 나온다")
+                        continue
                     portraits[char_idx[name]] = key
                 elif cmd == "label":
                     if rest in labels:
@@ -114,6 +116,11 @@ def main():
                     if len(w) > 2 and w[2] not in EXPR:
                         raise Err(f"{ln}: 모르는 표정 '{w[2]}'")
                     op("SHOW", SIDES[w[0]], who(w[1], ln), s=EXPR[w[2]] if len(w) > 2 else EXPR["기본"])
+                elif cmd == "emo":
+                    w = rest.split()
+                    if len(w) != 2 or w[1] not in EXPR:
+                        raise Err(f"{ln}: @emo 인물 표정 (표정: {' '.join(EXPR)})")
+                    op("EMO", who(w[0], ln), s=EXPR[w[1]])
                 elif cmd == "hide":
                     op("HIDE", SIDES[rest])
                 elif cmd == "goto":
@@ -173,7 +180,18 @@ def main():
             spk = who(name, ln) if name else 255
             if expr and expr not in EXPR:
                 raise Err(f"{ln}: 모르는 표정 '{expr}'")
-            op("SAY", spk, s=text, s2=EXPR[expr] if expr else None)
+            start = len(tags)
+            clean, pos = "", 0
+            for part in re.split(r"(\{[^}]*\})", text):
+                m2 = re.fullmatch(r"\{([^}]*)\}", part)
+                if m2:
+                    if m2.group(1) not in EXPR:
+                        raise Err(f"{ln}: 모르는 표정 '{{{m2.group(1)}}}'")
+                    tags.append((pos, EXPR[m2.group(1)]))
+                else:
+                    clean += part
+                    pos += len(part)
+            op("SAY", spk, c=start, d=len(tags) - start, s=clean, s2=EXPR[expr] if expr else None)
 
     for k, field, lab, ln in fixups:
         if lab not in labels:
@@ -194,6 +212,8 @@ def main():
          "typedef struct { uint8_t kind, who, attr; int16_t val; } SEff;   // kind 0 자신감(x100) 1 능력치 2 피로 3 플래그",
          "typedef struct { const char *name; int8_t kind, idx, portrait; } SChar;   // kind -1 감독 -2 스태프 0 우리 1 상대, portrait -1 없음",
          "typedef struct { uint8_t chr, n; int16_t op; } STalk;",
+         "typedef struct { uint8_t pos, f, g; } STag;   // 대사의 pos 번째 글자가 나올 때 표정 전환",
+         "extern const STag STORY_TAGS[];",
          "extern const SOp STORY_OPS[];", "extern const SEff STORY_EFFS[];", "extern const SChar STORY_CHARS[];",
          "extern const char *const STORY_FLAGS[];", "extern const STalk STORY_TALKS[];",
          f"#define STORY_NOPS {len(ops)}", f"#define STORY_NCHARS {len(chars)}", f"#define STORY_NFLAGS {len(flags)}",
@@ -207,15 +227,16 @@ def main():
         if name in ("BG", "MATCH"):
             # 열거형 이름은 a 에 넣는다
             c.append(f"    {{SO_{name}, {s}, 0, {cc}, {d}, {e}, 0, 0}},")
-        elif name == "SHOW":
+        elif name in ("SHOW", "EMO"):
             c.append(f"    {{SO_{name}, {a}, {b}, 0, 0, 0, 0, {s[0]}, {s[1]}}},")
         elif name == "SAY":
-            c.append(f"    {{SO_{name}, {a}, {1 if s2 else 0}, 0, 0, 0, {cstr(s)}, {s2[0] if s2 else 0}, {s2[1] if s2 else 0}}},")
+            c.append(f"    {{SO_{name}, {a}, {1 if s2 else 0}, {cc}, {d}, 0, {cstr(s)}, {s2[0] if s2 else 0}, {s2[1] if s2 else 0}}},")
         elif name == "TITLE":
             c.append(f"    {{SO_{name}, 0, 0, 0, 0, 0, {cstr(s + chr(1) + s2)}, 0}},")
         else:
             c.append(f"    {{SO_{name}, {a}, {b}, {cc}, {d}, {e}, {cstr(s) if s else 0}, 0}},")
     c.append("};")
+    c.append("const STag STORY_TAGS[] = {" + "".join(f"{{{p_}, {e[0]}, {e[1]}}}, " for p_, e in tags) + "{0, 0, 0}};")
     c.append("const SEff STORY_EFFS[] = {" + "".join(f"{{{k}, {w}, {at}, {v}}}, " for k, w, at, v in effs) + "{0, 0, 0, 0}};")
     c.append("const SChar STORY_CHARS[] = {" + "".join(f"{{{cstr(n)}, {k}, {ix}, {('PTC_' + portraits[i].upper()) if i in portraits else -1}}}, " for i, (n, k, ix) in enumerate(chars)) + "};")
     c.append("const char *const STORY_FLAGS[] = {" + "".join(cstr(f) + ", " for f in flags) + "0};")

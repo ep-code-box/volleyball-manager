@@ -44,6 +44,7 @@ static struct {
     char fx[96];
     int fx_t;
     // 지난 대사 (아래 화면)
+    int tag_i, tag_end;      // 대사 안 표정 전환 진행
     struct { uint8_t spk; char text[100]; } hist[12];
     int nhist;
     // 허브
@@ -193,19 +194,36 @@ static void hist_push(int spk, const char *text) {
     S.nhist++;
 }
 
+// 인물의 표정을 바꾼다 (무대에 서 있는 모든 자리)
+static void apply_expr(int ci, int frame, int emo) {
+    for (int i = 0; i < STAGE_MAX; i++) if (S.slot_chr[i] == ci) { S.slot_frame[i] = frame; S.slot_emo[i] = emo; }
+    stage_refresh();
+}
+
+// 대사 안 {표정} 중 글자가 이미 나온 것을 적용 (all = 남은 것 전부: 건너뛰기·다음 명령으로 넘어갈 때)
+static void tags_update(bool all) {
+    while (S.tag_i < S.tag_end && (all || S.shown >= STORY_TAGS[S.tag_i].pos)) {
+        apply_expr(S.spk, STORY_TAGS[S.tag_i].f, STORY_TAGS[S.tag_i].g);
+        S.tag_i++;
+    }
+}
+
 static void start_say(const SOp *o) {
+    S.tag_i = o->c; S.tag_end = o->c + o->d;
     if (S.text) hist_push(S.spk, S.text);
     S.spk = o->a;
     S.text = o->s;
     S.text_len = u8_len(o->s);
     S.shown = 0;
-    if (o->b && o->a != 255)   // 표정 바꾸기: 무대에 서 있으면
+    if (o->b && o->a != 255)   // 대사 앞 [표정]: 무대에 서 있으면 (다음 지정까지 유지)
         for (int i = 0; i < STAGE_MAX; i++) if (S.slot_chr[i] == o->a) { S.slot_frame[i] = o->f; S.slot_emo[i] = o->g; }
     stage_refresh();
+    tags_update(false);   // 맨 앞 {표정}
 }
 
 static void run(void) {
     dirty = true;
+    tags_update(true);   // 넘어가는 대사의 남은 표정 전환을 마저 적용
     while (S.pc < STORY_NOPS) {
         const SOp *o = &STORY_OPS[S.pc];
         switch (o->op) {
@@ -228,6 +246,7 @@ static void run(void) {
             stage_refresh();
             return;
         case SO_OPT: S.pc++; break;
+        case SO_EMO: apply_expr(o->a, o->f, o->g); S.pc++; break;   // 말하지 않는 인물의 반응 컷
         case SO_JUMP: S.pc = o->c; break;
         case SO_IF: S.pc = (S.flags & (1u << o->a)) ? o->c : S.pc + 1; break;
         case SO_DO: apply_effects(o->d, o->a); S.pc++; break;
@@ -474,6 +493,7 @@ void story_update(uint32_t down, uint32_t held, int tx, int ty, bool touched, fl
     if (S.mode == MODE_SCENE && S.text && S.shown < S.text_len) {
         float sp = (held & KEY_B) ? 160.0f : 38.0f;
         S.shown = minf(S.text_len, S.shown + dt * sp);
+        tags_update(false);
     }
     switch (S.mode) {
     case MODE_FREE:

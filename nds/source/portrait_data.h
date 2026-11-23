@@ -7,14 +7,17 @@
 #define PT_NCOL 96
 enum { PE_NEUTRAL, PE_SMILE, PE_SAD, PE_FIERCE, PE_SURPRISE, PE_ANGRY, PE_COUNT };   // 표정
 enum {   // 인물
-    PTC_COACH,
     PTC_EUNBI,
     PTC_SEA,
     PTC_COUNT
 };
 enum {   // 이미지 (인물 × 표정)
-    PT_COACH_NEUTRAL,
     PT_EUNBI_NEUTRAL,
+    PT_EUNBI_SMILE,
+    PT_EUNBI_SAD,
+    PT_EUNBI_FIERCE,
+    PT_EUNBI_SURPRISE,
+    PT_EUNBI_ANGRY,
     PT_SEA_NEUTRAL,
     PT_COUNT
 };
