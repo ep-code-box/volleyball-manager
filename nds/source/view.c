@@ -757,6 +757,8 @@ static void update_players(float dt) {
                                                    st->an == AN_HIFIVE || st->an == AN_HUDDLE);
             float spd = st->run ? st->spd : clampf(dist / 1.9f, 1.0f, 2.6f);   // 제자리로 돌아갈 땐 걸어서 (남은 거리에 맞춰)
             if (stay) spd = 0;
+            // 동작 자세(리시브·토스 등)로 있는 동안엔 미끄러지지 않게 속도를 낮춘다 (다이빙·구르기는 제외)
+            if (st->an && st->at >= 0 && st->an != AN_DIVE && st->an != AN_NONE && !stay) spd = minf(spd, 1.1f);
             float want = minf(spd, sqrtf(2.0f * ACCEL * dist) + 0.4f);          // 도착 지점에서 멈출 수 있게 미리 감속
             st->cs += clampf(want - st->cs, -ACCEL * 1.6f * dt, ACCEL * dt);
             float step = st->cs * dt;
@@ -767,6 +769,17 @@ static void update_players(float dt) {
                 st->cs = 0;
                 if (st->run) { st->hold -= dt; if (st->hold <= 0) st->run = false; }
             } else { st->pos.x += dx / dist * step; st->pos.z += dz / dist * step; }
+            // 같은 팀 선수끼리 너무 붙으면 살짝 밀어낸다 (동작 중·점프 중인 선수는 건드리지 않음)
+            if (st->an == AN_NONE && st->jt < 0)
+                for (int o = 0; o < MAX_ROSTER; o++) {
+                    PState *ot = &ps[t][o];
+                    if (o == pi || !ot->on || ot->an != AN_NONE || ot->jt >= 0) continue;
+                    float ox = st->pos.x - ot->pos.x, oz = st->pos.z - ot->pos.z, od = sqrtf(ox * ox + oz * oz);
+                    if (od < 0.8f && od > 0.001f) {
+                        float push = (0.8f - od) * 0.5f * minf(dt * 8.0f, 1.0f);
+                        st->pos.x += ox / od * push; st->pos.z += oz / od * push;
+                    }
+                }
             float mx = st->pos.x - before.x, mz = st->pos.z - before.z;
             if (dt > 0) { st->vx = lerpf(st->vx, mx / dt, 0.3f); st->vz = lerpf(st->vz, mz / dt, 0.3f); }
             st->dist += sqrtf(mx * mx + mz * mz);

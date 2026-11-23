@@ -16,7 +16,7 @@ from PIL import Image, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FW, FH, GROUND = 96, 112, 108
-STAND_H = 91                      # 서 있는 키 (픽셀) — sprite_data.h SPR_STAND_H 와 같게
+STAND_H = 76                      # 서 있는 키(칸 112 중): 팔을 위로 뻗어도 칸 안에 들어오게 (픽셀) — sprite_data.h SPR_STAND_H 와 같게
 SS = 3                            # 부위 판정은 3배 해상도에서, 줄일 때 가장 많은 색
 
 
@@ -52,6 +52,44 @@ def bg_mask(rgb):
             if 0 <= ny < h and 0 <= nx < w and light[ny, nx] and not bg[ny, nx]:
                 bg[ny, nx] = True; q.append((ny, nx))
     return bg
+
+
+def remove_pockets(rgb, fg):
+    """팔·다리 사이처럼 가장자리와 이어지지 않은 흰 구멍을 배경으로: 유니폼 번호(둘레가 주황)와 발 근처 흰색(양말·신발)은 남긴다"""
+    f = rgb.astype(np.float32) / 255
+    mx, mn = f.max(axis=2), f.min(axis=2)
+    light = fg & (mx > 0.78) & ((mx - mn) < 0.16)
+    h, w = light.shape
+    ys, xs = np.nonzero(fg)
+    top, bot = ys.min(), ys.max()
+    hue_or = (f[..., 0] > 0.6) & (f[..., 0] - f[..., 2] > 0.35) & (f[..., 1] < 0.7)     # 주황 계열
+    seen = np.zeros((h, w), bool)
+    out = fg.copy()
+    for y0 in range(h):
+        for x0 in range(w):
+            if light[y0, x0] and not seen[y0, x0]:
+                comp = [(y0, x0)]; seen[y0, x0] = True; q = deque(comp); cells = []
+                while q:
+                    y, x = q.popleft(); cells.append((y, x))
+                    for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        ny, nx = y + dy, x + dx
+                        if 0 <= ny < h and 0 <= nx < w and light[ny, nx] and not seen[ny, nx]:
+                            seen[ny, nx] = True; q.append((ny, nx))
+                cy = sum(c[0] for c in cells) / len(cells)
+                rel = (cy - top) / max(bot - top, 1)
+                if rel > 0.80 or len(cells) < 10:
+                    continue                                     # 발 근처 흰색 / 점 같은 하이라이트
+                ring = 0; orange = 0
+                for (y, x) in cells[::3]:
+                    for dy, dx in ((2, 0), (-2, 0), (0, 2), (0, -2)):
+                        ny, nx = y + dy, x + dx
+                        if 0 <= ny < h and 0 <= nx < w and not light[ny, nx] and fg[ny, nx]:
+                            ring += 1; orange += hue_or[ny, nx]
+                if ring and orange / ring > 0.45:
+                    continue                                     # 유니폼 번호·줄무늬
+                for (y, x) in cells:
+                    out[y, x] = False
+    return out
 
 
 def biggest_component(fg):
@@ -167,6 +205,7 @@ def convert_clip(path, scale=None):
     for rgb in frames:
         bg = bg_mask(rgb)
         fg = biggest_component(~bg)
+        fg = remove_pockets(rgb, fg)
         ys, xs = np.nonzero(fg)
         rows.append((rgb, fg, ys.min(), ys.max(), xs.min(), xs.max()))
     if scale is None:
@@ -180,7 +219,8 @@ def convert_clip(path, scale=None):
         crop = rgb[ya:yb, xa:xb]
         fgc = fg[ya:yb, xa:xb]
         # 3배 해상도(최종 크기의 3배)로 크기 변환
-        tw, th = round(crop.shape[1] * scale * SS), round(crop.shape[0] * scale * SS)
+        fsc = min(scale, (GROUND - 2) / crop.shape[0], (FW - 2) / crop.shape[1])   # 칸(위·옆)을 넘으면 그 프레임만 줄인다
+        tw, th = round(crop.shape[1] * fsc * SS), round(crop.shape[0] * fsc * SS)
         im = Image.fromarray(crop).resize((max(th and tw, 1), max(th, 1)), Image.LANCZOS)
         mk = Image.fromarray((fgc * 255).astype(np.uint8)).resize(im.size, Image.LANCZOS)
         rgb3 = np.asarray(im)
