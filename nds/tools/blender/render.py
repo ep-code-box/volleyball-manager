@@ -31,9 +31,9 @@ DEBUG = job.get("debug", False)
 YAW = math.radians(job.get("yaw", 28))
 
 # 부위 번호 (post.py 와 같게)
-SKIN, HAIR, JERSEY, TRIM, SHORTS, KNEE, SHOE, EYE, BROW, SOCK = range(10)
+SKIN, HAIR, JERSEY, TRIM, SHORTS, KNEE, SHOE, EYE, BROW, SOCK, WHITE = range(11)
 ID_RGB = [(1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 0), (1, 0, 1), (0, 1, 1),
-          (0.5, 0, 0), (0, 0.5, 0), (0, 0, 0.5), (0.5, 0.5, 0)]
+          (0.5, 0, 0), (0, 0.5, 0), (0, 0, 0.5), (0.5, 0.5, 0), (0.5, 0, 0.5)]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -53,43 +53,76 @@ def mat(i):
 MATS = [mat(i) for i in range(len(ID_RGB))]
 
 
-def bone_t(bname, wpos):
-    """뼈 위에서의 위치 0(머리)~1(꼬리), 쉬는 자세 기준"""
-    b = arm.data.bones[bname]
-    h = arm.matrix_world @ b.head_local
-    t = arm.matrix_world @ b.tail_local
+# 관절의 "다음 관절" (뼈 꼬리 대신 쓴다: VRoid 는 꼬리 위치가 관절과 맞지 않는다)
+VCHILD = {"C_Hips": "C_Spine", "C_Spine": "C_Chest", "C_Chest": "C_UpperChest", "C_UpperChest": "C_Neck", "C_Neck": "C_Head"}
+MCHILD = {"Hips": "Spine", "Spine": "Spine1", "Spine1": "Spine2", "Spine2": "Neck", "Neck": "Head"}
+for _s, _m in (("L", "Left"), ("R", "Right")):
+    VCHILD.update({f"{_s}_Shoulder": f"{_s}_UpperArm", f"{_s}_UpperArm": f"{_s}_LowerArm", f"{_s}_LowerArm": f"{_s}_Hand",
+                   f"{_s}_Hand": f"{_s}_Middle1", f"{_s}_UpperLeg": f"{_s}_LowerLeg", f"{_s}_LowerLeg": f"{_s}_Foot",
+                   f"{_s}_Foot": f"{_s}_ToeBase"})
+    MCHILD.update({f"{_m}Shoulder": f"{_m}Arm", f"{_m}Arm": f"{_m}ForeArm", f"{_m}ForeArm": f"{_m}Hand",
+                   f"{_m}Hand": f"{_m}HandMiddle1", f"{_m}UpLeg": f"{_m}Leg", f"{_m}Leg": f"{_m}Foot",
+                   f"{_m}Foot": f"{_m}ToeBase"})
+
+
+def bone_t(bname, wpos, a=None):
+    """뼈 위에서의 위치 0(관절)~1(다음 관절), 쉬는 자세 기준"""
+    a = a or arm
+    b = a.data.bones[bname]
+    h = a.matrix_world @ b.head_local
+    t = a.matrix_world @ b.tail_local
+    if bname.startswith("J_Bip_") and bname[6:] in VCHILD and ("J_Bip_" + VCHILD[bname[6:]]) in a.data.bones:
+        t = a.matrix_world @ a.data.bones["J_Bip_" + VCHILD[bname[6:]]].head_local
     ax = t - h
     return (wpos - h).dot(ax) / max(ax.length_squared, 1e-9)
 
 
-def region_of(o, v):
-    """몸통 메쉬 꼭짓점 → 부위 (가장 큰 가중치의 뼈 + 뼈 위 위치)"""
-    best, bw = None, 0
-    for g in v.groups:
-        if g.weight > bw:
-            bw, best = g.weight, o.vertex_groups[g.group].name
-    if best is None:
-        return JERSEY
-    n = best[len(P):] if best.startswith(P) else best
-    w = o.matrix_world @ v.co
+# VRoid 뼈 이름 → Mixamo 이름 (부위 판정·포즈 옮기기 공용)
+VMAP = {"C_Hips": "Hips", "C_Spine": "Spine", "C_Chest": "Spine1", "C_UpperChest": "Spine2", "C_Neck": "Neck",
+        "C_Head": "Head"}
+for _s, _m in (("L", "Left"), ("R", "Right")):
+    VMAP.update({f"{_s}_Shoulder": f"{_m}Shoulder", f"{_s}_UpperArm": f"{_m}Arm", f"{_s}_LowerArm": f"{_m}ForeArm",
+                 f"{_s}_Hand": f"{_m}Hand", f"{_s}_UpperLeg": f"{_m}UpLeg", f"{_s}_LowerLeg": f"{_m}Leg",
+                 f"{_s}_Foot": f"{_m}Foot", f"{_s}_ToeBase": f"{_m}ToeBase"})
+
+
+def region_core(n, w, best, a, hips_z):
+    """뼈 이름(Mixamo 기준) n + 위치 → 부위"""
     if n in ("Head", "HeadTop_End", "Neck"):
         return SKIN
     if n in ("Spine", "Spine1", "Spine2") or n.endswith("Shoulder"):
         return JERSEY
     if n == "Hips":
-        hz = (arm.matrix_world @ arm.data.bones[P + "Hips"].head_local).z
-        return JERSEY if w.z > hz + 0.04 else SHORTS
+        return JERSEY if w.z > hips_z + 0.04 else SHORTS
     if n.endswith("UpLeg"):
-        t = bone_t(best, w)
+        t = bone_t(best, w, a)
         return SHORTS if t < 0.32 else (KNEE if t > 0.9 else SKIN)
     if n.endswith("Leg"):
-        t = bone_t(best, w)
+        t = bone_t(best, w, a)
         return KNEE if t < 0.12 else (SOCK if t > 0.86 else SKIN)
     if n.endswith("Foot") or "Toe" in n:
         return SHOE
     if n.endswith("Arm") and "Fore" not in n:
-        return JERSEY if bone_t(best, w) < 0.33 else SKIN
+        return JERSEY if bone_t(best, w, a) < 0.33 else SKIN
     return SKIN                                   # 아래팔·손·손가락
+
+
+def best_bone(o, v):
+    best, bw = None, 0
+    for g in v.groups:
+        if g.weight > bw:
+            bw, best = g.weight, o.vertex_groups[g.group].name
+    return best
+
+
+def region_of(o, v):
+    """몸통 메쉬 꼭짓점 → 부위 (가장 큰 가중치의 뼈 + 뼈 위 위치)"""
+    best = best_bone(o, v)
+    if best is None:
+        return JERSEY
+    n = best[len(P):] if best.startswith(P) else best
+    hz = (arm.matrix_world @ arm.data.bones[P + "Hips"].head_local).z
+    return region_core(n, o.matrix_world @ v.co, best, arm, hz)
 
 
 for o in meshes:
@@ -116,6 +149,79 @@ for o in meshes:
             for vi in poly.vertices:
                 cnt[vreg[vi]] = cnt.get(vreg[vi], 0) + 1
             poly.material_index = max(cnt, key=cnt.get)
+
+# ── VRoid(VRM) 모델: 렌더는 이 모델로, 포즈는 Jennifer(Mixamo) 뼈 방향을 옮겨 받는다
+varm = None
+if job.get("vrm"):
+    before = set(scene.objects)
+    bpy.ops.import_scene.gltf(filepath=job["vrm"], bone_heuristic="TEMPERANCE")   # 뼈가 자식 쪽을 향하게
+    new_objs = set(scene.objects) - before
+    varm = next(o for o in new_objs if o.type == "ARMATURE")
+    for o in meshes:
+        o.hide_render = True            # Jennifer 는 보이지 않는 포즈 조종용
+    VMAT = {"EyeIris": EYE, "EyeWhite": WHITE, "EyeHighlight": WHITE, "FaceEyeline": BROW, "FaceEyelash": BROW,
+            "FaceBrow": BROW, "FaceMouth": SKIN, "Face_00_SKIN": SKIN, "HAIR": HAIR, "Accessory": TRIM, "Shoes": SHOE}
+    vhz = (varm.matrix_world @ varm.data.bones["J_Bip_C_Hips"].head_local).z
+    for o in [o for o in new_objs if o.type == "MESH"]:
+        if not o.vertex_groups or "EyeExtra" in str([m.name for m in o.data.materials if m]):
+            pass
+        if not o.vertex_groups:
+            o.hide_render = True        # 충돌용 구 등
+            continue
+        names = [m.name if m else "" for m in o.data.materials]
+        fixed = {}
+        for i, nm in enumerate(names):
+            for key, r in VMAT.items():
+                if key in nm:
+                    fixed[i] = r
+            if "EyeExtra" in nm or ("CLOTH" in nm and "Shoes" not in nm):
+                fixed[i] = -1        # 교복·넥타이는 지우고 맨몸을 유니폼 색으로 칠한다
+        vreg = {}
+        orig = [poly.material_index for poly in o.data.polygons]   # 재질을 비우면 번호가 0으로 돌아가므로 먼저 적어 둔다
+        for poly in o.data.polygons:
+            mi = poly.material_index
+            if mi in fixed:
+                continue
+            for vi in poly.vertices:
+                if vi not in vreg:
+                    v = o.data.vertices[vi]
+                    best = best_bone(o, v)
+                    if best is None or not best.startswith("J_Bip_"):
+                        vreg[vi] = JERSEY
+                    else:
+                        n = VMAP.get(best[6:], "Hand" if "_L_" in best or "_R_" in best else "Spine")
+                        vreg[vi] = region_core(n, o.matrix_world @ v.co, best, varm, vhz)
+        hide_idx = len(MATS)
+        o.data.materials.clear()
+        for m in MATS:
+            o.data.materials.append(m)
+        hide_mat = bpy.data.materials.get("HIDE") or bpy.data.materials.new("HIDE")
+        o.data.materials.append(hide_mat)
+        polys_hide = []
+        for poly in o.data.polygons:
+            mi = orig[poly.index]
+            if mi in fixed:
+                poly.material_index = fixed[mi] if fixed[mi] >= 0 else hide_idx
+            else:
+                cnt = {}
+                for vi in poly.vertices:
+                    cnt[vreg[vi]] = cnt.get(vreg[vi], 0) + 1
+                poly.material_index = max(cnt, key=cnt.get)
+        # 숨길 면(EyeExtra)은 지운다
+        import bmesh
+        bm = bmesh.new(); bm.from_mesh(o.data)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == hide_idx], context="FACES")
+        bm.to_mesh(o.data); bm.free()
+    # 앞 방향 맞추기: VRoid 왼팔이 Jennifer 왼팔과 같은 쪽(+X)에 있게
+    bpy.context.view_layer.update()
+    vl = (varm.matrix_world @ varm.data.bones["J_Bip_L_UpperArm"].head_local).x
+    jl = (arm.matrix_world @ arm.data.bones[P + "LeftArm"].head_local).x
+    if (vl > 0) != (jl > 0):
+        varm.rotation_mode = "XYZ"
+        varm.rotation_euler.z += math.pi
+        bpy.context.view_layer.update()
+    if varm.animation_data:
+        varm.animation_data.action = None
 
 # 카메라: 직교, 캐릭터 왼쪽(화면 오른쪽을 본다)에서 YAW 만큼 앞쪽으로 돈다
 cam_data = bpy.data.cameras.new("cam")
@@ -189,23 +295,28 @@ def aim_dir(spec, side):
     return d.normalized()
 
 
-def aim_bone(bname, d):
-    pb = PB[bname]
-    mw = arm.matrix_world @ pb.matrix
+def aim_bone(bname, d, a=None):
+    a = a or arm
+    pb = a.pose.bones[bname]
+    mw = a.matrix_world @ pb.matrix
     cur = mw.to_3x3().col[1].normalized()
     rot = cur.rotation_difference(d).to_matrix()
     m3 = rot @ mw.to_3x3()
     m4 = m3.to_4x4()
     m4.translation = mw.translation
-    pb.matrix = arm.matrix_world.inverted() @ m4
+    pb.matrix = a.matrix_world.inverted() @ m4
     bpy.context.view_layer.update()
-    if DEBUG: print('AIM', bname, [round(x,2) for x in d], [round(x,2) for x in (arm.matrix_world @ pb.matrix).to_3x3().col[1].normalized()])
 
 
 def apply_aims(aims):
     sh = {s: proj(arm.matrix_world @ PB[P + s + "Shoulder"].head)[2] for s in ("Left", "Right")}
     near = min(sh, key=sh.get)
     far = "Left" if near == "Right" else "Right"
+    if "trunk" in aims:   # 상체(척추) 기울기: 0 아래, 180 위, 150 = 30도 앞으로 숙임
+        aim_bone(P + "Spine", aim_dir(aims["trunk"], "Left"))
+    if "head" in aims:    # 고개(목·머리) 방향: 180 똑바로, 200~215 공을 올려다봄, 160 아래를 봄
+        aim_bone(P + "Neck", aim_dir(aims["head"], "Left"))
+        aim_bone(P + "Head", aim_dir(aims["head"], "Left"))
     for part in AIM_ORDER:
         for which, side in (("near", near), ("far", far)):
             k = f"{which}_{part}"
@@ -239,6 +350,46 @@ def leg_ik(legs):
         aim_bone(P + side + "Leg", (t - kn).normalized())
 
 
+VORDER = ["C_Hips", "C_Spine", "C_Chest", "C_UpperChest", "C_Neck", "C_Head"] + \
+    [f"{s}_{b}" for s in ("L", "R") for b in ("Shoulder", "UpperArm", "LowerArm", "Hand", "UpperLeg", "LowerLeg", "Foot", "ToeBase")]
+
+
+def transfer_pose():
+    """Jennifer 뼈의 월드 방향을 VRoid 뼈에 그대로 (부모부터 차례로). 비틀림은 무시"""
+    for pb in varm.pose.bones:
+        pb.matrix_basis.identity()
+    bpy.context.view_layer.update()
+    VPB = varm.pose.bones
+    for vb in VORDER:
+        jn = P + VMAP[vb]
+        vn = "J_Bip_" + vb
+        if jn not in PB or vn not in VPB:
+            continue
+        jp = PB[jn]
+        mc = MCHILD.get(VMAP[vb])
+        jt = (arm.matrix_world @ PB[P + mc].head) if mc and (P + mc) in PB else (arm.matrix_world @ jp.tail)
+        d = jt - (arm.matrix_world @ jp.head)            # Jennifer: 관절 → 다음 관절
+        if d.length < 1e-6:
+            continue
+        vc = VCHILD.get(vb)
+        if vc and ("J_Bip_" + vc) in VPB:                 # VRoid: 관절 → 다음 관절 방향을 맞춘다
+            pb = VPB[vn]
+            mw = varm.matrix_world @ pb.matrix
+            cur = (varm.matrix_world @ VPB["J_Bip_" + vc].head) - mw.translation
+            rot = cur.normalized().rotation_difference(d.normalized()).to_matrix()
+            m4 = (rot @ mw.to_3x3()).to_4x4()
+            m4.translation = mw.translation
+            pb.matrix = varm.matrix_world.inverted() @ m4
+            bpy.context.view_layer.update()
+        else:
+            aim_bone(vn, d.normalized(), varm)
+    # 엉덩이 위치를 맞춘다 (카메라·바닥 기준이 같도록)
+    jh = arm.matrix_world @ PB[P + "Hips"].head
+    vh = varm.matrix_world @ varm.pose.bones["J_Bip_C_Hips"].head
+    varm.location += jh - vh
+    bpy.context.view_layer.update()
+
+
 if arm.animation_data is None:
     arm.animation_data_create()
 meta = {}
@@ -266,11 +417,22 @@ for fr in job["frames"]:
         apply_aims(fr["aim"])
     if fr.get("legs"):
         leg_ik(fr["legs"])
+    if varm:
+        transfer_pose()
     hips = arm.matrix_world @ PB[P + "Hips"].head
     place_camera(hips)
     bpy.context.view_layer.update()
 
-    W = lambda b, tail=False: arm.matrix_world @ (PB[P + b].tail if tail else PB[P + b].head)
+    if varm:   # 메타(머리·손·발)는 렌더되는 VRoid 뼈에서
+        INV = {v: k for k, v in VMAP.items()}
+        VPB = varm.pose.bones
+        def W(b, tail=False):
+            if b == "HeadTop_End":
+                return varm.matrix_world @ VPB["J_Bip_C_Head"].tail
+            vb = VPB["J_Bip_" + INV[b]]
+            return varm.matrix_world @ (vb.tail if tail else vb.head)
+    else:
+        W = lambda b, tail=False: arm.matrix_world @ (PB[P + b].tail if tail else PB[P + b].head)
     head_c = (W("Head") + W("HeadTop_End")) * 0.5
     hands = {s: W(s + "Hand") for s in ("Left", "Right")}
     near = min(hands, key=lambda s: proj(hands[s])[2])

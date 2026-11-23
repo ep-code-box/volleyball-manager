@@ -127,13 +127,17 @@ static bool decision_has;
 static int cut_kind, cut_team, cut_pi;
 static bool bounce_frame;
 static int16_t slot_frame[30];   // VRAM 칸마다 지금 올라가 있는 프레임
+static void slots_reset(void);
 static float cut_t;
 static float lines_[34][4];
 
 // ─────────────────────────────── 투영
 
 // ── 카메라: 원근 투영(팬) 뒤에 초점 기준 2D 줌. 관중 배경(BG3)도 같은 줌으로 맞춘다.
+#define ZOOM_K 1.35f
 static float zoom = 1.0f, shake_amt;
+static float hitstop, impact_t;   // 타격 순간 정지(히트스톱)·임팩트 효과 남은 시간
+static V3 impact_at;
 static V3 focus = {0, 0, 4.5f};
 static V2 pf;                 // 줌 전 화면에서 초점 위치 (프레임마다 갱신)
 static V2 shake_off;
@@ -437,6 +441,7 @@ static void view_begin(void) {
     static bool tex_loaded;
     if (!tex_loaded) { r3_tex_init(SPR_HAIR); tex_loaded = true; }
     memset(slot_frame, 0xff, sizeof(slot_frame));
+    slots_reset();
     build_palettes();
     since_hl = 99;
     nbanner = 0;
@@ -531,8 +536,10 @@ static void start_beat(int i) {
             anim(b->moves[k].team, b->moves[k].pi, dv, b->dur);   // 못 받는 공에 몸을 날린다
         }
     if (b->txt[0]) caption_set(b->txt, b->team);
-    if (b->kind == BK_ATTACK && b->shot == SH_POWER && b->akind != AK_DUMP) shake_amt = 2.5f;
-    if (b->kind == BK_BLOCK) shake_amt = 2.0f;
+    if (b->kind == BK_ATTACK && b->shot == SH_POWER && b->akind != AK_DUMP) {
+        shake_amt = 2.5f;
+    }
+    if (b->kind == BK_BLOCK) shake_amt = 2.0f;   // 집중선·히트스톱 같은 만화 효과는 컷신에서만
     if (b->hl && cut_on && hl_ok(b)) { since_hl = 0; start_cut(b->hl, b->team, b->pi); }
 }
 
@@ -849,6 +856,8 @@ void view_update(float rdt) {
         update_players(rdt);
         return;
     }
+    impact_t = maxf(0, impact_t - rdt);
+    if (hitstop > 0) { hitstop -= rdt; return; }   // 타격 순간: 모든 움직임을 잠깐 멈춘다
     float dt = rdt * speed;
     phase_t += dt;
     update_players(dt);
@@ -920,6 +929,7 @@ void view_update(float rdt) {
     }
     float a = 1 - expf(-dt * fs);
     focus = v3_lerp(focus, ft, a);
+    zt = minf(zt * ZOOM_K, 3.6f);   // 큰 스프라이트(96x112)라 더 바짝 당겨도 깨지지 않는다
     zoom = lerpf(zoom, zt, 1 - expf(-dt * fs * 0.8f));
     cam_x = lerpf(cam_x, clampf(focus.x * 0.6f, -4.5f, 4.5f), 1 - expf(-dt * 2.0f));
     shake_amt = maxf(0, shake_amt - dt * 12);
@@ -1023,6 +1033,24 @@ static int pick_frame(int t, int pi, PState *st, bool *flip) {
     return b ? FR_IDLE1 : FR_IDLE0;
 }
 
+// 텍스처 칸 빌려주기: 이번 프레임에 그려지는 선수에게만 칸을 준다 (0번 뱅크 20칸)
+static int slot_owner[SLOTS_PER_BANK], slot_used[SLOTS_PER_BANK], draw_frame_no = 1;
+static void slots_reset(void) {
+    for (int i = 0; i < SLOTS_PER_BANK; i++) { slot_owner[i] = -1; slot_used[i] = 0; }
+}
+static int slot_for(int key) {
+    for (int i = 0; i < SLOTS_PER_BANK; i++)
+        if (slot_owner[i] == key) { slot_used[i] = draw_frame_no; return i; }
+    int best = -1;
+    for (int i = 0; i < SLOTS_PER_BANK; i++)
+        if (slot_used[i] < draw_frame_no && (best < 0 || slot_used[i] < slot_used[best])) best = i;
+    if (best < 0) best = 0;
+    slot_owner[best] = key;
+    slot_used[best] = draw_frame_no;
+    slot_frame[best] = 0xff;   // 새 주인: 프레임을 다시 올린다
+    return best;
+}
+
 static void draw_player(int t, int pi) {
     PState *st = &ps[t][pi];
     const Player *d = &M.teams[t].roster[pi];
@@ -1036,18 +1064,20 @@ static void draw_player(int t, int pi) {
     float fx = flip ? (SPR_W - fr->fx) : fr->fx;
     float left = f.x - fx * s, top = f.y - SPR_GROUND * s;
     V2 q[4] = {v2(left, top), v2(left + SPR_W * s, top), v2(left + SPR_W * s, top + SPR_H * s), v2(left, top + SPR_H * s)};
-    int slot = t * 12 + pi;
+    int slot = slot_for(t * 12 + pi);
     if (slot_frame[slot] != fi) { r3_slot_set(slot, SPR_LIB + fi * SPR_BYTES); slot_frame[slot] = fi; }
     float u0 = slot_u(slot), u1 = u0 + SPR_W, v0 = slot_v(slot);
     if (flip) { float k = u0; u0 = u1; u1 = k; }
     int pal = t * 12 + pi;
+    r3_sprite_bank(slot_bank(slot));
     r3_sprite(q, u0, v0, u1, v0 + SPR_H, pal, 31);
+    r3_sprite_bank(0);
     // 헤어 장식 (포니테일·똥머리·긴 묶음): 머리 중심에 붙이고 고개 각도만큼 돌린다
     if (d->hair_style) {
         float hx = flip ? SPR_W - fr->hx : fr->hx;
         V2 hc = v2(left + hx * s, top + fr->hy * s);
         float ang = (fr->ha * 0.0174533f + st->hair_a) * (flip ? -1.0f : 1.0f);
-        float c = cosf(ang), sn = sinf(ang), h8 = 8 * s;
+        float c = cosf(ang), sn = sinf(ang), h8 = 8 * s * (SPR_W / 48.0f);   // 헤어 타일은 48폭 기준 크기
         static const float OFF[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
         V2 hq[4];
         for (int i = 0; i < 4; i++) {
@@ -1398,8 +1428,24 @@ static void draw_crowd(Canvas *c) {
     }
 }
 
+// 임팩트: 공 위치에서 번쩍임 + 사방으로 뻗는 집중선 (만화식 연출)
+static void draw_impact(void) {
+    if (impact_t <= 0) return;
+    V3 f = proj(impact_at);
+    float k = clampf(impact_t / 0.3f, 0, 1);   // 1 → 0
+    int a = (int)(10 + 21 * k);
+    r3_circle(f.x, f.y, 4 + (1 - k) * 10, col_hex(0xffffff), (int)(18 * k) + 2);
+    for (int i = 0; i < 12; i++) {
+        float ang = i * 0.5236f + 0.26f;
+        float c = cosf(ang), sn = sinf(ang);
+        float r0 = 7 + (1 - k) * 8, r1 = r0 + 10 + 14 * k;
+        r3_line(f.x + c * r0, f.y + sn * r0, f.x + c * r1, f.y + sn * r1, i & 1 ? 1.0f : 1.6f, col_hex(0xfff6c8), a);
+    }
+}
+
 static void stage_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty);
 void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
+    draw_frame_no++;
     if (stage_on) { stage_draw(hud, crowd, crowd_dirty); return; }
     V3 fb = proj_base(focus);
     pf = v2(fb.x, fb.y);
@@ -1418,6 +1464,7 @@ void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
         draw_floor();
         draw_shadows();
         draw_objects();
+        draw_impact();
         draw_hud(hud);
     }
     r3_end();
@@ -1438,6 +1485,7 @@ void view_stage(const Team *a, const Team *b) {
     stage_on = true;
     memset(actors, 0, sizeof(actors));
     memset(slot_frame, 0xff, sizeof(slot_frame));
+    slots_reset();
     static bool tex_loaded2;
     if (!tex_loaded2) { r3_tex_init(SPR_HAIR); tex_loaded2 = true; }
     memset(&coach_look, 0, sizeof(coach_look));
@@ -1559,23 +1607,25 @@ static void stage_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
         int fi = a->frame;
         if (a->frame2 >= 0 && ((int)(stage_t * 2.2f + i * 0.5f) & 1)) fi = a->frame2;
         const SprFrame *fr = &SPR_FRAMES[fi];
-        float s = a->scale * (d->height ? d->height / 175.0f : 1.0f);
+        float s = a->scale * (48.0f / SPR_W) * (d->height ? d->height / 175.0f : 1.0f);   // scale 은 48폭 스프라이트 기준
         float breathe = a->lit ? sinf(stage_t * 2.4f + i) * 0.6f : 0;
         float fx = a->flip ? (SPR_W - fr->fx) : fr->fx;
         float left = a->x - fx * s, top = 182 - SPR_GROUND * s + breathe;
         V2 q[4] = {v2(left, top), v2(left + SPR_W * s, top), v2(left + SPR_W * s, top + SPR_H * s), v2(left, top + SPR_H * s)};
-        int slot = 24 + i;
+        int slot = slot_for(100 + i);
         if (slot_frame[slot] != fi) { r3_slot_set(slot, SPR_LIB + fi * SPR_BYTES); slot_frame[slot] = fi; }
         float u0 = slot_u(slot), u1 = u0 + SPR_W, v0 = slot_v(slot);
         if (a->flip) { float k = u0; u0 = u1; u1 = k; }
         int pal = a->lit ? actor_pal(a) : 26 + i;
-        r3_ellipse(a->x, 183, 15 * s / 2.3f, 3.5f, col_hex(0x000000), 10);
+        r3_ellipse(a->x, 183, 15 * a->scale / 2.3f, 3.5f, col_hex(0x000000), 10);
+        r3_sprite_bank(slot_bank(slot));
         r3_sprite(q, u0, v0, u1, v0 + SPR_H, pal, 31);
+        r3_sprite_bank(0);
         if (d->hair_style) {
             float hx = a->flip ? SPR_W - fr->hx : fr->hx;
             V2 hc = v2(left + hx * s, top + fr->hy * s);
             float ang = (fr->ha * 0.0174533f + sinf(stage_t * 1.7f + i) * 0.08f) * (a->flip ? -1.0f : 1.0f);
-            float c = cosf(ang), sn = sinf(ang), h8 = 8 * s;
+            float c = cosf(ang), sn = sinf(ang), h8 = 8 * s * (SPR_W / 48.0f);   // 헤어 타일은 48폭 기준 크기
             static const float OFF[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
             V2 hq[4];
             for (int k = 0; k < 4; k++) {

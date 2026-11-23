@@ -1,4 +1,4 @@
-"""frames.py 의 62프레임을 Blender로 렌더하고 48x56 팔레트 프레임으로 만든다.
+"""frames.py 의 62프레임을 Blender로 렌더하고 96x112 팔레트 프레임으로 만든다.
 
 python3 tools/blender/build.py [--preview out.png]   # 단독 실행: 미리보기 시트
 mksprite.py 는 SPRITE_SRC=blender 일 때 이 모듈의 render_all() 을 쓴다.
@@ -15,13 +15,16 @@ import post
 NDS = os.path.dirname(os.path.dirname(HERE))
 MIXAMO = os.path.join(NDS, "mixamo")
 BLENDER = os.environ.get("BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")
-PXM, YAW, SS = 26.0, 14, 4      # 옆모습 쪽으로: 팔다리가 몸과 겹치지 않아 실루엣이 읽힌다
+PXM, YAW, SS = 52.0, 14, 4      # 옆모습 쪽으로: 팔다리가 몸과 겹치지 않아 실루엣이 읽힌다
 
 
 def render_all(out_dir=None):
     out_dir = out_dir or os.path.join(tempfile.gettempdir(), "vb_blender_render")
+    vrm = os.path.join(NDS, "vroid/hairsample_female.glb")   # 애니풍 모델 (CC0, 없으면 Mixamo 모델 그대로)
     job = {"char": os.path.join(MIXAMO, "jennifer.fbx"), "out": out_dir, "pxm": PXM,
-           "canvas": [96, 96], "ground_y": 80, "ss": SS, "yaw": YAW, "frames": []}
+           "canvas": [192, 192], "ground_y": 160, "ss": SS, "yaw": YAW, "frames": []}
+    if os.path.exists(vrm):
+        job["vrm"] = vrm
     for name, d in spec.FRAMES:
         f = dict(d)
         f["name"] = name
@@ -50,25 +53,25 @@ PAL = [(0, 0, 0), (26, 20, 30), (241, 199, 165), (210, 160, 125), (42, 29, 26), 
        (20, 14, 30), (255, 255, 255)]
 
 
-def preview(res, path, sc=3, cols=10):
+def preview(res, path, sc=2, cols=10):
     names = [n for n, _ in spec.FRAMES]
-    cw, ch = 50 * sc, 70 * sc
+    cw, ch = (post.FW + 2) * sc, (post.FH + 14) * sc
     rows = (len(names) + cols - 1) // cols
     W = Image.new("RGB", (cols * cw, rows * ch), (90, 110, 90))
     d = ImageDraw.Draw(W)
     for i, n in enumerate(names):
         x, y = (i % cols) * cw, (i // cols) * ch
-        d.rectangle([x, y, x + 48 * sc, y + 56 * sc], fill=(110, 130, 110))
+        d.rectangle([x, y, x + post.FW * sc, y + post.FH * sc], fill=(110, 130, 110))
         if n in res:
             im, m = res[n]
             a = np.asarray(im)
-            rgb = Image.fromarray(np.array(PAL, np.uint8)[a]).resize((48 * sc, 56 * sc), Image.NEAREST)
-            mask = Image.fromarray((a > 0).astype(np.uint8) * 255).resize((48 * sc, 56 * sc), Image.NEAREST)
+            rgb = Image.fromarray(np.array(PAL, np.uint8)[a]).resize((post.FW * sc, post.FH * sc), Image.NEAREST)
+            mask = Image.fromarray((a > 0).astype(np.uint8) * 255).resize((post.FW * sc, post.FH * sc), Image.NEAREST)
             W.paste(rgb, (x, y), mask)
             hx, hy, ha, fx, nx, ny = m
             d.ellipse([x + nx * sc - 3, y + ny * sc - 3, x + nx * sc + 3, y + ny * sc + 3], outline=(255, 220, 0))
-            d.line([x + fx * sc, y + 54 * sc, x + fx * sc, y + 56 * sc], fill=(0, 200, 255), width=2)
-        d.text((x + 2, y + 56 * sc + 3), n, fill=(255, 255, 255))
+            d.line([x + fx * sc, y + (post.FH - 2) * sc, x + fx * sc, y + post.FH * sc], fill=(0, 200, 255), width=2)
+        d.text((x + 2, y + post.FH * sc + 3), n, fill=(255, 255, 255))
     W.save(path)
 
 

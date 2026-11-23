@@ -19,11 +19,11 @@ if USE3D:
     import render3d
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FW, FH = 48, 56
+FW, FH = 96, 112
 COLS, ROWS = 10, 7            # 480 x 392 (텍스처 512x512), 머리 장식은 그 아래 줄
-FOOT_X, GROUND = 20, 54
-TW, TH = 512, 512
-HAIR_V = 400
+FOOT_X, GROUND = 40, 108
+TW, TH = COLS * FW, ROWS * FH + 16   # 중간 시트 (롬에는 낱장 프레임만 들어간다)
+HAIR_V = ROWS * FH
 
 L_TORSO, L_NECK, R_HEAD = 11, 2.2, 4.8
 L_UA, L_FA, L_TH, L_SH = 7, 7, 10, 10

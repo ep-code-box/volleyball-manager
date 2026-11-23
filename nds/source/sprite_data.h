@@ -6,11 +6,11 @@ typedef struct { int8_t hx, hy; int16_t ha; int8_t fx; int8_t nx, ny; } SprFrame
 extern const uint8_t SPR_LIB[];      // 프레임마다 SPR_W*SPR_H/2 바이트
 extern const uint8_t SPR_HAIR[];     // 64x16 (헤어 장식 4종)
 extern const SprFrame SPR_FRAMES[];
-#define SPR_W 48
-#define SPR_H 56
-#define SPR_GROUND 54
-#define SPR_BYTES 1344
-#define SPR_STAND_H 46.0f   // IDLE0 서 있는 키(텍셀)
+#define SPR_W 96
+#define SPR_H 112
+#define SPR_GROUND 108
+#define SPR_BYTES 5376
+#define SPR_STAND_H 86.0f   // IDLE0 서 있는 키(텍셀)
 
 enum {
     FR_IDLE0,

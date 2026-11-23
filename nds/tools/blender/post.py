@@ -1,4 +1,4 @@
-"""Blender 원본 렌더(render.py) → 48x56 팔레트 인덱스 프레임 + 메타
+"""Blender 원본 렌더(render.py) → 96x112 팔레트 인덱스 프레임 + 메타
 
 부위 ID 렌더와 명암 렌더를 합쳐 팔레트 번호(밝은 면/그늘)로 바꾸고, 4배 → 1배로 줄인 뒤 외곽선을 두른다.
 바닥(가장 낮은 점)은 GROUND 줄, 엉덩이는 FOOT_X 근처에 오도록 프레임마다 옮긴다 (fx 에 기록).
@@ -7,14 +7,14 @@ import json, math, os
 import numpy as np
 from PIL import Image
 
-FW, FH, FOOT_X, GROUND = 48, 56, 20, 54
+FW, FH, FOOT_X, GROUND = 96, 112, 40, 108
 
 # render.py 의 부위 번호 → (밝은 면, 그늘)
-SKIN, HAIR, JERSEY, TRIM, SHORTS, KNEE, SHOE, EYE, BROW, SOCK = range(10)
+SKIN, HAIR, JERSEY, TRIM, SHORTS, KNEE, SHOE, EYE, BROW, SOCK, WHITE = range(11)
 ID_RGB = [(1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 0), (1, 0, 1), (0, 1, 1),
-          (0.5, 0, 0), (0, 0.5, 0), (0, 0, 0.5), (0.5, 0.5, 0)]
+          (0.5, 0, 0), (0, 0.5, 0), (0, 0, 0.5), (0.5, 0.5, 0), (0.5, 0, 0.5)]
 PAL_IDX = {SKIN: (2, 3), HAIR: (4, 5), JERSEY: (6, 7), TRIM: (8, 8), SHORTS: (9, 10), KNEE: (11, 11),
-           SHOE: (12, 13), EYE: (14, 14), BROW: (5, 5), SOCK: (8, 8)}
+           SHOE: (12, 13), EYE: (14, 14), BROW: (5, 5), SOCK: (8, 8), WHITE: (15, 15)}
 SHADE_LUM = 0.52          # 명암 렌더 밝기가 이보다 낮으면 그늘
 
 
@@ -72,7 +72,7 @@ def outline(a):
 
 
 def frames(out):
-    """render.py 출력 폴더 → [(이름, 48x56 uint8 배열, (hx, hy, ha, fx, nx, ny), 잘림 여부)]"""
+    """render.py 출력 폴더 → [(이름, 96x112 uint8 배열, (hx, hy, ha, fx, nx, ny), 잘림 여부)]"""
     meta = json.load(open(os.path.join(out, "meta.json")))
     ss = meta["ss"]
     res = []

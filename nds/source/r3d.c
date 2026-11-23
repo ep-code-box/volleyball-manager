@@ -164,11 +164,10 @@ void r3_poly(const V2 *p, int n, Col col, int alpha) {
 }
 
 // VRAM B = 텍스처 슬롯 0 (512x512 4bpp = 128KB). 선수 칸 30개 + 헤어 장식
-#define MAX_SLOTS 30
+#define MAX_SLOTS 40
 static const uint8_t *pending[MAX_SLOTS];
 
-static void copy_rect(const uint8_t *src, int u, int v, int w, int h) {
-    uint16_t *dst = (uint16_t *)VRAM_B;
+static void copy_rect(uint16_t *dst, const uint8_t *src, int u, int v, int w, int h) {
     const uint16_t *s16 = (const uint16_t *)src;
     for (int y = 0; y < h; y++) {
         uint16_t *row = dst + ((v + y) * 512 + u) / 4;   // 4bpp: 한 u16 = 4픽셀
@@ -178,9 +177,12 @@ static void copy_rect(const uint8_t *src, int u, int v, int w, int h) {
 
 void r3_tex_init(const uint8_t *hair) {
     vramSetBankB(VRAM_B_LCD);
+    vramSetBankD(VRAM_D_LCD);
     dmaFillHalfWords(0, VRAM_B, 128 * 1024);
-    copy_rect(hair, 0, SLOT_HAIR_V, 64, 16);
-    vramSetBankB(VRAM_B_TEXTURE_SLOT0);   // 슬롯 0 = 텍스처 주소 0
+    dmaFillHalfWords(0, VRAM_D, 128 * 1024);
+    copy_rect((uint16_t *)VRAM_B, hair, 0, SLOT_HAIR_V, 64, 16);
+    vramSetBankB(VRAM_B_TEXTURE_SLOT0);   // 텍스처 주소 0
+    vramSetBankD(VRAM_D_TEXTURE_SLOT1);   // 텍스처 주소 0x20000
 }
 
 void r3_slot_set(int slot, const uint8_t *frame) {
@@ -188,13 +190,19 @@ void r3_slot_set(int slot, const uint8_t *frame) {
 }
 
 void r3_stream_flush(void) {
-    bool any = false;
-    for (int i = 0; i < MAX_SLOTS; i++) if (pending[i]) { any = true; break; }
-    if (!any) return;
-    vramSetBankB(VRAM_B_LCD);
+    bool any[2] = {false, false};
+    for (int i = 0; i < MAX_SLOTS; i++) if (pending[i]) any[slot_bank(i)] = true;
+    if (!any[0] && !any[1]) return;
+    if (any[0]) vramSetBankB(VRAM_B_LCD);
+    if (any[1]) vramSetBankD(VRAM_D_LCD);
     for (int i = 0; i < MAX_SLOTS; i++)
-        if (pending[i]) { copy_rect(pending[i], (int)slot_u(i), (int)slot_v(i), SLOT_W, SLOT_H); pending[i] = 0; }
-    vramSetBankB(VRAM_B_TEXTURE_SLOT0);
+        if (pending[i]) {
+            uint16_t *base = (uint16_t *)(slot_bank(i) ? VRAM_D : VRAM_B);
+            copy_rect(base, pending[i], (int)slot_u(i), (int)slot_v(i), SLOT_W, SLOT_H);
+            pending[i] = 0;
+        }
+    if (any[0]) vramSetBankB(VRAM_B_TEXTURE_SLOT0);
+    if (any[1]) vramSetBankD(VRAM_D_TEXTURE_SLOT1);
 }
 
 void r3_pal_upload(const uint16_t *pals, int count) {
@@ -205,13 +213,15 @@ void r3_pal_upload(const uint16_t *pals, int count) {
 }
 
 #define TEX_FMT ((0u >> 3) | (6u << 20) | (6u << 23) | (3u << 26) | (1u << 29))   // 512x512, 16색, 0번 투명
+static uint32_t tex_base;   // 텍스처 뱅크 시작 주소 (8바이트 단위)
+void r3_sprite_bank(int bank) { tex_base = bank ? (0x20000u >> 3) : 0; }
 
 void r3_sprite(const V2 q[4], float u0, float v0, float u1, float v1, int pal, int alpha) {
     if (cur_alpha != alpha || !tex_on) {
         glPolyFmt(POLY_ALPHA(alpha) | POLY_CULL_NONE | POLY_ID(alpha >= 31 ? 0 : 61));
         cur_alpha = alpha;
     }
-    GFX_TEX_FORMAT = TEX_FMT;
+    GFX_TEX_FORMAT = TEX_FMT | tex_base;
     tex_on = true;
     GFX_PAL_FORMAT = pal * 2;       // 16색 팔레트는 16바이트 단위 주소
     v16 z = nextz();
