@@ -10,7 +10,7 @@ extern const SprFrame SPR_FRAMES[];
 #define SPR_H 112
 #define SPR_GROUND 108
 #define SPR_BYTES 5376
-#define SPR_STAND_H 86.0f   // IDLE0 서 있는 키(텍셀)
+#define SPR_STAND_H 87.0f   // IDLE0 서 있는 키(텍셀)
 
 enum {
     FR_IDLE0,

@@ -390,6 +390,32 @@ def transfer_pose():
     bpy.context.view_layer.update()
 
 
+# 체형 (VRoid 뼈 굵기 조절): 성인 운동선수 글래머 체형. 뼈 길이 방향(Y)은 그대로, 굵기(X·Z)만
+BODY = job.get("body", {
+    "C_Hips": (1.28, 1.0, 1.2),        # 골반
+    "C_Spine": (0.86, 1.0, 0.92),        # 허리
+    "C_Chest": (1.0, 1.0, 1.02),
+    "C_UpperChest": (1.06, 1.0, 1.06),
+    "L_UpperLeg": (1.38, 1.0, 1.38), "R_UpperLeg": (1.38, 1.0, 1.38),   # 허벅지
+    "L_LowerLeg": (1.22, 1.0, 1.22), "R_LowerLeg": (1.22, 1.0, 1.22),   # 종아리
+    "L_UpperArm": (1.2, 1.0, 1.2), "R_UpperArm": (1.2, 1.0, 1.2),
+    "L_LowerArm": (1.12, 1.0, 1.12), "R_LowerArm": (1.12, 1.0, 1.12),
+    "Sec_L_Bust1": (1.55, 1.55, 1.55), "Sec_R_Bust1": (1.55, 1.55, 1.55),     # 가슴
+})
+if varm:
+    for b in varm.data.bones:
+        b.inherit_scale = "NONE"        # 굵기는 자식 뼈로 번지지 않게
+
+
+def apply_body():
+    for k, sc in BODY.items():
+        name = ("J_" + k) if k.startswith("Sec_") else ("J_Bip_" + k)
+        pb = varm.pose.bones.get(name)
+        if pb:
+            pb.scale = sc
+    bpy.context.view_layer.update()
+
+
 if arm.animation_data is None:
     arm.animation_data_create()
 meta = {}
@@ -419,6 +445,7 @@ for fr in job["frames"]:
         leg_ik(fr["legs"])
     if varm:
         transfer_pose()
+        apply_body()
     hips = arm.matrix_world @ PB[P + "Hips"].head
     place_camera(hips)
     bpy.context.view_layer.update()
