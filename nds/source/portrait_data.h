@@ -10,11 +10,16 @@ enum {   // 인물
     PTC_COACH,
     PTC_DAN,
     PTC_DAYEON,
+    PTC_ELENA,
     PTC_EUNBI,
+    PTC_HANCHAEYUN,
     PTC_HANEUL,
     PTC_HAYUN,
+    PTC_JEONGHAYUL,
+    PTC_KIMSEOJIN,
     PTC_MINSEO,
     PTC_SEA,
+    PTC_YUNSODAM,
     PTC_COUNT
 };
 enum {   // 이미지 (인물 × 표정)
@@ -36,12 +41,14 @@ enum {   // 이미지 (인물 × 표정)
     PT_DAYEON_FIERCE,
     PT_DAYEON_SURPRISE,
     PT_DAYEON_ANGRY,
+    PT_ELENA_NEUTRAL,
     PT_EUNBI_NEUTRAL,
     PT_EUNBI_SMILE,
     PT_EUNBI_SAD,
     PT_EUNBI_FIERCE,
     PT_EUNBI_SURPRISE,
     PT_EUNBI_ANGRY,
+    PT_HANCHAEYUN_NEUTRAL,
     PT_HANEUL_NEUTRAL,
     PT_HANEUL_SMILE,
     PT_HANEUL_SAD,
@@ -54,6 +61,8 @@ enum {   // 이미지 (인물 × 표정)
     PT_HAYUN_FIERCE,
     PT_HAYUN_SURPRISE,
     PT_HAYUN_ANGRY,
+    PT_JEONGHAYUL_NEUTRAL,
+    PT_KIMSEOJIN_NEUTRAL,
     PT_MINSEO_NEUTRAL,
     PT_MINSEO_SMILE,
     PT_MINSEO_SAD,
@@ -66,8 +75,10 @@ enum {   // 이미지 (인물 × 표정)
     PT_SEA_FIERCE,
     PT_SEA_SURPRISE,
     PT_SEA_ANGRY,
+    PT_YUNSODAM_NEUTRAL,
     PT_COUNT
 };
 extern const int16_t PORTRAIT_OF[PTC_COUNT][PE_COUNT];   // 인물·표정 → 이미지 번호 (없는 표정은 기본)
 extern const uint8_t PORTRAIT_PIX[PT_COUNT][PT_W * PT_H];
 extern const uint16_t PORTRAIT_PAL[PT_COUNT][PT_NCOL];
+int portrait_for_name(const char *name);   // 선수 이름 → 인물 번호 (PTC_*), 없으면 -1

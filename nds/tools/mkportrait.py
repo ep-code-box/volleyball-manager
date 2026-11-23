@@ -81,6 +81,24 @@ def main():
     for ch in names:
         c.append("    {" + ",".join(str(idx.get((ch, e), idx[(ch, "neutral")])) for e in EMOS) + "},")
     c.append("};")
+    # 선수 이름 → 얼굴 (portraits/names.tsv: 키|이름)
+    nm = []
+    npath = os.path.join(ROOT, "portraits/names.tsv")
+    if os.path.exists(npath):
+        for ln in open(npath, encoding="utf-8"):
+            ln = ln.strip()
+            if not ln or ln.startswith("#"):
+                continue
+            k, _, who = ln.partition("|")
+            if k in names:
+                nm.append((who, k))
+    h.append("int portrait_for_name(const char *name);   // 선수 이름 → 인물 번호 (PTC_*), 없으면 -1")
+    c.append("#include <string.h>")
+    c.append("int portrait_for_name(const char *name) {")
+    for who, k in nm:
+        c.append(f'    if (!strcmp(name, "{who}")) return PTC_{k.upper()};')
+    c.append("    return -1;")
+    c.append("}")
     open(os.path.join(ROOT, "source/portrait_data.h"), "w").write("\n".join(h) + "\n")
     open(os.path.join(ROOT, "source/portrait_data.c"), "w").write("\n".join(c) + "\n")
     sheet = Image.new("RGB", (len(images) * (PW + 4), PH), (30, 30, 30))

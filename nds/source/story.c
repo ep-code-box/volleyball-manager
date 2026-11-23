@@ -12,7 +12,7 @@
 #include "view.h"
 #include "ui.h"
 
-enum { MODE_TITLE, MODE_SCENE, MODE_HUB, MODE_TRAIN, MODE_TRESULT, MODE_TALKPICK, MODE_ANALYSIS, MODE_MATCH, MODE_FREE };
+enum { MODE_TITLE, MODE_SCENE, MODE_HUB, MODE_TRAIN, MODE_TRESULT, MODE_TALKPICK, MODE_ANALYSIS, MODE_MATCH, MODE_FREE, MODE_PROFILE };
 
 #define NTRAIN 7
 static const char *const TR_NAME[NTRAIN] = {"리시브·수비", "서브", "공격", "블로킹", "세트 플레이", "체력·점프", "휴식"};
@@ -51,6 +51,7 @@ static struct {
     int week, weeks, hub_target, win_target, lose_target;
     bool trained, talked, analyzed, in_talk;
     int hub_sel;
+    int prof_i;              // 프로필로 보는 선수
     uint8_t talk_seen[STORY_NCHARS];
     uint16_t known[MAX_ROSTER];
     // 훈련
@@ -65,6 +66,8 @@ static struct {
     int toast_t;
 } S;
 static bool dirty = true;
+static void profile_stage(void);
+static void open_profile(int i);
 
 bool story_take_dirty(void) {
     bool d = dirty || S.toast_t > 0 || S.fx_t > 0;
@@ -542,6 +545,7 @@ void story_update(uint32_t down, uint32_t held, int tx, int ty, bool touched, fl
         if (down & KEY_LEFT) S.hub_sel = (S.hub_sel + 3) % 4;
         if (down & KEY_RIGHT) S.hub_sel = (S.hub_sel + 1) % 4;
         if (down & KEY_A) pick = S.hub_sel;
+        if (touched && ty >= 29 && ty < 29 + 7 * 18) { open_profile((ty - 29) / 18); return; }
         if (touched && ty >= BAR_Y)
             for (int i = 0; i < 4; i++) if (hit(tx, ty, bar_x(i, 4), BAR_Y, bar_w(4), BAR_H)) pick = S.hub_sel = i;
         if (pick == 0) {
@@ -556,6 +560,20 @@ void story_update(uint32_t down, uint32_t held, int tx, int ty, bool touched, fl
             if (S.analyzed) { S.an_new[0] = 0; S.mode = MODE_ANALYSIS; }
             else do_analysis();
         } else if (pick == 3) next_week();
+        return;
+    }
+    case MODE_PROFILE: {
+        int n = 7, d = 0;
+        if (down & (KEY_LEFT | KEY_L)) d = -1;
+        if (down & (KEY_RIGHT | KEY_R)) d = 1;
+        bool close = down & (KEY_B | KEY_A);
+        if (touched) {
+            if (hit(tx, ty, bar_x(0, 3), BAR_Y, bar_w(3), BAR_H)) d = -1;
+            else if (hit(tx, ty, bar_x(1, 3), BAR_Y, bar_w(3), BAR_H)) d = 1;
+            else if (hit(tx, ty, bar_x(2, 3), BAR_Y, bar_w(3), BAR_H)) close = true;
+        }
+        if (d) { S.prof_i = (S.prof_i + n + d) % n; profile_stage(); }
+        else if (close) { S.mode = MODE_HUB; hub_stage(); }
         return;
     }
     case MODE_TRAIN: {
@@ -680,6 +698,79 @@ static void draw_scene(Canvas *c) {
     }
 }
 
+// ─────────────────────────────── 선수 프로필 (얼굴 + 능력치)
+static void profile_stage(void) {
+    const Player *p = &S.ours.roster[S.prof_i];
+    view_stage_bg(BG_GYM);
+    view_stage_hide(-1);
+    int pc = portrait_for_name(p->name);
+    if (pc >= 0) view_stage_portrait(0, PORTRAIT_OF[pc][PE_NEUTRAL], true);
+    else view_stage_actor(0, 0, S.prof_i, FR_IDLE0, FR_IDLE1, 66, 2.8f, false, true);
+    dirty = true;
+}
+static void open_profile(int i) {
+    S.prof_i = i;
+    S.mode = MODE_PROFILE;
+    profile_stage();
+}
+static void draw_profile_top(Canvas *c) {
+    const Player *p = &S.ours.roster[S.prof_i];
+    char b[96];
+    cv_rect(c, 122, 6, 130, 130, C_HUD);
+    cv_frame(c, 122, 6, 130, 130, C_BTN_LINE);
+    cv_rect(c, 122, 6, 130, 2, C_GOLD_D);
+    snprintf(b, sizeof(b), "#%d", p->num);
+    cv_text(c, &FONT_COND, 128, 12, b, C_GOLD, 0);
+    cv_text(c, &FONT_REG, 128, 25, p->name, C_WHITE, 120);
+    static const char *const POS_L[5] = {"세터", "아웃사이드 히터", "미들 블로커", "아포짓", "리베로"};
+    cv_text(c, &FONT_COND, 128, 43, POS_L[p->pos], C_DIM, 120);
+    snprintf(b, sizeof(b), "%dcm · %d세%s", p->height, p->age, p->lefty ? " · 왼손" : "");
+    cv_text(c, &FONT_COND, 128, 56, b, C_DIM, 120);
+    if (p->tag[0]) {
+        int tw = text_w(&FONT_COND, p->tag) + 8;
+        cv_rect(c, 128, 71, tw, 13, C_T0D);
+        cv_text(c, &FONT_COND, 132, 72, p->tag, C_WHITE, 0);
+    }
+    cv_text(c, &FONT_COND, 128, 90, "종합", C_DIM, 0);
+    snprintf(b, sizeof(b), "%d", player_ovr(p));
+    cv_text_big(c, &FONT_REG, 160, 84, b, C_GOLD, C_BLACK, 2);
+    cv_text(c, &FONT_COND, 128, 108, "자신감", C_DIM, 0);
+    bar(c, 160, 113, 86, (p->confidence + 1) / 2, p->confidence < -0.15f ? C_RED : C_GREEN);
+    cv_text(c, &FONT_COND, 128, 120, "피로", C_DIM, 0);
+    bar(c, 160, 125, 86, p->fatigue / 60.0f, p->fatigue > 40 ? C_RED : C_GOLD_D);
+}
+static void draw_profile(Canvas *c) {
+    const Player *p = &S.ours.roster[S.prof_i];
+    char b[96];
+    snprintf(b, sizeof(b), "%s · 능력치 (%d/%d)", p->name, S.prof_i + 1, 7);
+    header(c, b);
+    for (int i = 0; i < A_COUNT; i++) {
+        int x = 6 + (i / 8) * 126, y = 20 + (i % 8) * 15;
+        int v = p->a[i];
+        bool awake = (p->awakened >> i) & 1, pot = (p->potential >> i) & 1;
+        cv_text(c, &FONT_COND, x, y, ATTR_NAME[i], awake ? C_GOLD : C_DIM, 0);
+        cv_rect(c, x + 42, y + 4, 52, 5, C_BTN);
+        cv_rect(c, x + 42, y + 4, 52 * v / 100, 5, v >= 85 ? C_GOLD : (v >= 60 ? C_GREEN : C_T0));
+        snprintf(b, sizeof(b), "%d", v);
+        cv_text(c, &FONT_COND, x + 98, y, b, C_WHITE, 0);
+        if (pot && !awake) cv_text(c, &FONT_COND, x + 112, y, "?", C_GOLD_D, 0);
+    }
+    int x = 6;
+    for (int hb = 0; hb < H_COUNT; hb++) {
+        if (!(p->habits >> hb & 1)) continue;
+        snprintf(b, sizeof(b), "습관 %s", HABITS[hb].name);
+        int tw = text_w(&FONT_COND, b) + 6;
+        if (x + tw > 250) break;
+        cv_rect(c, x, 143, tw, 13, C_BTN);
+        cv_text(c, &FONT_COND, x + 3, 144, b, C_WHITE, 0);
+        x += tw + 3;
+    }
+    cv_text(c, &FONT_COND, 6, 128 + 28, p->habits ? "" : "알려진 습관 없음", C_DIM, 0);
+    button(c, bar_x(0, 3), BAR_Y, bar_w(3), BAR_H, "이전", false, false);
+    button(c, bar_x(1, 3), BAR_Y, bar_w(3), BAR_H, "다음", false, false);
+    button(c, bar_x(2, 3), BAR_Y, bar_w(3), BAR_H, "닫기", true, false);
+}
+
 static void draw_hub(Canvas *c) {
     char b[96];
     snprintf(b, sizeof(b), "훈련 캠프 %d/%d주  ·  첫 경기 %s까지 %d주", S.week, S.weeks, S.opp.name, S.weeks - S.week + 1);
@@ -785,6 +876,7 @@ void story_draw_sub(Canvas *c) {
     case MODE_TITLE: draw_title_sub(c); break;
     case MODE_SCENE: draw_scene(c); break;
     case MODE_HUB: draw_hub(c); break;
+    case MODE_PROFILE: draw_profile(c); break;
     case MODE_TRAIN: draw_train(c); break;
     case MODE_TRESULT: draw_tresult(c); break;
     case MODE_ANALYSIS: draw_analysis(c); break;
@@ -820,6 +912,7 @@ void story_draw_top(Canvas *hud) {
         if (sep) cv_text_c(hud, &FONT_REG, 0, 256, 104, sep + 1, C_WHITE);
         return;
     }
+    if (S.mode == MODE_PROFILE) { draw_profile_top(hud); return; }
     if (S.mode == MODE_HUB || S.mode == MODE_TRAIN || S.mode == MODE_TRESULT || S.mode == MODE_ANALYSIS || S.mode == MODE_TALKPICK) {
         char b[48];
         snprintf(b, sizeof(b), "훈련 캠프 %d주차", S.week);

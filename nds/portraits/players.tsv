@@ -1,0 +1,48 @@
+# 키|seed|외모 — 경기 선수 얼굴 (표정 1장). 선수 이름 → 키 대응은 tools/mkportrait.py 가 아닌 source 쪽 표(PLAYER_FACE)에서
+kimseojin|101|a 26 year old Korean woman star outside hitter, long straight black hair with a high ponytail, sharp confident eyes, athletic, slight smirk
+hanchaeyun|102|a 25 year old Korean woman middle blocker, short black bob with bangs, serious calm eyes, tall strong look
+elena|103|a 28 year old Russian woman opposite hitter, long wavy blonde hair tied back, light blue eyes, fair skin, fierce proud expression
+jeonghayul|104|a 23 year old Korean woman outside hitter, shoulder length dark brown hair with side swept bangs, friendly bright eyes, gentle smile
+yunsodam|105|a 24 year old Korean woman middle blocker, black hair in a low braid, calm focused eyes, tall
+shinareum|106|a 22 year old Korean woman libero, short black pixie cut, big determined eyes, small and energetic
+baekjiwoo|107|a 21 year old Korean woman setter, light brown hair in twin low pigtails, soft clever eyes, slightly shy smile
+parkharin|108|a 22 year old Korean woman outside hitter, chestnut brown long wavy hair, cheerful wide smile, freckles
+joara|109|a 25 year old Korean woman middle blocker, black hair in a messy bun, sleepy laid-back eyes, tall
+songyuna|110|a 24 year old Korean woman opposite, dark brown hair with a side ponytail, cool confident look
+moonseoha|111|a 20 year old Korean woman libero, short dark brown bob, round eyes, nervous cute smile
+ohyujin|112|a 27 year old Korean woman setter, black hair in a neat ponytail, intelligent eyes, composed smile
+monica|113|a 27 year old Latina woman outside hitter, long voluminous dark wavy hair, tan skin, bright dark eyes, bold smile
+yanghyoju|114|a 28 year old Korean woman middle blocker, short layered black hair, intense eyes, strong jaw, tall
+seoyerin|115|a 24 year old Korean woman opposite, long reddish brown hair, slightly mischievous smirk
+goeunbi|116|a 23 year old Korean woman outside hitter, black hair in a high bun with loose strands, gentle elegant look
+choidabin|117|a 22 year old Korean woman middle blocker, dark brown wolf cut hair, cool aloof eyes
+imgaon|118|a 21 year old Korean woman libero, short black hair with a headband, lively grin
+namgunglin|119|a 26 year old Korean woman setter, long silky black hair half tied, refined noble look, calm eyes
+hayeseul|120|a 25 year old Korean woman outside hitter, ash brown medium hair in a low ponytail, determined iron will look
+ryujian|121|a 24 year old Korean woman middle blocker, black hair in a tight ponytail, serious stern look
+jangminseo|122|a 26 year old Korean woman opposite, shoulder length black hair, tired nervous eyes, faint smile
+nayoon|123|a 20 year old Korean woman libero, short black bob with one clip, shy bright eyes
+chaseo|124|a 27 year old Korean woman outside hitter, caramel brown hair with a twisted updo, warm smile
+bangsea|125|a 28 year old Korean woman opposite, short dark hair swept to the side, cool sporty look
+ohdayeon|126|a 24 year old Korean woman middle blocker, long black hair in a high ponytail, shy eyes
+parksea|127|a 29 year old Korean woman opposite, dark wavy hair with bangs, confident smirk
+kangboram|128|a 23 year old Korean woman middle blocker, short black hair, cheerful big smile
+seohaneul|129|a 23 year old Korean woman libero, black short bob, sharp attentive eyes
+imsoyul|130|a 22 year old Korean woman setter, brown hair in a side braid, gentle clever eyes
+jeongyuri|131|a 25 year old Korean woman outside hitter, black ponytail with long bangs, quiet cool expression
+hanyejin|132|a 24 year old Korean woman opposite, dark brown medium hair, lazy half smile
+choidasom|133|a 21 year old Korean woman middle blocker, black bob with blunt bangs, innocent eyes
+kimnarae|134|a 24 year old Korean woman libero, short brown hair, bright sweet smile
+yoongaram|135|a 21 year old Korean woman setter, black hair in a ponytail with ribbon, earnest look
+baekhayun|136|a 21 year old Korean woman university ace outside hitter, black long hair in a high ponytail, proud talented look
+doeunsol|137|a 22 year old Korean woman middle blocker, short dark brown hair, calm eyes
+kimrahi|138|a 23 year old Korean woman opposite, long black hair with highlights, bold look
+yuchaea|139|a 20 year old Korean woman outside hitter, light brown twin ponytails, cheerful
+songjimin|140|a 22 year old Korean woman middle blocker, black medium hair with bangs, serious
+leesua|141|a 19 year old Korean woman libero, short black bob, small and cute, bright eyes
+johalin|142|a 21 year old Korean woman setter, brown wavy hair in a low ponytail, kind gentle look
+namyunseo|143|a 20 year old Korean woman outside hitter, black hair with a side braid, energetic grin
+kanghaesol|144|a 22 year old Korean woman opposite, dark short hair, tough expression
+moonjia|145|a 22 year old Korean woman middle blocker, black long hair loose, shy look
+choiharam|146|a 19 year old Korean woman libero, short light brown hair, lively eyes
+idaon|147|a 25 year old Korean woman star setter, long black hair in a low ponytail, sharp intelligent eyes, calm leader look
