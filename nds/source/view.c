@@ -7,6 +7,8 @@
 #include "ui.h"
 #include "view.h"
 #include "portrait.h"
+#include "cut_data.h"
+#include <nds.h>
 
 #define W 256.0f
 #define H 192.0f
@@ -125,6 +127,9 @@ static int nsubs;
 static bool decision_has;
 // 컷인
 static int cut_kind, cut_team, cut_pi;
+static bool cut_video;          // 스파이크 컷인: 영상(애니 컷신)으로
+static int cut_video_frame = -1;
+static bool crowd_force;         // 관중 배경을 다시 그려야 한다 (영상이 덮었다)
 static bool bounce_frame;
 static int16_t slot_frame[30];   // VRAM 칸마다 지금 올라가 있는 프레임
 static void slots_reset(void);
@@ -159,7 +164,7 @@ static V3 proj(V3 p) {
 }
 
 void view_cam(float *z, float *px, float *py) {
-    if (stage_on) { *z = 1; *px = 0; *py = 0; return; }
+    if (stage_on || (phase == PH_CUT && cut_video)) { *z = 1; *px = 0; *py = 0; return; }
     *z = zoom;
     *px = pf.x - (SCR_CX + shake_off.x) / zoom;
     *py = pf.y - (SCR_CY + shake_off.y) / zoom;
@@ -486,6 +491,9 @@ static bool hl_ok(const Beat *b) {
 
 static void start_cut(int kind, int team, int pi) {
     cut_kind = kind; cut_team = team; cut_pi = pi; cut_t = 0;
+    cut_video = kind == HL_SPIKE;
+    cut_video_frame = -1;
+    if (cut_video) for (int i = 0; i < CUT_NCOL; i++) BG_PALETTE[64 + i] = CUT_SPIKE_PAL[i];
     for (int i = 0; i < 34; i++) {
         lines_[i][0] = randf() * 380; lines_[i][1] = randf() * 200;
         lines_[i][2] = randf_range(24, 80); lines_[i][3] = randf_range(420, 900);
@@ -849,7 +857,8 @@ void view_update(float rdt) {
     cheer = maxf(0, cheer - rdt * 0.6f);
     if (phase == PH_CUT) {
         cut_t += rdt;
-        if (cut_t >= CUT_DUR) { phase = PH_PLAY; ui_hide_card(); }
+        float len = cut_video ? (float)CUT_SPIKE_N / CUT_FPS : CUT_DUR;
+        if (cut_t >= len) { phase = PH_PLAY; ui_hide_card(); if (cut_video) { cut_video = false; crowd_force = true; } }
         return;
     }
     if (phase == PH_END || phase == PH_DECIDE) {
@@ -1453,6 +1462,26 @@ void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
     static int frame;
     static bool calm_drawn;
     frame++;
+    if (phase == PH_CUT && cut_video) {   // 애니 컷신 영상: 관중 배경 자리에 프레임을 그린다
+        int k = (int)(cut_t * CUT_FPS);
+        if (k >= CUT_SPIKE_N) k = CUT_SPIKE_N - 1;
+        if (k != cut_video_frame) {
+            int y0 = (192 - CUT_H) / 2;
+            if (cut_video_frame < 0) cv_clear(crowd, C_BLACK);
+            const uint8_t *src = CUT_SPIKE_PIX[k];
+            for (int y = 0; y < CUT_H; y++) {
+                uint8_t *dst = crowd->px + (y0 + y) * crowd->w;
+                for (int x = 0; x < CUT_W; x++) dst[x] = (uint8_t)(src[y * CUT_W + x] + 64);
+            }
+            cut_video_frame = k;
+            *crowd_dirty = true;
+        }
+        cv_clear(hud, C_CLEAR);
+        r3_begin();
+        r3_end();
+        return;
+    }
+    if (crowd_force) { calm_drawn = false; crowd_force = false; }
     if (cheer > 0.01f) {
         if (frame % 2 == 0) { draw_crowd(crowd); *crowd_dirty = true; }
         calm_drawn = false;

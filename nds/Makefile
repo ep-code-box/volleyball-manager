@@ -20,6 +20,7 @@ font:
 	python3 tools/mkfont.py
 
 story:
+	python3 tools/mkcut.py
 	python3 tools/mkportrait.py
 	python3 tools/mkstory.py
 	python3 tools/mkfont.py
