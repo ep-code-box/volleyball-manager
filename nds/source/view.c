@@ -17,6 +17,9 @@
 #define FOCAL 240.0f
 #define CX 128.0f
 #define CY 113.0f
+#define MAX_RUN 8.5f      // 최고 속력 m/s (스프린트·다이빙 직전)
+#define ACCEL 20.0f       // 가속·감속 m/s²
+#define WALK_MAX 3.0f     // 이 속력 아래는 걷기 프레임
 #define JUMP_DUR 0.62f
 #define JUMP_H 0.85f
 #define CUT_DUR 2.1f
@@ -28,6 +31,7 @@ typedef struct {
     bool on, run;
     V3 pos, home, to;
     float spd, hold, jt, jd, jh;   // jh: 이번 점프 높이 (m)
+    float cs;          // 지금 속력 (m/s): 가속·감속으로 변한다
     // 동작
     int an;            // 진행 중인 동작 (AN_*), 0이면 이동·대기
     float at;          // 동작 시각 (공 접촉 = 0, 그 전은 음수)
@@ -141,6 +145,7 @@ static float lines_[34][4];
 // ── 카메라: 원근 투영(팬) 뒤에 초점 기준 2D 줌. 관중 배경(BG3)도 같은 줌으로 맞춘다.
 #define ZOOM_K 1.35f
 static float zoom = 1.0f, shake_amt;
+static V3 ball_prev, ball_v;   // 카메라가 공 진행 방향을 미리 본다
 static float hitstop, impact_t;   // 타격 순간 정지(히트스톱)·임팩트 효과 남은 시간
 static V3 impact_at;
 static V3 focus = {0, 0, 4.5f};
@@ -249,12 +254,15 @@ static void prepare_rally(bool teleport) {
     point_tag_team = match_point_team(&M);
 }
 
+static int rt_n, rt_over, rt_far;   // 계측: run_to 호출 수 / 최고 속력 초과 / 6m 이상 이동
+static float rt_max, rt_sum;
 static void run_to(int t, int pi, V3 target, float dur) {
     PState *st = &ps[t][pi];
     float d = sqrtf((st->pos.x - target.x) * (st->pos.x - target.x) + (st->pos.z - target.z) * (st->pos.z - target.z));
+    {   float need = d / maxf(dur * 0.72f, 0.12f); rt_n++; rt_sum += need; if (need > rt_max) rt_max = need; if (need > MAX_RUN) rt_over++; if (d > 6) rt_far++; }
     st->to = target;
     st->run = true;
-    st->spd = clampf(d / maxf(dur * 0.85f, 0.12f), 2.5f, 14.0f);
+    st->spd = clampf(d / maxf(dur * 0.72f, 0.12f), 2.2f, MAX_RUN);   // 가속에 걸리는 시간만큼 서둘러 출발
     st->hold = 0.7f;
 }
 
@@ -523,6 +531,15 @@ static void start_beat(int i) {
             b->to.y = jump + (SPR_GROUND - cf->ny) * tex_m(npl);
             anim(nb->team, nb->pi, an, b->dur);
         }
+        // 두 번 앞을 읽는다: 다다음에 공을 만질 선수는 지금부터 그 자리로 움직이기 시작한다 (순간이동처럼 달리지 않게)
+        if (i + 2 < R.nbeats) {
+            Beat *n2 = &R.beats[i + 2];
+            if (n2->pi >= 0 && n2->kind != BK_BLOCK && n2->kind != BK_TOUCH && ps[n2->team][n2->pi].on && !ps[n2->team][n2->pi].leaving &&
+                ps[n2->team][n2->pi].an == AN_NONE && !(n2->team == nb->team && n2->pi == nb->pi) && !(n2->team == b->team && n2->pi == b->pi)) {
+                int an2 = n2->kind == BK_ATTACK ? AN_SPIKE : (n2->kind == BK_SET ? AN_SET : AN_DIG);
+                run_to(n2->team, n2->pi, stand_for(n2->team, n2->pi, nb->to, an2), b->dur + nb->dur);
+            }
+        }
         if (nb->kind == BK_ATTACK && nb->blk_team >= 0) {
             for (int k = 0; k < nb->nblk; k++) {
                 int bt_ = nb->blk_team, bp_ = nb->blk[k];
@@ -734,11 +751,20 @@ static void update_players(float dt) {
                 if (st->at > ADEF[st->an].end) st->an = AN_NONE;
             }
             V3 target = st->run ? st->to : st->home;
-            float spd = st->run ? st->spd : 3.2f;
-            float dx = target.x - st->pos.x, dz = target.z - st->pos.z, dist = sqrtf(dx * dx + dz * dz), step = spd * dt;
+            float dx = target.x - st->pos.x, dz = target.z - st->pos.z, dist = sqrtf(dx * dx + dz * dz);
+            // 환호·실망·하이파이브·허들 중에는 그 자리에서 (미끄러지지 않게)
+            bool stay = st->an && st->at >= 0 && (st->an == AN_CHEER || st->an == AN_CHEER2 || st->an == AN_SAD ||
+                                                   st->an == AN_HIFIVE || st->an == AN_HUDDLE);
+            float spd = st->run ? st->spd : clampf(dist / 1.9f, 1.0f, 2.6f);   // 제자리로 돌아갈 땐 걸어서 (남은 거리에 맞춰)
+            if (stay) spd = 0;
+            float want = minf(spd, sqrtf(2.0f * ACCEL * dist) + 0.4f);          // 도착 지점에서 멈출 수 있게 미리 감속
+            st->cs += clampf(want - st->cs, -ACCEL * 1.6f * dt, ACCEL * dt);
+            float step = st->cs * dt;
             V3 before = st->pos;
-            if (dist <= step) {
+            if (stay) { step = 0; st->cs = 0; }
+            if (dist <= step || (dist < 0.03f)) {
                 st->pos = v3(target.x, 0, target.z);
+                st->cs = 0;
                 if (st->run) { st->hold -= dt; if (st->hold <= 0) st->run = false; }
             } else { st->pos.x += dx / dist * step; st->pos.z += dz / dist * step; }
             float mx = st->pos.x - before.x, mz = st->pos.z - before.z;
@@ -831,7 +857,10 @@ static void measure_contact(const Beat *b, const Beat *nb) {
     if (st->run && ddx * ddx + ddz * ddz > 0.01f) dbg_moving++;
     snprintf(dbg_txt, sizeof(dbg_txt), "n%d dx%.2f dy%.2f max%.2f badf%d mov%d", dbg_n, dbg_dx / dbg_n, dbg_dy / dbg_n, dbg_max, dbg_badf, dbg_moving);
 }
-const char *view_debug(void) { return dbg_txt; }
+const char *view_debug(void) {
+    snprintf(dbg_txt, sizeof(dbg_txt), "run n%d >%.0f:%d far:%d max%.1f avg%.1f", rt_n, MAX_RUN, rt_over, rt_far, rt_max, rt_n ? rt_sum / rt_n : 0);
+    return dbg_txt;
+}
 
 static void update_play(float dt) {
     Beat *b = &R.beats[bi];
@@ -892,6 +921,10 @@ void view_update(float rdt) {
     trail[0] = pb;
     if (ntrail < 6) ntrail++;
     // ── 중계 카메라 연출
+    V3 bv = dt > 0.0001f ? v3((ball.x - ball_prev.x) / dt, (ball.y - ball_prev.y) / dt, (ball.z - ball_prev.z) / dt) : v3(0, 0, 0);
+    ball_v = v3_lerp(ball_v, bv, 0.4f);
+    ball_prev = ball;
+    V3 bl = v3(ball.x + clampf(ball_v.x * 0.28f, -4.0f, 4.0f), ball.y, ball.z + clampf(ball_v.z * 0.28f, -3.0f, 3.0f));   // 공이 갈 곳
     V3 ft = v3(0, 0.6f, 4.5f);
     float zt = 1.0f, fs = 2.2f;
     switch (phase) {
@@ -904,16 +937,16 @@ void view_update(float rdt) {
         break;
     }
     case PH_PLAY: {
-        ft = v3(clampf(ball.x * 0.92f, -8.0f, 8.0f), clampf(ball.y * 0.45f, 0, 1.8f), lerpf(4.5f, ball.z, 0.55f));
+        ft = v3(clampf(bl.x * 0.95f, -8.5f, 8.5f), clampf(bl.y * 0.45f, 0, 1.8f), lerpf(4.5f, bl.z, 0.55f));
         zt = 1.5f - clampf(ball.y - 3.0f, 0, 3) * 0.06f;
-        fs = 3.2f;
+        fs = 7.5f;
         const Beat *cb = bi < R.nbeats ? &R.beats[bi] : 0;
         if (cb && cb->kind == BK_SET) {           // 토스: 공격 지점으로 미리 당긴다
             ft = v3(cb->to.x * 0.9f, 1.4f, lerpf(4.5f, cb->to.z, 0.6f));
-            zt = 1.7f;
+            zt = 1.7f; fs = 8.0f;
         } else if (cb && (cb->kind == BK_ATTACK || cb->kind == BK_BLOCK)) {   // 스파이크·블로킹: 확 당김
-            ft = v3(ball.x * 0.8f, 1.6f, lerpf(4.5f, ball.z, 0.6f));
-            zt = 2.0f; fs = 5.0f;
+            ft = v3(bl.x * 0.85f, 1.6f, lerpf(4.5f, bl.z, 0.6f));
+            zt = 2.0f; fs = 10.0f;
         }
         break;
     }
@@ -1026,7 +1059,7 @@ static int pick_frame(int t, int pi, PState *st, bool *flip) {
         float away = t == 0 ? -st->vx : st->vx;
         if (away > 1.0f && absf(st->vx) > absf(st->vz)) *flip = !*flip;   // 뒤로 걸어갈 땐 돌아선다
         if (absf(st->vx) >= absf(st->vz) * 0.7f) {
-            if (sp < 2.2f) {   // 걷기 4장: 한 걸음 0.35m
+            if (sp < WALK_MAX) {   // 걷기 4장: 한 걸음 0.35m
                 static const int WALK[4] = {FR_WALK0, FR_WALK1, FR_WALK2, FR_WALK3};
                 return WALK[(int)(st->dist / 0.35f) & 3];
             }
@@ -1037,9 +1070,7 @@ static int pick_frame(int t, int pi, PState *st, bool *flip) {
         return SIDE[(int)(st->dist / 0.28f) & 3];
     }
     bool ready = phase == PH_PLAY || (phase == PH_SETUP && t != R.serving);
-    int b = ((int)(tm_ * 1.6f + pi * 0.37f)) & 1;
-    if (ready) return b ? FR_READY1 : FR_READY0;
-    return b ? FR_IDLE1 : FR_IDLE0;
+    return ready ? FR_READY0 : FR_IDLE0;   // 두 장을 번갈아 보이면 떨려 보인다: 한 장 + 숨쉬는 위아래 흔들림(그리기에서)
 }
 
 // 텍스처 칸 빌려주기: 이번 프레임에 그려지는 선수에게만 칸을 준다 (0번 뱅크 20칸)
@@ -1072,6 +1103,7 @@ static void draw_player(int t, int pi) {
     const SprFrame *fr = &SPR_FRAMES[fi];
     float fx = flip ? (SPR_W - fr->fx) : fr->fx;
     float left = f.x - fx * s, top = f.y - SPR_GROUND * s;
+    if (fi == FR_READY0 || fi == FR_IDLE0) top += sinf(tm_ * 2.6f + pi * 1.7f) * 0.9f * (s > 0.5f ? 1.0f : 0.5f);   // 숨쉬기
     V2 q[4] = {v2(left, top), v2(left + SPR_W * s, top), v2(left + SPR_W * s, top + SPR_H * s), v2(left, top + SPR_H * s)};
     int slot = slot_for(t * 12 + pi);
     if (slot_frame[slot] != fi) { r3_slot_set(slot, SPR_LIB + fi * SPR_BYTES); slot_frame[slot] = fi; }
