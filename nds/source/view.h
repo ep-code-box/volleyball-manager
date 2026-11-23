@@ -16,6 +16,21 @@ void view_set_speed(float s);
 float view_speed(void);
 void view_toggle_cut(void);
 const char *view_debug(void);
+void view_init_teams(const Team *a, const Team *b, uint32_t seed);
+bool view_over(void);
+
+// 무대: 스토리 장면·허브·훈련 (위 화면에 배경 + 인물을 크게)
+enum { BG_BLACK, BG_GYM, BG_OFFICE, BG_LOCKER, BG_COURT, BG_NIGHT, BG_COUNT };
+#define STAGE_MAX 4
+#define STAGE_COACH (-1)
+#define STAGE_STAFF (-2)
+void view_stage(const Team *a, const Team *b);   // 팀(외모·팔레트)만 싣고 무대 모드로
+void view_stage_off(void);
+bool view_stage_active(void);
+void view_stage_bg(int bg);
+void view_stage_actor(int i, int team, int pi, int frame, int frame2, float x, float scale, bool flip, bool lit);
+void view_stage_hide(int i);   // -1: 모두
+void view_stage_tick(float dt);
 bool view_cut_enabled(void);
 bool view_deciding(void);
 bool view_over(void);

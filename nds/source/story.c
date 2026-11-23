@@ -1,0 +1,753 @@
+// 스토리 모드
+//  타이틀 → 대사 장면(story/ep1.txt 를 mkstory.py 로 바꾼 명령을 차례로 실행)
+//  → 주간 허브(훈련 · 면담 · 상대 분석 · 다음 주) → 경기 → 결과에 따라 갈라지는 장면
+// 위 화면: 무대(배경 + 인물 스프라이트, view.c) / 아래 화면: 대사 창·선택지·메뉴
+#include <nds.h>
+#include <stdio.h>
+#include <string.h>
+#include "story.h"
+#include "story_data.h"
+#include "sprite_data.h"
+#include "view.h"
+#include "ui.h"
+
+enum { MODE_TITLE, MODE_SCENE, MODE_HUB, MODE_TRAIN, MODE_TRESULT, MODE_TALKPICK, MODE_ANALYSIS, MODE_MATCH, MODE_FREE };
+
+#define NTRAIN 7
+static const char *const TR_NAME[NTRAIN] = {"리시브·수비", "서브", "공격", "블로킹", "세트 플레이", "체력·점프", "휴식"};
+static const int8_t TR_ATTR[NTRAIN][2] = {{A_RECEIVE, A_DIG}, {A_SERVE_POWER, A_SERVE_CTRL}, {A_SPIKE, A_TECHNIQUE},
+                                           {A_BLOCK, A_READ}, {A_SETTING, A_IQ}, {A_STAMINA, A_JUMP}, {-1, -1}};
+static const uint8_t TR_FRAME[NTRAIN][2] = {{FR_PASS0, FR_PASS1}, {FR_FTOSS, FR_FHIT}, {FR_BACKSWING, FR_HIT},
+                                            {FR_BLOCKREADY, FR_BLOCK0}, {FR_SET0, FR_SET1}, {FR_RUN0, FR_RUN2}, {FR_IDLE0, FR_IDLE1}};
+static const char *const INT_NAME[3] = {"가볍게", "보통", "강하게"};
+static const char *const ATTR_NAME[A_COUNT] = {"서브파워", "서브정확", "리시브", "토스", "스파이크", "테크닉", "블로킹", "리딩",
+                                               "디그", "점프", "스피드", "체력", "판단", "클러치", "안정성", "무회전"};
+
+static struct {
+    int mode;
+    Team ours, opp;
+    int opp_id;
+    int pc;
+    uint32_t flags;
+    // 대사
+    int spk;                 // 말하는 인물 (255 = 내레이션)
+    const char *text;
+    int text_len;            // 글자 수 (UTF-8 코드포인트)
+    float shown;             // 타자기 효과로 보인 글자 수
+    bool choice_on;
+    int choice_first, choice_n, choice_sel;
+    const char *choice_prompt;
+    bool title_on;
+    const char *title;
+    int slot_chr[STAGE_MAX], slot_frame[STAGE_MAX];
+    char fx[96];
+    int fx_t;
+    // 허브
+    int week, weeks, hub_target, win_target, lose_target;
+    bool trained, talked, analyzed, in_talk;
+    int hub_sel;
+    uint8_t talk_seen[STORY_NCHARS];
+    uint16_t known[MAX_ROSTER];
+    // 훈련
+    int tr_menu, tr_int;
+    char tr_lines[10][64];
+    int ntr;
+    // 상대 분석
+    char an_new[96];
+    // 타이틀
+    int title_sel;
+    char toast[64];
+    int toast_t;
+} S;
+static bool dirty = true;
+
+bool story_take_dirty(void) {
+    bool d = dirty || S.toast_t > 0 || S.fx_t > 0 || (S.mode == MODE_SCENE && !S.choice_on && S.text && S.shown < S.text_len);
+    dirty = false;
+    return d;
+}
+bool story_match_mode(void) { return S.mode == MODE_MATCH || S.mode == MODE_FREE; }
+bool story_in_story_match(void) { return S.mode == MODE_MATCH; }
+
+static void toast(const char *s) { snprintf(S.toast, sizeof(S.toast), "%s", s); S.toast_t = 100; dirty = true; }
+
+// ─────────────────────────────── 글자 (UTF-8)
+static int u8_len(const char *s) {
+    int n = 0;
+    for (; *s; s++) if ((*s & 0xc0) != 0x80) n++;
+    return n;
+}
+static int u8_bytes(const char *s, int chars) {   // 앞에서 chars 글자의 바이트 수
+    const char *p = s;
+    while (*p && chars > 0) {
+        p++;
+        while ((*p & 0xc0) == 0x80) p++;
+        chars--;
+    }
+    return (int)(p - s);
+}
+
+// ─────────────────────────────── 인물·무대
+static Player *chr_player(int ci) {
+    if (ci < 0 || ci >= STORY_NCHARS) return 0;
+    const SChar *c = &STORY_CHARS[ci];
+    if (c->kind == 0) return &S.ours.roster[c->idx];
+    if (c->kind == 1) return &S.opp.roster[c->idx];
+    return 0;
+}
+static const char *chr_name(int ci) {
+    if (ci < 0 || ci >= STORY_NCHARS) return "";
+    Player *p = chr_player(ci);
+    return p ? p->name : STORY_CHARS[ci].name;
+}
+static uint8_t chr_color(int ci) {
+    if (ci < 0 || ci >= STORY_NCHARS) return C_GRAY;
+    int k = STORY_CHARS[ci].kind;
+    return k == -1 ? C_GOLD_D : (k == -2 ? C_GRAY : (k == 0 ? C_T0D : C_T1D));
+}
+
+static const float SLOT_X[STAGE_MAX] = {66, 190, 128, 128};
+#define ACTOR_SCALE 2.3f
+
+static void stage_refresh(void) {
+    for (int i = 0; i < STAGE_MAX; i++) {
+        int ci = S.slot_chr[i];
+        if (ci < 0) { view_stage_hide(i); continue; }
+        const SChar *c = &STORY_CHARS[ci];
+        int team = c->kind == -1 ? STAGE_COACH : (c->kind == -2 ? STAGE_STAFF : c->kind);
+        bool lit = S.spk == 255 || S.spk == ci || S.title_on;
+        view_stage_actor(i, team, c->idx, S.slot_frame[i], -1, SLOT_X[i], ACTOR_SCALE, i == 1, lit);
+    }
+}
+
+static void stage_clear(void) {
+    for (int i = 0; i < STAGE_MAX; i++) S.slot_chr[i] = -1;
+    view_stage_hide(-1);
+}
+
+static void stage_enter(int bg) {
+    view_stage(&S.ours, &S.opp);
+    pal_init(BG_PALETTE, S.ours.rgb, S.opp.rgb);
+    pal_init(BG_PALETTE_SUB, S.ours.rgb, S.opp.rgb);
+    view_stage_bg(bg);
+}
+
+// ─────────────────────────────── 효과
+static void fx_add(const char *s) {
+    int n = strlen(S.fx);
+    snprintf(S.fx + n, sizeof(S.fx) - n, "%s%s", n ? "  " : "", s);
+    S.fx_t = 200;
+}
+
+static void apply_effects(int start, int n) {
+    char b[48];
+    for (int k = 0; k < n; k++) {
+        const SEff *e = &STORY_EFFS[start + k];
+        if (e->kind == 3) { S.flags |= 1u << e->attr; continue; }
+        for (int i = 0; i < S.ours.n; i++) {
+            Player *p;
+            if (e->who == 255) p = &S.ours.roster[i];
+            else { if (i) break; p = chr_player(e->who); if (!p) break; }
+            if (e->kind == 0) p->confidence = clampf(p->confidence + e->val / 100.0f, -1, 1);
+            if (e->kind == 1) p->a[e->attr] = (uint8_t)clampf(p->a[e->attr] + e->val, 20, 99);
+            if (e->kind == 2) p->fatigue = (int8_t)clampf(p->fatigue + e->val, 0, 80);
+        }
+        const char *who = e->who == 255 ? "모두" : chr_name(e->who);
+        if (e->kind == 0) snprintf(b, sizeof(b), "%s 자신감 %s", who, e->val > 0 ? "▲" : "▼");
+        else if (e->kind == 1) snprintf(b, sizeof(b), "%s %s %+d", who, ATTR_NAME[e->attr], e->val);
+        else snprintf(b, sizeof(b), "%s 피로 %+d", who, e->val);
+        fx_add(b);
+    }
+}
+
+// ─────────────────────────────── 명령 실행
+static void enter_hub(void);
+static void start_match(int opp);
+static void go_title(void);
+
+static void start_say(const SOp *o) {
+    S.spk = o->a;
+    S.text = o->s;
+    S.text_len = u8_len(o->s);
+    S.shown = 0;
+    if (o->b && o->a != 255)   // 표정 바꾸기: 무대에 서 있으면
+        for (int i = 0; i < STAGE_MAX; i++) if (S.slot_chr[i] == o->a) S.slot_frame[i] = o->f;
+    stage_refresh();
+}
+
+static void run(void) {
+    dirty = true;
+    while (S.pc < STORY_NOPS) {
+        const SOp *o = &STORY_OPS[S.pc];
+        switch (o->op) {
+        case SO_SAY: start_say(o); S.pc++; return;
+        case SO_BG: view_stage_bg(o->a); S.pc++; break;
+        case SO_TITLE: S.title = o->s; S.title_on = true; S.text = 0; S.pc++; stage_refresh(); return;
+        case SO_SHOW:
+            if (o->a < STAGE_MAX) { S.slot_chr[o->a] = o->b; S.slot_frame[o->a] = o->f; }
+            S.pc++;
+            break;
+        case SO_HIDE:
+            if (o->a == 255) stage_clear();
+            else if (o->a < STAGE_MAX) { S.slot_chr[o->a] = -1; view_stage_hide(o->a); }
+            S.pc++;
+            break;
+        case SO_CHOICE:
+            S.choice_on = true; S.choice_first = S.pc + 1; S.choice_n = o->a; S.choice_sel = 0;
+            S.choice_prompt = o->s;
+            S.spk = 255;
+            stage_refresh();
+            return;
+        case SO_OPT: S.pc++; break;
+        case SO_JUMP: S.pc = o->c; break;
+        case SO_IF: S.pc = (S.flags & (1u << o->a)) ? o->c : S.pc + 1; break;
+        case SO_DO: apply_effects(o->d, o->a); S.pc++; break;
+        case SO_HUB:
+            S.weeks = o->a; S.week = 1; S.hub_target = o->c; S.pc++;
+            S.trained = S.talked = S.analyzed = false;
+            enter_hub();
+            return;
+        case SO_MATCH: S.win_target = o->c; S.lose_target = o->d; start_match(o->a); return;
+        case SO_RETURN: S.in_talk = false; S.talked = true; enter_hub(); return;
+        case SO_END: go_title(); return;
+        default: S.pc++;
+        }
+    }
+    go_title();
+}
+
+static void scene_at(int pc) {
+    S.mode = MODE_SCENE;
+    S.pc = pc;
+    S.text = 0;
+    S.choice_on = false;
+    S.title_on = false;
+    stage_clear();
+    run();
+}
+
+static void pick_choice(int k) {
+    if (k < 0 || k >= S.choice_n) return;
+    const SOp *opt = &STORY_OPS[S.choice_first + k];
+    S.fx[0] = 0;
+    apply_effects(opt->d, opt->a);
+    S.choice_on = false;
+    S.pc = opt->c;
+    run();
+}
+
+// 대사 넘기기: 아직 타자 중이면 끝까지 보이고, 다 보였으면 다음 명령
+static void advance(void) {
+    dirty = true;
+    if (S.title_on) { S.title_on = false; run(); return; }
+    if (S.text && S.shown < S.text_len) { S.shown = S.text_len; return; }
+    run();
+}
+
+// ─────────────────────────────── 허브
+static const int HUB_SHOW[3] = {0, 1, 3};   // 허브 무대에 서는 선수 (은비·민서·세아)
+
+static void hub_stage(void) {
+    view_stage_bg(BG_GYM);
+    view_stage_hide(-1);
+    view_stage_actor(0, STAGE_COACH, 0, FR_IDLE0, FR_IDLE1, 44, 1.9f, false, true);
+    for (int i = 0; i < 3; i++)
+        view_stage_actor(1 + i, 0, HUB_SHOW[i], FR_READY0, FR_READY1, 120 + i * 46, 1.7f, true, true);
+}
+
+static void enter_hub(void) {
+    if (S.week > S.weeks) { scene_at(S.hub_target); return; }
+    S.mode = MODE_HUB;
+    S.text = 0;
+    S.choice_on = false;
+    stage_enter(BG_GYM);
+    hub_stage();
+    dirty = true;
+}
+
+static void train_stage(void) {
+    view_stage_hide(-1);
+    view_stage_actor(0, STAGE_COACH, 0, FR_IDLE0, FR_IDLE1, 40, 1.9f, false, true);
+    const uint8_t *f = TR_FRAME[S.tr_menu];
+    static const int WHO[NTRAIN][3] = {{6, 4, 1}, {1, 3, 0}, {3, 1, 4}, {2, 5, 3}, {0, 1, 2}, {1, 3, 2}, {0, 6, 3}};
+    for (int i = 0; i < 3; i++) view_stage_actor(1 + i, 0, WHO[S.tr_menu][i], f[0], f[1], 116 + i * 48, 1.7f, false, true);
+}
+
+static void do_training(void) {
+    static const float CH[3] = {0.35f, 0.6f, 0.85f};
+    static const int FAT[3] = {5, 10, 17};
+    S.ntr = 0;
+    int m = S.tr_menu, in = S.tr_int;
+    if (m == 6) {   // 휴식
+        for (int i = 0; i < S.ours.n; i++) {
+            Player *p = &S.ours.roster[i];
+            p->fatigue = (int8_t)maxi(0, p->fatigue - 25);
+            p->confidence = clampf(p->confidence + 0.04f, -1, 1);
+        }
+        snprintf(S.tr_lines[S.ntr++], 64, "모두 푹 쉬었다. 피로 -25, 자신감 조금 ▲");
+    } else {
+        for (int i = 0; i < S.ours.n && S.ntr < 9; i++) {
+            Player *p = &S.ours.roster[i];
+            char line[64];
+            int n = snprintf(line, sizeof(line), "%s", p->name);
+            bool any = false;
+            for (int k = 0; k < 2; k++) {
+                int at = TR_ATTR[m][k];
+                float ch = CH[in] * (p->fatigue > 40 ? 0.5f : 1.0f);
+                if (randf() >= ch) continue;
+                int g = 1 + (in == 2 && randf() < 0.35f);
+                bool talent = p->potential & (1u << at);
+                if (talent) g *= 2;
+                p->a[at] = (uint8_t)mini(95, p->a[at] + g);
+                n += snprintf(line + n, sizeof(line) - n, " %s+%d", ATTR_NAME[at], g);
+                any = true;
+                if (talent && !(p->awakened & (1u << at))) {
+                    p->awakened |= 1u << at;
+                    snprintf(S.tr_lines[S.ntr++], 64, "★ %s의 %s 재능이 깨어났다!", p->name, ATTR_NAME[at]);
+                }
+            }
+            int fat = FAT[in] - (p->a[A_STAMINA] - 65) / 8;
+            p->fatigue = (int8_t)clampf(p->fatigue + maxi(1, fat), 0, 80);
+            if (any && S.ntr < 9) snprintf(S.tr_lines[S.ntr++], 64, "%s", line);
+        }
+        if (S.ntr == 0) snprintf(S.tr_lines[S.ntr++], 64, "눈에 띄는 성과는 없었다…");
+    }
+    S.trained = true;
+    S.mode = MODE_TRESULT;
+    dirty = true;
+}
+
+static void next_week(void) {
+    if (!S.trained) { toast("이번 주 훈련을 먼저 정하세요"); return; }
+    for (int i = 0; i < S.ours.n; i++) S.ours.roster[i].fatigue = (int8_t)maxi(0, S.ours.roster[i].fatigue - 12);
+    S.week++;
+    S.trained = S.talked = S.analyzed = false;
+    S.hub_sel = 0;
+    enter_hub();
+}
+
+static int talk_avail(int *chr_out, int *op_out, int max) {
+    int n = 0;
+    for (int k = 0; k < STORY_NTALKS && n < max; k++) {
+        const STalk *t = &STORY_TALKS[k];
+        if (t->n == S.talk_seen[t->chr] + 1) { chr_out[n] = t->chr; op_out[n] = t->op; n++; }
+    }
+    return n;
+}
+
+static void do_analysis(void) {
+    int cand_pi[64], cand_h[64], nc = 0;
+    for (int i = 0; i < S.opp.n; i++)
+        for (int h = 0; h < H_COUNT; h++)
+            if ((S.opp.roster[i].habits & (1u << h)) && !(S.known[i] & (1u << h)) && nc < 64) { cand_pi[nc] = i; cand_h[nc] = h; nc++; }
+    S.an_new[0] = 0;
+    int reveal = (S.flags & (1u << SFLAG_2)) ? 2 : 1;   // 분석가: 한 주에 두 개
+    for (int r = 0; r < reveal && nc > 0; r++) {
+        int k = randi_range(0, nc - 1);
+        S.known[cand_pi[k]] |= 1u << cand_h[k];
+        int n = strlen(S.an_new);
+        snprintf(S.an_new + n, sizeof(S.an_new) - n, "%s%s · %s", n ? " / " : "", S.opp.roster[cand_pi[k]].name, HABITS[cand_h[k]].name);
+        cand_pi[k] = cand_pi[nc - 1]; cand_h[k] = cand_h[nc - 1]; nc--;
+    }
+    if (!S.an_new[0]) snprintf(S.an_new, sizeof(S.an_new), "더 찾을 버릇이 없다. 다 읽었다.");
+    S.analyzed = true;
+    S.mode = MODE_ANALYSIS;
+    dirty = true;
+}
+
+// ─────────────────────────────── 경기
+static void start_match(int opp) {
+    if (opp != S.opp_id) { build_story_opp(&S.opp, opp); S.opp_id = opp; memset(S.known, 0, sizeof(S.known)); }
+    static Team a;
+    a = S.ours;
+    for (int i = 0; i < a.n; i++) a.roster[i].energy = 100 - a.roster[i].fatigue;
+    for (int i = 0; i < MAX_ROSTER; i++) a.coach.known[i] = S.known[i];
+    view_init_teams(&a, &S.opp, randi_range(1, 1 << 30));
+    pal_init(BG_PALETTE, a.rgb, S.opp.rgb);
+    pal_init(BG_PALETTE_SUB, a.rgb, S.opp.rgb);
+    S.mode = MODE_MATCH;
+    char b[96];
+    int k = 0;
+    for (int i = 0; i < MAX_ROSTER; i++) for (int h = 0; h < H_COUNT; h++) if (S.known[i] & (1u << h)) k++;
+    snprintf(b, sizeof(b), "분석해 둔 상대 버릇 %d개 — 작전판·선수 카드에서 빨간 글씨", k);
+    ui_log(b);
+}
+
+void story_match_done(void) {
+    bool win = M.winner == 0;
+    S.mode = MODE_SCENE;
+    stage_enter(BG_COURT);
+    scene_at(win ? S.win_target : S.lose_target);
+}
+
+// ─────────────────────────────── 타이틀
+static void title_stage(void) {
+    stage_enter(BG_COURT);
+    view_stage_hide(-1);
+    view_stage_actor(0, 0, 1, FR_CHEER1, -1, 46, 1.8f, false, true);
+    view_stage_actor(1, 0, 0, FR_SET1, -1, 104, 1.8f, false, true);
+    view_stage_actor(2, 0, 3, FR_HIT, -1, 160, 1.8f, true, true);
+    view_stage_actor(3, 0, 6, FR_PASS1, -1, 216, 1.8f, true, true);
+}
+
+static void go_title(void) {
+    build_story_team(&S.ours);
+    build_story_opp(&S.opp, OPP_HANBIT);
+    S.opp_id = OPP_HANBIT;
+    S.mode = MODE_TITLE;
+    S.title_on = false;
+    S.text = 0;
+    title_stage();
+    dirty = true;
+}
+
+void story_init(void) {
+    memset(&S, 0, sizeof(S));
+    for (int i = 0; i < STAGE_MAX; i++) S.slot_chr[i] = -1;
+    go_title();
+}
+
+static void start_story(void) {
+    int keep = S.title_sel;
+    memset(&S, 0, sizeof(S));
+    S.title_sel = keep;
+    build_story_team(&S.ours);
+    build_story_opp(&S.opp, OPP_HANBIT);
+    S.opp_id = OPP_HANBIT;
+    for (int i = 0; i < STAGE_MAX; i++) S.slot_chr[i] = -1;
+    stage_enter(BG_BLACK);
+    scene_at(STORY_START);
+}
+
+static void start_free(void) {
+    view_init(randi_range(1, 1 << 30));
+    pal_init(BG_PALETTE, M.teams[0].rgb, M.teams[1].rgb);
+    pal_init(BG_PALETTE_SUB, M.teams[0].rgb, M.teams[1].rgb);
+    S.mode = MODE_FREE;
+}
+
+// ─────────────────────────────── 입력
+static bool hit(int tx, int ty, int x, int y, int w, int h) { return tx >= x && tx < x + w && ty >= y && ty < y + h; }
+
+// 아래 화면 버튼 막대 (허브·훈련 공용)
+#define BAR_Y 166
+#define BAR_H 24
+static int bar_x(int i, int n) { return 2 + i * (252 / n); }
+static int bar_w(int n) { return 252 / n - 3; }
+
+#define OPT_Y(i) (20 + (i) * 30)
+#define TALK_Y(i) (18 + (i) * 27)
+
+void story_update(uint32_t down, uint32_t held, int tx, int ty, bool touched, float dt) {
+    if (S.toast_t > 0 && --S.toast_t == 0) dirty = true;
+    if (S.fx_t > 0 && --S.fx_t == 0) { S.fx[0] = 0; dirty = true; }
+    if (down || touched) dirty = true;
+    if (S.mode == MODE_SCENE && S.text && S.shown < S.text_len) {
+        float sp = (held & KEY_B) ? 160.0f : 38.0f;
+        S.shown = minf(S.text_len, S.shown + dt * sp);
+    }
+    switch (S.mode) {
+    case MODE_FREE:
+        if ((held & KEY_L) && (down & KEY_START)) go_title();   // 자유 경기에서 타이틀로
+        return;
+    case MODE_MATCH:
+        return;
+    case MODE_TITLE:
+        if (down & (KEY_UP | KEY_DOWN)) S.title_sel ^= 1;
+        if (down & KEY_A) { if (S.title_sel == 0) start_story(); else start_free(); return; }
+        if (touched) {
+            if (hit(tx, ty, 16, 70, 224, 40)) { S.title_sel = 0; start_story(); }
+            else if (hit(tx, ty, 16, 118, 224, 40)) { S.title_sel = 1; start_free(); }
+        }
+        return;
+    case MODE_SCENE:
+        if (S.choice_on) {
+            if (down & KEY_UP) S.choice_sel = (S.choice_sel + S.choice_n - 1) % S.choice_n;
+            if (down & KEY_DOWN) S.choice_sel = (S.choice_sel + 1) % S.choice_n;
+            if (down & KEY_A) { pick_choice(S.choice_sel); return; }
+            if (touched)
+                for (int i = 0; i < S.choice_n; i++)
+                    if (hit(tx, ty, 6, OPT_Y(i), 244, 27)) { pick_choice(i); return; }
+            return;
+        }
+        if (down & KEY_START) {   // 건너뛰기: 다음 선택지·허브·경기까지
+            for (int k = 0; k < 400 && S.mode == MODE_SCENE && !S.choice_on; k++) {
+                if (S.title_on) { if (k) break; S.title_on = false; }   // 제목 카드에서는 멈춘다
+                else if (S.text) S.shown = S.text_len;
+                run();
+            }
+            return;
+        }
+        if ((down & KEY_A) || touched) advance();
+        return;
+    case MODE_HUB: {
+        int pick = -1;
+        if (down & KEY_LEFT) S.hub_sel = (S.hub_sel + 3) % 4;
+        if (down & KEY_RIGHT) S.hub_sel = (S.hub_sel + 1) % 4;
+        if (down & KEY_A) pick = S.hub_sel;
+        if (touched && ty >= BAR_Y)
+            for (int i = 0; i < 4; i++) if (hit(tx, ty, bar_x(i, 4), BAR_Y, bar_w(4), BAR_H)) pick = S.hub_sel = i;
+        if (pick == 0) {
+            if (S.trained) toast("이번 주 훈련은 끝났다");
+            else { S.mode = MODE_TRAIN; S.tr_menu = 0; S.tr_int = 1; train_stage(); }
+        } else if (pick == 1) {
+            int c[8], o[8];
+            if (S.talked) toast("면담은 한 주에 한 번");
+            else if (!talk_avail(c, o, 8)) toast("지금 할 면담이 없다");
+            else { S.mode = MODE_TALKPICK; S.choice_sel = 0; }
+        } else if (pick == 2) {
+            if (S.analyzed) { S.an_new[0] = 0; S.mode = MODE_ANALYSIS; }
+            else do_analysis();
+        } else if (pick == 3) next_week();
+        return;
+    }
+    case MODE_TRAIN: {
+        int old = S.tr_menu;
+        if (down & KEY_UP) S.tr_menu = (S.tr_menu + NTRAIN - 1) % NTRAIN;
+        if (down & KEY_DOWN) S.tr_menu = (S.tr_menu + 1) % NTRAIN;
+        if (down & KEY_LEFT) S.tr_int = maxi(0, S.tr_int - 1);
+        if (down & KEY_RIGHT) S.tr_int = mini(2, S.tr_int + 1);
+        bool go = down & KEY_A, back = down & KEY_B;
+        if (touched) {
+            for (int i = 0; i < NTRAIN; i++) if (hit(tx, ty, 4, 18 + i * 18, 248, 17)) S.tr_menu = i;
+            for (int i = 0; i < 3; i++) if (hit(tx, ty, 72 + i * 60, 147, 56, 16)) S.tr_int = i;
+            if (hit(tx, ty, bar_x(0, 2), BAR_Y, bar_w(2), BAR_H)) back = true;
+            if (hit(tx, ty, bar_x(1, 2), BAR_Y, bar_w(2), BAR_H)) go = true;
+        }
+        if (old != S.tr_menu) train_stage();
+        if (back) { S.mode = MODE_HUB; hub_stage(); }
+        else if (go) do_training();
+        return;
+    }
+    case MODE_TRESULT:
+    case MODE_ANALYSIS:
+        if ((down & (KEY_A | KEY_B)) || touched) { S.mode = MODE_HUB; hub_stage(); }
+        return;
+    case MODE_TALKPICK: {
+        int c[8], o[8], n = talk_avail(c, o, 8);
+        int pick = -1;
+        if (down & KEY_UP) S.choice_sel = (S.choice_sel + n - 1) % n;
+        if (down & KEY_DOWN) S.choice_sel = (S.choice_sel + 1) % n;
+        if (down & KEY_A) pick = S.choice_sel;
+        if (down & KEY_B) { S.mode = MODE_HUB; return; }
+        if (touched) {
+            for (int i = 0; i < n; i++) if (hit(tx, ty, 6, TALK_Y(i), 244, 24)) pick = i;
+            if (hit(tx, ty, bar_x(0, 1), BAR_Y, bar_w(1), BAR_H)) { S.mode = MODE_HUB; return; }
+        }
+        if (pick >= 0 && pick < n) {
+            S.talk_seen[c[pick]]++;
+            S.in_talk = true;
+            scene_at(o[pick]);
+        }
+        return;
+    }
+    }
+}
+
+// ─────────────────────────────── 그리기
+static void button(Canvas *c, int x, int y, int w, int h, const char *label, bool lit, bool done) {
+    cv_rect(c, x, y, w, h, lit ? C_GOLD : C_BTN);
+    cv_frame(c, x, y, w, h, lit ? C_GOLD_D : C_BTN_LINE);
+    const Font *f = text_w(&FONT_REG, label) > w - 6 ? &FONT_COND : &FONT_REG;   // 길면 좁은 글꼴
+    cv_text_c(c, f, x, w, y + (h - 12) / 2, label, lit ? C_BLACK : (done ? C_DIM : C_WHITE));
+}
+
+static void bar(Canvas *c, int x, int y, int w, float v, uint8_t col) {   // v: 0~1
+    cv_rect(c, x, y, w, 4, C_ROW);
+    cv_rect(c, x, y, (int)(w * clampf(v, 0, 1)), 4, col);
+}
+
+static void header(Canvas *c, const char *s) {
+    cv_rect(c, 0, 0, 256, 15, C_HUD);
+    cv_text(c, &FONT_COND, 4, 2, s, C_GOLD, 248);
+}
+
+static void draw_dialog(Canvas *c) {
+    if (S.fx[0]) {
+        cv_rect(c, 4, 84, 248, 14, C_HUD);
+        cv_text(c, &FONT_COND, 8, 85, S.fx, C_GREEN, 240);
+    }
+    cv_rect(c, 4, 108, 248, 80, C_ROW);
+    cv_frame(c, 4, 108, 248, 80, C_BTN_LINE);
+    const char *txt = S.choice_on ? S.choice_prompt : S.text;
+    if (!S.choice_on && S.spk != 255 && S.text) {
+        const char *nm = chr_name(S.spk);
+        int w = text_w(&FONT_REG, nm) + 14;
+        cv_rect(c, 10, 99, w, 15, chr_color(S.spk));
+        cv_text(c, &FONT_REG, 17, 100, nm, C_WHITE, 0);
+    }
+    if (!txt || !txt[0]) return;
+    static char buf[256];
+    int bytes = S.choice_on ? (int)strlen(txt) : u8_bytes(txt, (int)S.shown);
+    if (bytes > 255) bytes = 255;
+    memcpy(buf, txt, bytes);
+    buf[bytes] = 0;
+    cv_text_wrap(c, &FONT_REG, 12, 118, 232, 16, 4, buf, S.spk == 255 && !S.choice_on ? C_GOLD : C_WHITE);
+    if (!S.choice_on && S.shown >= S.text_len) cv_text(c, &FONT_REG, 238, 172, "▼", C_GOLD, 0);
+}
+
+static void draw_scene(Canvas *c) {
+    header(c, S.in_talk ? "면담" : "1화 · 다시, 코트로");
+    if (S.title_on) {
+        cv_text_c(c, &FONT_REG, 0, 256, 120, "A / 터치: 계속", C_DIM);
+        cv_text_c(c, &FONT_COND, 0, 256, 140, "START: 다음 선택지까지 건너뛰기", C_DIM);
+        return;
+    }
+    if (S.choice_on)
+        for (int i = 0; i < S.choice_n; i++) {
+            const SOp *o = &STORY_OPS[S.choice_first + i];
+            button(c, 6, OPT_Y(i), 244, 27, o->s, i == S.choice_sel, false);
+        }
+    draw_dialog(c);
+}
+
+static void draw_hub(Canvas *c) {
+    char b[96];
+    snprintf(b, sizeof(b), "훈련 캠프 %d/%d주  ·  첫 경기 %s까지 %d주", S.week, S.weeks, S.opp.name, S.weeks - S.week + 1);
+    header(c, b);
+    cv_text(c, &FONT_COND, 6, 18, "선수", C_DIM, 0);
+    cv_text(c, &FONT_COND, 96, 18, "능력", C_DIM, 0);
+    cv_text(c, &FONT_COND, 130, 18, "자신감", C_DIM, 0);
+    cv_text(c, &FONT_COND, 196, 18, "피로", C_DIM, 0);
+    for (int i = 0; i < 7; i++) {
+        const Player *p = &S.ours.roster[i];
+        int y = 31 + i * 18;
+        if (i & 1) cv_rect(c, 2, y - 2, 252, 17, C_ROW);
+        cv_text(c, &FONT_REG, 6, y, p->name, C_WHITE, 56);
+        static const char *const POS_S[5] = {"세터", "OH", "MB", "OP", "리베로"};
+        cv_text(c, &FONT_COND, 62, y + 1, POS_S[p->pos], C_DIM, 32);
+        snprintf(b, sizeof(b), "%d", player_ovr(p));
+        cv_text(c, &FONT_REG, 98, y, b, C_GOLD, 0);
+        bar(c, 130, y + 5, 58, (p->confidence + 1) / 2, p->confidence < -0.15f ? C_RED : C_GREEN);
+        bar(c, 196, y + 5, 54, p->fatigue / 60.0f, p->fatigue > 40 ? C_RED : C_GOLD_D);
+    }
+    const char *L[4] = {S.trained ? "훈련 ✓" : "훈련", S.talked ? "면담 ✓" : "면담", S.analyzed ? "분석 ✓" : "상대 분석",
+                        S.week >= S.weeks ? "경기로" : "다음 주"};
+    bool done[4] = {S.trained, S.talked, S.analyzed, false};
+    for (int i = 0; i < 4; i++) button(c, bar_x(i, 4), BAR_Y, bar_w(4), BAR_H, L[i], i == S.hub_sel, done[i]);
+}
+
+static void draw_train(Canvas *c) {
+    header(c, "이번 주 훈련  (▲▼ 메뉴 · ◀▶ 강도 · A 시작)");
+    for (int i = 0; i < NTRAIN; i++) {
+        int y = 18 + i * 18;
+        bool sel = i == S.tr_menu;
+        cv_rect(c, 4, y, 248, 17, sel ? C_GOLD : (i & 1 ? C_ROW : C_PANEL));
+        cv_text(c, &FONT_REG, 10, y + 2, TR_NAME[i], sel ? C_BLACK : C_WHITE, 0);
+        char b[64];
+        if (TR_ATTR[i][0] >= 0) snprintf(b, sizeof(b), "%s · %s", ATTR_NAME[TR_ATTR[i][0]], ATTR_NAME[TR_ATTR[i][1]]);
+        else snprintf(b, sizeof(b), "피로 -25 · 자신감 ▲");
+        cv_text(c, &FONT_COND, 110, y + 3, b, sel ? C_BLACK : C_DIM, 0);
+    }
+    cv_text(c, &FONT_COND, 8, 149, "강도", C_DIM, 0);
+    for (int i = 0; i < 3; i++) {
+        bool sel = i == S.tr_int;
+        cv_rect(c, 72 + i * 60, 147, 56, 16, sel ? C_T0 : C_BTN);
+        cv_text_c(c, &FONT_COND, 72 + i * 60, 56, 149, INT_NAME[i], C_WHITE);
+    }
+    button(c, bar_x(0, 2), BAR_Y, bar_w(2), BAR_H, "뒤로 (B)", false, false);
+    button(c, bar_x(1, 2), BAR_Y, bar_w(2), BAR_H, "훈련 시작 (A)", true, false);
+}
+
+static void draw_tresult(Canvas *c) {
+    header(c, "훈련 결과");
+    for (int i = 0; i < S.ntr; i++)
+        cv_text(c, &FONT_REG, 8, 20 + i * 16, S.tr_lines[i], S.tr_lines[i][0] == (char)0xe2 ? C_GOLD : C_WHITE, 244);
+    cv_text_c(c, &FONT_COND, 0, 256, 176, "A / 터치: 돌아가기", C_DIM);
+}
+
+static void draw_analysis(Canvas *c) {
+    char b[96];
+    snprintf(b, sizeof(b), "상대 분석 · %s", S.opp.name);
+    header(c, b);
+    int y = 18;
+    if (S.an_new[0]) {
+        cv_rect(c, 4, y, 248, 44, C_ROW);
+        cv_text(c, &FONT_COND, 8, y + 2, "영상에서 새로 찾은 버릇", C_GOLD, 0);
+        cv_text_wrap(c, &FONT_REG, 8, y + 15, 240, 14, 2, S.an_new, C_WHITE);
+        y += 48;
+    }
+    cv_text(c, &FONT_COND, 6, y, "지금까지 읽은 버릇 → 경기에서 대응 카드가 나온다", C_DIM, 0);
+    y += 14;
+    for (int i = 0; i < S.opp.n && y < 160; i++)
+        for (int h = 0; h < H_COUNT && y < 160; h++)
+            if (S.known[i] & (1u << h)) {
+                snprintf(b, sizeof(b), "%s · %s", S.opp.roster[i].name, HABITS[h].name);
+                cv_text(c, &FONT_REG, 8, y, b, C_WHITE, 0);
+                cv_text(c, &FONT_COND, 8, y + 13, HABITS[h].desc, C_DIM, 244);
+                y += 28;
+            }
+    cv_text_c(c, &FONT_COND, 0, 256, 176, "A / 터치: 돌아가기", C_DIM);
+}
+
+static void draw_talkpick(Canvas *c) {
+    header(c, "누구와 이야기할까?  (한 주에 한 명)");
+    int ch[8], op[8], n = talk_avail(ch, op, 8);
+    for (int i = 0; i < n; i++) {
+        char b[64];
+        const Player *p = chr_player(ch[i]);
+        snprintf(b, sizeof(b), "%s  (%s)", chr_name(ch[i]), p && p->tag[0] ? p->tag : "");
+        button(c, 6, TALK_Y(i), 244, 24, b, i == S.choice_sel, false);
+    }
+    button(c, bar_x(0, 1), BAR_Y, bar_w(1), BAR_H, "돌아가기 (B)", false, false);
+}
+
+static void draw_title_sub(Canvas *c) {
+    header(c, "SPIKE MANAGER  ·  여자배구 감독 시뮬레이션");
+    button(c, 16, 70, 224, 40, "스토리 모드 — 1화 다시, 코트로", S.title_sel == 0, false);
+    button(c, 16, 118, 224, 40, "자유 경기 — 핑크스톰 vs 그린웨이브", S.title_sel == 1, false);
+    cv_text_c(c, &FONT_COND, 0, 256, 26, "▲▼ 고르기 · A 시작 · 터치", C_DIM);
+    cv_text_c(c, &FONT_COND, 0, 256, 172, "자유 경기 중 L+START: 타이틀로", C_DIM);
+}
+
+void story_draw_sub(Canvas *c) {
+    cv_clear(c, C_PANEL);
+    switch (S.mode) {
+    case MODE_TITLE: draw_title_sub(c); break;
+    case MODE_SCENE: draw_scene(c); break;
+    case MODE_HUB: draw_hub(c); break;
+    case MODE_TRAIN: draw_train(c); break;
+    case MODE_TRESULT: draw_tresult(c); break;
+    case MODE_ANALYSIS: draw_analysis(c); break;
+    case MODE_TALKPICK: draw_talkpick(c); break;
+    }
+    if (S.toast_t > 0) {
+        int tw = text_w(&FONT_COND, S.toast) + 12;
+        cv_rect(c, 128 - tw / 2, 146, tw, 15, C_RED);
+        cv_text_c(c, &FONT_COND, 0, 256, 148, S.toast, C_WHITE);
+    }
+}
+
+void story_draw_top(Canvas *hud) {
+    if (S.mode == MODE_TITLE) {
+        cv_rect(hud, 0, 14, 256, 50, C_HUD);
+        cv_text_big(hud, &FONT_REG, 30, 18, "스파이크 매니저", C_GOLD, C_BLACK, 2);
+        cv_text_c(hud, &FONT_COND, 0, 256, 48, "리부트 배구단의 1년", C_WHITE);
+        return;
+    }
+    if (S.mode == MODE_SCENE && S.title_on && S.title) {
+        char t1[64];
+        const char *sep = strchr(S.title, 1);
+        int n = sep ? (int)(sep - S.title) : (int)strlen(S.title);
+        if (n > 63) n = 63;
+        memcpy(t1, S.title, n);
+        t1[n] = 0;
+        cv_rect(hud, 0, 62, 256, 64, C_HUD);
+        cv_rect(hud, 0, 62, 256, 2, C_GOLD);
+        cv_rect(hud, 0, 124, 256, 2, C_GOLD);
+        int w = text_w(&FONT_REG, t1) * 2;
+        cv_text_big(hud, &FONT_REG, 128 - w / 2, 70, t1, C_GOLD, C_BLACK, 2);
+        if (sep) cv_text_c(hud, &FONT_REG, 0, 256, 104, sep + 1, C_WHITE);
+        return;
+    }
+    if (S.mode == MODE_HUB || S.mode == MODE_TRAIN || S.mode == MODE_TRESULT || S.mode == MODE_ANALYSIS || S.mode == MODE_TALKPICK) {
+        char b[48];
+        snprintf(b, sizeof(b), "훈련 캠프 %d주차", S.week);
+        cv_rect(hud, 0, 4, text_w(&FONT_REG, b) + 12, 16, C_HUD);
+        cv_text(hud, &FONT_REG, 6, 6, b, C_GOLD, 0);
+        if (S.mode == MODE_TRAIN) {
+            cv_rect(hud, 0, 22, text_w(&FONT_REG, TR_NAME[S.tr_menu]) + 12, 16, C_T0D);
+            cv_text(hud, &FONT_REG, 6, 24, TR_NAME[S.tr_menu], C_WHITE, 0);
+        }
+    }
+}

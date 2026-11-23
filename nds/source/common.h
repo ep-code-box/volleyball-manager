@@ -79,6 +79,10 @@ typedef struct {
     uint8_t hair_style;        // 0 단발 1 포니테일 2 똥머리 3 긴 묶음
     uint8_t hair_rgb[3];
     uint8_t skin;              // 0~2
+    // 스토리 모드
+    uint16_t potential;        // 숨은 재능 (능력치 비트): 훈련 효과 두 배, 처음 오르면 "각성"
+    uint16_t awakened;         // 이미 드러난 재능
+    int8_t fatigue;            // 훈련 피로 (경기 시작 체력에서 뺀다)
 } Player;
 
 #define MAX_ROSTER 12
@@ -126,3 +130,6 @@ const char *serve_name(int style);
 const char *pos_name(int pos);
 
 void build_teams(Team *t0, Team *t1);
+enum { OPP_HANBIT, OPP_PRO, OPP_COUNT };
+void build_story_team(Team *t);              // 스토리 모드 우리 팀 (언더독)
+void build_story_opp(Team *t, int opp);      // 스토리 모드 상대 팀

@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""스토리 대본(story/*.txt) → source/story_data.c / story_data.h
+   python3 tools/mkstory.py      (문법은 story/ep1.txt 머리말 참고)"""
+import os, re, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FILES = ["story/ep1.txt"]
+
+OPS = ["SAY", "BG", "TITLE", "SHOW", "HIDE", "CHOICE", "OPT", "JUMP", "IF", "HUB", "MATCH", "END", "RETURN", "DO"]
+BGS = {"black": "BG_BLACK", "gym": "BG_GYM", "office": "BG_OFFICE", "locker": "BG_LOCKER", "court": "BG_COURT", "night": "BG_NIGHT"}
+SIDES = {"L": 0, "R": 1, "C": 2, "X": 3, "all": 255}
+EXPR = {"기본": "FR_IDLE0", "웃음": "FR_CHEER1", "신남": "FR_CHEER2", "기쁨": "FR_CHEER0", "슬픔": "FR_SAD1",
+        "좌절": "FR_SAD0", "결의": "FR_READY0", "놀람": "FR_DIGHIGH0", "진지": "FR_IDLE1", "토스": "FR_SET1",
+        "서브": "FR_FTOSS", "리시브": "FR_PASS1", "스파이크": "FR_HIT", "블로킹": "FR_BLOCK1", "달리기": "FR_RUN2"}
+ATTRS = ["서브파워", "서브정확", "리시브", "토스", "스파이크", "테크닉", "블로킹", "리딩", "디그", "점프", "스피드",
+         "체력", "판단", "클러치", "안정성"]
+OPPS = {"hanbit": "OPP_HANBIT", "pro": "OPP_PRO"}
+EFF = {"conf": 0, "stat": 1, "fatigue": 2, "flag": 3}
+
+
+def cstr(s):
+    s = s.replace("\\", "\\\\").replace('"', '\\"').replace(chr(1), "\\001")
+    return '"' + s + '"'
+
+
+class Err(Exception):
+    pass
+
+
+def main():
+    chars, char_idx, flags = [], {}, []
+    ops, effs, labels, fixups = [], [], {}, []   # fixups: (op index, field, label, 줄)
+
+    def flag_id(n):
+        if n not in flags:
+            flags.append(n)
+        return flags.index(n)
+
+    def who(n, ln):
+        if n == "all":
+            return 255
+        if n not in char_idx:
+            raise Err(f"{ln}: 모르는 인물 '{n}' (@char 로 먼저 정의)")
+        return char_idx[n]
+
+    def parse_effects(parts, ln):
+        start = len(effs)
+        for e in parts:
+            e = e.strip()
+            if not e:
+                continue
+            w = e.split()
+            k = w[0]
+            if k not in EFF:
+                raise Err(f"{ln}: 모르는 효과 '{e}'")
+            if k == "conf":
+                effs.append((0, who(w[1], ln), 0, round(float(w[2]) * 100)))
+            elif k == "stat":
+                if w[2] not in ATTRS:
+                    raise Err(f"{ln}: 모르는 능력치 '{w[2]}'")
+                effs.append((1, who(w[1], ln), ATTRS.index(w[2]), int(w[3])))
+            elif k == "fatigue":
+                effs.append((2, who(w[1], ln), 0, int(w[2])))
+            elif k == "flag":
+                effs.append((3, 0, flag_id(w[1]), 1))
+        return start, len(effs) - start
+
+    def op(name, a=0, b=0, c=0, d=0, e=0, s=None, s2=None):
+        ops.append([name, a, b, c, d, e, s, s2])
+        return len(ops) - 1
+
+    for fn in FILES:
+        lines = open(os.path.join(ROOT, fn), encoding="utf-8").read().split("\n")
+        i = 0
+        while i < len(lines):
+            raw = lines[i]
+            ln = f"{fn}:{i + 1}"
+            line = raw.strip()
+            i += 1
+            if not line or line.startswith("#"):
+                continue
+            if line.startswith("@"):
+                m = re.match(r"@(\w+)\s*(.*)", line)
+                cmd, rest = m.group(1), m.group(2).strip()
+                if cmd == "char":
+                    name, spec = [x.strip() for x in rest.split("=")]
+                    w = spec.split()
+                    kind = {"coach": -1, "staff": -2, "ours": 0, "opp": 1}[w[0]]
+                    char_idx[name] = len(chars)
+                    chars.append((name, kind, int(w[1]) if len(w) > 1 else 0))
+                elif cmd == "label":
+                    if rest in labels:
+                        raise Err(f"{ln}: 라벨 중복 '{rest}'")
+                    labels[rest] = len(ops)
+                elif cmd == "bg":
+                    op("BG", s=BGS[rest])
+                elif cmd == "title":
+                    t1, _, t2 = rest.partition("|")
+                    op("TITLE", s=t1.strip(), s2=t2.strip())
+                elif cmd == "show":
+                    w = rest.split()
+                    op("SHOW", SIDES[w[0]], who(w[1], ln), s=EXPR[w[2]] if len(w) > 2 else "FR_IDLE0")
+                elif cmd == "hide":
+                    op("HIDE", SIDES[rest])
+                elif cmd == "goto":
+                    fixups.append((op("JUMP"), 3, rest, ln))
+                elif cmd == "if":
+                    f, _, lab = rest.partition("->")
+                    fixups.append((op("IF", flag_id(f.strip())), 3, lab.strip(), ln))
+                elif cmd == "hub":
+                    n, _, lab = rest.partition("->")
+                    fixups.append((op("HUB", int(n)), 3, lab.strip(), ln))
+                elif cmd == "match":
+                    o, _, labs = rest.partition("->")
+                    win, lose = [x.strip() for x in labs.split(",")]
+                    k = op("MATCH", s=OPPS[o.strip()])
+                    fixups.append((k, 3, win, ln))
+                    fixups.append((k, 4, lose, ln))
+                elif cmd == "end":
+                    op("END")
+                elif cmd == "return":
+                    op("RETURN")
+                elif cmd == "do":
+                    st, n = parse_effects(rest.split(";"), ln)
+                    op("DO", n, d=st)
+                elif cmd == "choice":
+                    opts = []
+                    while i < len(lines) and lines[i].strip().startswith(">"):
+                        opts.append((lines[i].strip()[1:].strip(), f"{fn}:{i + 1}"))
+                        i += 1
+                    if not opts:
+                        raise Err(f"{ln}: 선택지가 없다")
+                    op("CHOICE", len(opts), s=rest)
+                    first_opt = len(ops)
+                    for text, oln in opts:
+                        parts = text.split(";")
+                        head = parts[0]
+                        lab = None
+                        if "->" in head:
+                            head, _, lab = head.partition("->")
+                            lab = lab.strip()
+                        st, n = parse_effects(parts[1:], oln)
+                        k = op("OPT", n, d=st, s=head.strip())
+                        if lab:
+                            fixups.append((k, 3, lab, oln))
+                        else:
+                            ops[k][3] = -1   # 선택지 묶음 다음으로
+                    after = len(ops)
+                    for k in range(first_opt, after):
+                        if ops[k][3] == -1:
+                            ops[k][3] = after
+                else:
+                    raise Err(f"{ln}: 모르는 명령 @{cmd}")
+                continue
+            m = re.match(r"^([^:\[\]]*?)\s*(?:\[(\S+)\])?\s*:\s*(.*)$", line)
+            if not m:
+                raise Err(f"{ln}: 해석할 수 없는 줄: {line}")
+            name, expr, text = m.group(1).strip(), m.group(2), m.group(3).strip()
+            spk = who(name, ln) if name else 255
+            if expr and expr not in EXPR:
+                raise Err(f"{ln}: 모르는 표정 '{expr}'")
+            op("SAY", spk, s=text, s2=EXPR[expr] if expr else None)
+
+    for k, field, lab, ln in fixups:
+        if lab not in labels:
+            raise Err(f"{ln}: 없는 라벨 '{lab}'")
+        ops[k][field] = labels[lab]
+
+    talks = []
+    for lab, idx in labels.items():
+        m = re.match(r"talk_(.+)_(\d+)$", lab)
+        if m:
+            talks.append((char_idx[m.group(1)], int(m.group(2)), idx))
+    talks.sort()
+
+    h = ["// 자동 생성: tools/mkstory.py (story/*.txt)", "#pragma once", "#include <stdint.h>", "",
+         "enum { " + ", ".join("SO_" + o for o in OPS) + " };",
+         "// op, a, b, c(대상 라벨), d, e: 명령마다 뜻이 다르다 (story.c 참고)",
+         "typedef struct { uint8_t op, a, b; int16_t c, d, e; const char *s; uint8_t f; } SOp;",
+         "typedef struct { uint8_t kind, who, attr; int16_t val; } SEff;   // kind 0 자신감(x100) 1 능력치 2 피로 3 플래그",
+         "typedef struct { const char *name; int8_t kind, idx; } SChar;     // kind -1 감독 -2 스태프 0 우리 1 상대",
+         "typedef struct { uint8_t chr, n; int16_t op; } STalk;",
+         "extern const SOp STORY_OPS[];", "extern const SEff STORY_EFFS[];", "extern const SChar STORY_CHARS[];",
+         "extern const char *const STORY_FLAGS[];", "extern const STalk STORY_TALKS[];",
+         f"#define STORY_NOPS {len(ops)}", f"#define STORY_NCHARS {len(chars)}", f"#define STORY_NFLAGS {len(flags)}",
+         f"#define STORY_NTALKS {len(talks)}", f"#define STORY_START {labels.get('start', 0)}"]
+    for i, f in enumerate(flags):
+        h.append(f"#define SFLAG_{i} {i}   // {f}")
+    c = ["// 자동 생성: tools/mkstory.py (story/*.txt)", '#include "story_data.h"', '#include "sprite_data.h"',
+         '#include "view.h"', '#include "common.h"', "", "const SOp STORY_OPS[] = {"]
+    for o in ops:
+        name, a, b, cc, d, e, s, s2 = o
+        if name in ("BG", "MATCH"):
+            # 열거형 이름은 a 에 넣는다
+            c.append(f"    {{SO_{name}, {s}, 0, {cc}, {d}, {e}, 0, 0}},")
+        elif name == "SHOW":
+            c.append(f"    {{SO_{name}, {a}, {b}, 0, 0, 0, 0, {s}}},")
+        elif name == "SAY":
+            c.append(f"    {{SO_{name}, {a}, {1 if s2 else 0}, 0, 0, 0, {cstr(s)}, {s2 or 0}}},")
+        elif name == "TITLE":
+            c.append(f"    {{SO_{name}, 0, 0, 0, 0, 0, {cstr(s + chr(1) + s2)}, 0}},")
+        else:
+            c.append(f"    {{SO_{name}, {a}, {b}, {cc}, {d}, {e}, {cstr(s) if s else 0}, 0}},")
+    c.append("};")
+    c.append("const SEff STORY_EFFS[] = {" + "".join(f"{{{k}, {w}, {at}, {v}}}, " for k, w, at, v in effs) + "{0, 0, 0, 0}};")
+    c.append("const SChar STORY_CHARS[] = {" + "".join(f"{{{cstr(n)}, {k}, {ix}}}, " for n, k, ix in chars) + "};")
+    c.append("const char *const STORY_FLAGS[] = {" + "".join(cstr(f) + ", " for f in flags) + "0};")
+    c.append("const STalk STORY_TALKS[] = {" + "".join(f"{{{ch}, {n}, {ix}}}, " for ch, n, ix in talks) + "{0, 0, 0}};")
+    open(os.path.join(ROOT, "source/story_data.h"), "w").write("\n".join(h) + "\n")
+    open(os.path.join(ROOT, "source/story_data.c"), "w").write("\n".join(c) + "\n")
+    print(f"대본: 명령 {len(ops)}개, 인물 {len(chars)}명, 플래그 {len(flags)}개, 면담 {len(talks)}개")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Err as e:
+        sys.exit("대본 오류 " + str(e))

@@ -7,6 +7,7 @@
 #include "r3d.h"
 #include "ui.h"
 #include "view.h"
+#include "story.h"
 
 static uint8_t buf_hud[256 * 192], buf_crowd[256 * 192], buf_sub[256 * 192];
 static volatile uint32_t vblanks;
@@ -26,9 +27,8 @@ int main(void) {
     int sbg = bgInitSub(3, BgType_Bmp8, BgSize_B8_256x256, 0, 0);
 
     ui_init();
-    view_init((uint32_t)time(NULL) ^ 0x5EED);
-    pal_init(BG_PALETTE, M.teams[0].rgb, M.teams[1].rgb);
-    pal_init(BG_PALETTE_SUB, M.teams[0].rgb, M.teams[1].rgb);
+    rng_seed((uint32_t)time(NULL) ^ 0x5EED);
+    story_init();   // 타이틀 화면부터
 
     Canvas hud = {buf_hud, 256, 192}, crowd = {buf_crowd, 256, 192}, sub = {buf_sub, 256, 192};
     irqSet(IRQ_VBLANK, on_vblank);
@@ -48,18 +48,25 @@ int main(void) {
             touchRead(&tp);
             if (!touch_used && (tp.px || tp.py) && tp.px < 256 && tp.py < 192) { touched = true; touch_used = true; }
         } else touch_used = false;
-        ui_update(down, held, tp.px, tp.py, touched);
         // 실제 흐른 vblank 수로 게임 시간 진행 (프레임이 떨어져도 속도는 유지)
         uint32_t now = vblanks;
         int el = (int)(now - last);
         last = now;
         if (el < 1) el = 1;
         if (el > 4) el = 4;
+        // 경기 화면이면 중계 + 감독 태블릿, 아니면 스토리(장면·허브·훈련)
+        bool was_match = story_match_mode();
+        story_update(down, held, tp.px, tp.py, touched, el / 60.0f);
+        bool in_match = story_match_mode();
+        if (in_match && was_match) ui_update(down, held, tp.px, tp.py, touched);
+        if (in_match != was_match) touch_used = true;   // 화면이 바뀐 터치는 한 번만
         cpuStartTiming(0);
-        view_update(el / 60.0f);
+        if (in_match) view_update(el / 60.0f);
+        else view_stage_tick(el / 60.0f);
         uint32_t t_upd = cpuGetTiming();
         bool crowd_dirty = false;
         view_draw(&hud, &crowd, &crowd_dirty);
+        if (!in_match) story_draw_top(&hud);
         uint32_t t_draw = cpuGetTiming() - t_upd;
         loops++;
         if (now - fps_mark >= 60) { fps = loops * 60 / (int)(now - fps_mark); loops = 0; fps_mark = now; }
@@ -71,9 +78,11 @@ int main(void) {
             cv_rect(&hud, 0, 74, 200, 13, C_HUD);
             cv_text(&hud, &FONT_COND, 2, 75, view_debug(), C_GOLD, 0);
         }
-        bool sub_dirty = ui_take_dirty() || (loops % 60) == 0;   // 아래 화면은 바뀔 때만
+        static bool last_match = true;
+        bool sub_dirty = (in_match ? ui_take_dirty() : story_take_dirty()) || (loops % 60) == 0 || last_match != in_match;
+        last_match = in_match;
         cpuStartTiming(0);
-        if (sub_dirty) { ui_draw(&sub); t_ui = cpuEndTiming(); }
+        if (sub_dirty) { if (in_match) ui_draw(&sub); else story_draw_sub(&sub); t_ui = cpuEndTiming(); }
 
         // 관중 배경(BG3)을 카메라 줌에 맞춰 확대
         float cz, ctx, cty;

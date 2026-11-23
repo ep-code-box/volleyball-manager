@@ -248,3 +248,104 @@ void build_teams(Team *a, Team *b) {
     b->staff_desc = "수석 코치 · 트레이너";
     finish_team(b);
 }
+
+// ─────────────────────────────── 스토리 모드 팀
+// 능력치 순서: 서브파워 서브정확 리시브 토스 스파이크 테크닉 블로킹 리딩 디그 점프 스피드 체력 판단 클러치 안정성
+#define POT(x) (1 << (x))
+
+void build_story_team(Team *a) {
+    memset(a, 0, sizeof(*a));
+    Player *p;
+    a->name = "리부트 배구단"; a->short_name = "RBT";
+    a->rgb[0] = 0xf0; a->rgb[1] = 0x8a; a->rgb[2] = 0x24;
+    a->rgb2[0] = 0x20; a->rgb2[1] = 0x24; a->rgb2[2] = 0x3a;
+    a->lib_rgb[0] = 0x2f; a->lib_rgb[1] = 0x6f; a->lib_rgb[2] = 0xc8;
+    a->hair[0] = 0x2a; a->hair[1] = 0x1d; a->hair[2] = 0x1a;
+    // 0 주장 세터: 프로에서 방출된 31세
+    p = mk(a, "노은비", 2, POS_S, 175, A(56, 72, 52, 80, 42, 64, 52, 60, 62, 56, 62, 66, 80, 70, 72), TR_DUMP);
+    p->tag = "방출된 주장"; p->age = 31; look(p, 1, 0x2a1d1a, 0); serve(p, SV_FLOAT, 70, 0, 2, .4f, .2f, 0, .2f, .2f);
+    p->potential = POT(A_SETTING) | POT(A_IQ); p->habits = H(H_SAFE_AFTER_ERR);
+    // 1 아웃사이드: 대학 졸업 후 지명 못 받음, 서브 재능
+    p = mk(a, "차민서", 11, POS_OH, 181, A(66, 58, 58, 46, 70, 60, 52, 54, 56, 74, 70, 70, 56, 52, 56), 0);
+    p->tag = "미지명 신인"; p->age = 22; look(p, 3, 0x4a3020, 1); serve(p, SV_JFLOAT, 0, 0, 3, .3f, .35f, .25f, 0, .1f);
+    p->potential = POT(A_SERVE_POWER) | POT(A_SPIKE); p->habits = H(H_JUMP_SHY);
+    // 2 미들: 농구 선수 출신, 블로킹 재능, 기술 부족
+    p = mk(a, "오다연", 15, POS_MB, 188, A(52, 56, 36, 38, 62, 44, 70, 58, 40, 80, 64, 72, 50, 58, 54), 0);
+    p->tag = "농구 출신"; p->age = 24; look(p, 0, 0x1c1412, 0); serve(p, SV_FLOAT, 0, 0, 1, .3f, .35f, .25f, 0, .1f);
+    p->potential = POT(A_BLOCK) | POT(A_JUMP); p->habits = H(H_QUICK_JUMPER);
+    // 3 아포짓: 전 청소년 대표, 운동 그만두고 카페 알바
+    p = mk(a, "박세아", 7, POS_OP, 180, A(70, 60, 44, 40, 76, 70, 58, 56, 46, 74, 62, 54, 62, 72, 58), TR_BACK_ATTACK);
+    p->tag = "돌아온 천재"; p->age = 27; look(p, 2, 0x6b442a, 0); serve(p, SV_JFLOAT, 0, 0, 2, .3f, .4f, .3f, 0, 0);
+    p->potential = POT(A_SPIKE) | POT(A_STAMINA); p->habits = H(H_TIRED_ROLL) | H(H_SAME_TARGET);
+    // 4 아웃사이드: 실업팀 출신 성실파
+    p = mk(a, "윤채원", 9, POS_OH, 177, A(58, 66, 68, 50, 64, 62, 54, 58, 64, 66, 66, 74, 62, 56, 70), 0);
+    p->tag = "실업팀 성실파"; p->age = 25; serve(p, SV_FLOAT, 0, 0, 2, .3f, .35f, .25f, 0, .1f);
+    p->potential = POT(A_RECEIVE); p->habits = H(H_FIRST_LINE);
+    // 5 미들
+    p = mk(a, "강보람", 12, POS_MB, 184, A(54, 60, 38, 40, 64, 50, 66, 62, 42, 70, 60, 70, 56, 54, 60), 0);
+    p->age = 23; serve(p, SV_FLOAT, 0, 0, 1, .3f, .35f, .25f, 0, .1f);
+    // 6 리베로: 방출, 리시브 장인인데 자신감 바닥
+    p = mk(a, "서하늘", 1, POS_L, 163, A(36, 56, 78, 56, 28, 36, 28, 38, 80, 46, 78, 74, 70, 44, 66), TR_RECV_MASTER);
+    p->tag = "자신감 바닥"; p->age = 29; look(p, 0, 0x24181f, 0);
+    p->potential = POT(A_COMPOSURE) | POT(A_DIG); p->confidence = -0.4f;
+    // 7~11 교체 선수
+    p = mk(a, "임소율", 17, POS_S, 170, A(50, 62, 46, 66, 36, 54, 44, 50, 54, 52, 60, 64, 60, 50, 58), 0);
+    p->tag = "대학 휴학생"; p->age = 20; serve(p, SV_FLOAT, 0, 0, 1, .3f, .35f, .25f, 0, .1f); p->potential = POT(A_SETTING);
+    p = mk(a, "정유리", 14, POS_OH, 176, A(60, 58, 56, 44, 64, 56, 50, 50, 54, 68, 68, 66, 52, 50, 54), 0);
+    p->age = 21; serve(p, SV_JFLOAT, 0, 0, 2, .3f, .35f, .25f, 0, .1f);
+    p = mk(a, "한예진", 10, POS_OP, 178, A(62, 56, 40, 40, 66, 56, 54, 50, 42, 68, 60, 64, 52, 50, 54), 0);
+    p->age = 26; serve(p, SV_FLOAT, 0, 0, 2, .3f, .35f, .25f, 0, .1f);
+    p = mk(a, "최다솜", 19, POS_MB, 182, A(50, 56, 36, 38, 60, 46, 62, 56, 40, 68, 58, 68, 50, 50, 54), 0);
+    p->age = 22; serve(p, SV_FLOAT, 0, 0, 1, .3f, .35f, .25f, 0, .1f);
+    mk(a, "김나래", 20, POS_L, 162, A(34, 54, 66, 52, 26, 34, 26, 36, 68, 44, 72, 70, 58, 50, 58), 0)->age = 24;
+    int st0[6] = {0, 1, 2, 3, 4, 5};
+    memcpy(a->starters, st0, sizeof(st0));
+    a->libero = 6;
+    a->coach = (Coach){.name = "감독", .tactics = 70, .motivation = 74, .serve_risk = 0.5f, .serve_weak = true,
+        .tempo = 0.45f, .ace_reliance = 0.5f, .block_commit = false, .timeout_run = 3, .sub_energy = 22};
+    a->staff_desc = "코치 없음";
+    finish_team(a);
+    a->roster[6].confidence = -0.4f;
+}
+
+void build_story_opp(Team *b, int opp) {
+    if (opp == OPP_PRO) { Team dummy; build_teams(b, &dummy); return; }
+    memset(b, 0, sizeof(*b));
+    Player *p;
+    // 한빛대학교: 빠르고 젊지만 습관이 뚜렷하다 (분석하면 읽힌다)
+    b->name = "한빛대학교"; b->short_name = "HBU";
+    b->rgb[0] = 0x3a; b->rgb[1] = 0x8f; b->rgb[2] = 0xd8;
+    b->rgb2[0] = 0xff; b->rgb2[1] = 0xff; b->rgb2[2] = 0xff;
+    b->lib_rgb[0] = 0xf2; b->lib_rgb[1] = 0xd2; b->lib_rgb[2] = 0x3c;
+    b->hair[0] = 0x2a; b->hair[1] = 0x1d; b->hair[2] = 0x1a;
+    p = mk(b, "윤가람", 6, POS_S, 172, A(56, 66, 50, 74, 40, 60, 48, 56, 58, 58, 72, 72, 66, 56, 62), TR_FAST_SET);
+    p->tag = "4학년 주장"; p->age = 22; serve(p, SV_FLOAT, 70, 0, 1, .3f, .3f, 0, .2f, .2f); p->habits = H(H_GOOD_QUICK);
+    p = mk(b, "백하윤", 10, POS_OH, 182, A(70, 60, 62, 46, 76, 66, 56, 56, 58, 78, 74, 70, 58, 50, 58), TR_POWER_SERVE);
+    p->tag = "대학 최대어"; p->age = 21; look(p, 1, 0x2e1e16, 0); serve(p, SV_SPIKE, 0, 0, 3, .3f, .4f, .3f, 0, 0);
+    p->habits = H(H_CLUTCH_CROSS) | H(H_HOT_HAND); p->cross = 0.7f;
+    p = mk(b, "도은솔", 13, POS_MB, 184, A(54, 60, 38, 40, 66, 52, 64, 60, 42, 72, 62, 70, 54, 52, 58), 0);
+    p->age = 20; serve(p, SV_FLOAT, 0, 0, 1, .3f, .35f, .25f, 0, .1f); p->habits = H(H_QUICK_JUMPER);
+    p = mk(b, "김라희", 4, POS_OP, 179, A(66, 58, 42, 40, 72, 60, 56, 52, 44, 72, 66, 66, 54, 54, 56), 0);
+    p->age = 21; serve(p, SV_JFLOAT, 0, 0, 2, .3f, .35f, .25f, 0, .1f); p->habits = H(H_SAME_TARGET) | H(H_FIRST_LINE);
+    p = mk(b, "유채아", 8, POS_OH, 176, A(58, 64, 66, 48, 66, 64, 52, 56, 62, 68, 72, 70, 58, 50, 60), 0);
+    p->age = 20; serve(p, SV_FLOAT, 0, 0, 2, .3f, .35f, .25f, 0, .1f); p->habits = H(H_TIRED_ROLL);
+    p = mk(b, "송지민", 16, POS_MB, 183, A(52, 58, 36, 38, 62, 50, 62, 56, 40, 70, 60, 68, 50, 50, 56), 0);
+    p->age = 19; serve(p, SV_FLOAT, 0, 0, 1, .3f, .35f, .25f, 0, .1f);
+    mk(b, "이수아", 1, POS_L, 161, A(36, 56, 70, 54, 26, 36, 26, 38, 72, 46, 78, 72, 60, 50, 60), 0)->age = 21;
+    p = mk(b, "조하린", 3, POS_S, 168, A(50, 60, 46, 64, 36, 52, 44, 50, 52, 52, 64, 66, 56, 48, 56), 0);
+    serve(p, SV_FLOAT, 0, 0, 1, .3f, .35f, .25f, 0, .1f);
+    p = mk(b, "남윤서", 11, POS_OH, 175, A(58, 56, 56, 44, 62, 56, 50, 50, 54, 66, 66, 64, 50, 46, 52), 0);
+    serve(p, SV_FLOAT, 0, 0, 2, .3f, .35f, .25f, 0, .1f);
+    p = mk(b, "강해솔", 7, POS_OP, 177, A(60, 54, 40, 40, 64, 54, 52, 48, 42, 66, 62, 62, 48, 48, 52), 0);
+    serve(p, SV_FLOAT, 0, 0, 2, .3f, .35f, .25f, 0, .1f);
+    p = mk(b, "문지아", 15, POS_MB, 181, A(50, 54, 36, 38, 58, 46, 60, 54, 40, 66, 58, 64, 48, 48, 52), 0);
+    serve(p, SV_FLOAT, 0, 0, 1, .3f, .35f, .25f, 0, .1f);
+    mk(b, "최하람", 2, POS_L, 160, A(34, 52, 62, 50, 26, 34, 26, 36, 64, 44, 74, 68, 54, 48, 54), 0);
+    int st0[6] = {0, 1, 2, 3, 4, 5};
+    memcpy(b->starters, st0, sizeof(st0));
+    b->libero = 6;
+    b->coach = (Coach){.name = "정만수", .tactics = 66, .motivation = 70, .serve_risk = 0.6f, .serve_weak = true,
+        .tempo = 0.7f, .ace_reliance = 0.65f, .block_commit = false, .timeout_run = 4, .sub_energy = 24};
+    b->staff_desc = "대학 코치진";
+    finish_team(b);
+}

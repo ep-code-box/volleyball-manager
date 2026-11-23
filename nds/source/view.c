@@ -136,6 +136,7 @@ static float zoom = 1.0f, shake_amt;
 static V3 focus = {0, 0, 4.5f};
 static V2 pf;                 // 줌 전 화면에서 초점 위치 (프레임마다 갱신)
 static V2 shake_off;
+static bool stage_on;   // 무대 모드 (스토리 장면)
 #define SCR_CX 128.0f
 #define SCR_CY 112.0f
 
@@ -153,6 +154,7 @@ static V3 proj(V3 p) {
 }
 
 void view_cam(float *z, float *px, float *py) {
+    if (stage_on) { *z = 1; *px = 0; *py = 0; return; }
     *z = zoom;
     *px = pf.x - (SCR_CX + shake_off.x) / zoom;
     *py = pf.y - (SCR_CY + shake_off.y) / zoom;
@@ -367,7 +369,7 @@ static void handle_events(void) {
 // ─────────────────────────────── 진행
 
 // 선수마다 16색 팔레트: 피부·머리·유니폼(리베로 따로)·트림
-static uint16_t pals[24 * 16];
+static uint16_t pals[32 * 16];
 static uint16_t c15(int r, int g, int b) { return (uint16_t)((r >> 3) | ((g >> 3) << 5) | ((b >> 3) << 10)); }
 static uint16_t c15k(const uint8_t c[3], float k) {
     int r = (int)(c[0] * k), g = (int)(c[1] * k), b = (int)(c[2] * k);
@@ -398,13 +400,38 @@ static void build_palettes(void) {
             q[14] = c15(20, 14, 30);
             q[15] = c15(255, 255, 255);
         }
-    r3_pal_upload(pals, 24);
+    // 24: 감독(남색 트레이닝복), 25: 스태프(회색 정장)
+    static const uint8_t COACH_J[3] = {40, 52, 96}, STAFF_J[3] = {96, 96, 104}, WHITE[3] = {235, 235, 240}, HAIR_K[3] = {28, 20, 18};
+    for (int k = 0; k < 2; k++) {
+        uint16_t *q = &pals[(24 + k) * 16];
+        const uint8_t *jc = k == 0 ? COACH_J : STAFF_J;
+        q[0] = 0; q[1] = c15(26, 20, 30);
+        q[2] = c15(SK[0][0][0], SK[0][0][1], SK[0][0][2]); q[3] = c15(SK[0][1][0], SK[0][1][1], SK[0][1][2]);
+        q[4] = c15k(HAIR_K, 1.0f); q[5] = c15k(HAIR_K, 0.6f);
+        q[6] = c15k(jc, 1.0f); q[7] = c15k(jc, 0.7f); q[8] = c15k(WHITE, 1.0f);
+        q[9] = c15k(jc, 0.85f); q[10] = c15k(jc, 0.6f);          // 긴 바지
+        q[11] = c15k(jc, 0.85f);
+        q[12] = c15(240, 240, 244); q[13] = c15(168, 168, 180); q[14] = c15(20, 14, 30); q[15] = c15(255, 255, 255);
+    }
+    r3_pal_upload(pals, 32);
 }
 
+static void view_begin(void);
 void view_init(uint32_t seed) {
+    match_init(&M, seed);
+    view_begin();
+}
+
+void view_init_teams(const Team *a, const Team *b, uint32_t seed) {
+    match_init_teams(&M, a, b, seed);
+    view_begin();
+}
+
+static void view_begin(void) {
     float th = 38.0f * 3.14159265f / 180.0f;
     cos_t = cosf(th); sin_t = sinf(th);
-    match_init(&M, seed);
+    stage_on = false;
+    zoom = 1.0f;
     memset(ps, 0, sizeof(ps));
     static bool tex_loaded;
     if (!tex_loaded) { r3_tex_init(SPR_HAIR); tex_loaded = true; }
@@ -422,7 +449,8 @@ void view_init(uint32_t seed) {
     char buf[120];
     snprintf(buf, sizeof(buf), "경기 시작 %s vs %s", M.teams[0].name, M.teams[1].name);
     ui_log(buf);
-    ui_log("당신은 인천 핑크스톰 감독입니다");
+    snprintf(buf, sizeof(buf), "당신은 %s 감독입니다", M.teams[0].name);
+    ui_log(buf);
 }
 
 static void start_cut(int kind, int team, int pi);
@@ -1369,7 +1397,9 @@ static void draw_crowd(Canvas *c) {
     }
 }
 
+static void stage_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty);
 void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
+    if (stage_on) { stage_draw(hud, crowd, crowd_dirty); return; }
     V3 fb = proj_base(focus);
     pf = v2(fb.x, fb.y);
     shake_off = shake_amt > 0 ? v2(randf_range(-shake_amt, shake_amt), randf_range(-shake_amt, shake_amt)) : v2(0, 0);
@@ -1388,6 +1418,159 @@ void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
         draw_shadows();
         draw_objects();
         draw_hud(hud);
+    }
+    r3_end();
+}
+
+// ─────────────────────────────── 무대 (스토리 장면·허브·훈련): 배경 + 인물 스프라이트 크게
+typedef struct { bool on, lit; int team, pi, frame, frame2; float x, scale; bool flip; } Actor;
+static Actor actors[STAGE_MAX];
+static int stage_bg = -1, stage_bg_drawn = -2;
+static float stage_t;
+static Player coach_look, staff_look;
+
+void view_stage(const Team *a, const Team *b) {
+    M.teams[0] = *a;
+    M.teams[1] = *b;
+    stage_on = true;
+    memset(actors, 0, sizeof(actors));
+    memset(slot_frame, 0xff, sizeof(slot_frame));
+    static bool tex_loaded2;
+    if (!tex_loaded2) { r3_tex_init(SPR_HAIR); tex_loaded2 = true; }
+    memset(&coach_look, 0, sizeof(coach_look));
+    coach_look.hair_style = 1; coach_look.height = 172;
+    memset(&staff_look, 0, sizeof(staff_look));
+    staff_look.hair_style = 0; staff_look.height = 178;
+    build_palettes();
+    stage_bg_drawn = -2;
+}
+void view_stage_off(void) { stage_on = false; }
+bool view_stage_active(void) { return stage_on; }
+void view_stage_bg(int bg) { stage_bg = bg; }
+
+static const Player *actor_player(const Actor *a) {
+    if (a->team == STAGE_COACH) return &coach_look;
+    if (a->team == STAGE_STAFF) return &staff_look;
+    return &M.teams[a->team].roster[a->pi];
+}
+static int actor_pal(const Actor *a) {
+    if (a->team == STAGE_COACH) return 24;
+    if (a->team == STAGE_STAFF) return 25;
+    return a->team * 12 + a->pi;
+}
+
+// frame2 >= 0 이면 두 프레임을 번갈아 (훈련 동작)
+void view_stage_actor(int i, int team, int pi, int frame, int frame2, float x, float scale, bool flip, bool lit) {
+    if (i < 0 || i >= STAGE_MAX) return;
+    Actor *a = &actors[i];
+    bool pal_change = !a->on || a->team != team || a->pi != pi || a->lit != lit;
+    *a = (Actor){true, lit, team, pi, frame, frame2, x, scale, flip};
+    if (pal_change && !lit) {   // 말하지 않는 인물은 어둡게: 팔레트 26+i 에 어두운 사본
+        const uint16_t *src = &pals[actor_pal(a) * 16];
+        uint16_t *dst = &pals[(26 + i) * 16];
+        for (int k = 0; k < 16; k++) {
+            int r = src[k] & 31, g = (src[k] >> 5) & 31, b = (src[k] >> 10) & 31;
+            dst[k] = (uint16_t)((r * 3 / 5) | ((g * 3 / 5) << 5) | ((b * 3 / 5) << 10));
+        }
+        r3_pal_upload(pals, 32);
+    }
+}
+void view_stage_hide(int i) {
+    if (i < 0) { for (int k = 0; k < STAGE_MAX; k++) actors[k].on = false; return; }
+    if (i < STAGE_MAX) actors[i].on = false;
+}
+void view_stage_tick(float dt) { stage_t += dt; }
+
+static void stage_background(Canvas *c, int bg) {
+    switch (bg) {
+    case BG_GYM: case BG_COURT: {   // 체육관: 벽·창문·바닥·코트 선
+        cv_rect(c, 0, 0, 256, 118, bg == BG_COURT ? C_HUD : C_ROW);
+        if (bg == BG_COURT) {
+            for (int y = 6; y < 96; y += 7)
+                for (int x = (y / 7) % 2 * 3; x < 256; x += 6) cv_rect(c, x, y, 4, 4, C_CROWD0 + (x * 7 + y * 3) % 16);
+        } else {
+            for (int k = 0; k < 4; k++) { cv_rect(c, 14 + k * 62, 14, 44, 30, C_DIM); cv_frame(c, 14 + k * 62, 14, 44, 30, C_PANEL); }
+            cv_rect(c, 0, 100, 256, 6, C_PANEL);
+        }
+        cv_rect(c, 0, 118, 256, 74, C_FLOOR);
+        cv_rect(c, 0, 118, 256, 2, C_LINE);
+        cv_rect(c, 20, 150, 216, 1, C_LINE);
+        cv_rect(c, 0, 176, 256, 16, C_COURT);
+        cv_line(c, 128, 40, 128, 118, C_GRAY);       // 네트 기둥
+        cv_rect(c, 60, 56, 136, 18, C_DIM);          // 네트
+        for (int x = 62; x < 196; x += 6) cv_line(c, x, 56, x, 73, C_PANEL);
+        cv_rect(c, 60, 55, 136, 2, C_WHITE);
+        break;
+    }
+    case BG_OFFICE:   // 사무실: 벽·창·책상·화이트보드
+        cv_rect(c, 0, 0, 256, 192, C_PANEL);
+        cv_rect(c, 150, 18, 90, 60, C_DIM); cv_frame(c, 150, 18, 90, 60, C_GRAY); cv_line(c, 195, 18, 195, 77, C_GRAY);
+        cv_rect(c, 16, 22, 110, 62, C_WHITE); cv_frame(c, 16, 22, 110, 62, C_GRAY);
+        for (int k = 0; k < 4; k++) cv_line(c, 26, 34 + k * 12, 26 + 40 + k * 14, 34 + k * 12, C_T0D);
+        cv_rect(c, 0, 140, 256, 52, C_ROW);
+        cv_rect(c, 0, 138, 256, 3, C_GRAY);
+        break;
+    case BG_LOCKER:   // 라커룸: 사물함 줄
+        cv_rect(c, 0, 0, 256, 192, C_ROW);
+        for (int k = 0; k < 8; k++) {
+            cv_rect(c, 4 + k * 32, 10, 28, 120, C_GRAY);
+            cv_frame(c, 4 + k * 32, 10, 28, 120, C_PANEL);
+            cv_rect(c, 10 + k * 32, 20, 16, 2, C_PANEL); cv_rect(c, 10 + k * 32, 26, 16, 2, C_PANEL);
+            cv_rect(c, 26 + k * 32, 70, 2, 8, C_PANEL);
+        }
+        cv_rect(c, 0, 140, 256, 52, C_PANEL);
+        cv_rect(c, 0, 150, 256, 8, C_DIM);
+        break;
+    case BG_NIGHT:   // 밤 체육관 밖
+        cv_rect(c, 0, 0, 256, 192, C_BLACK);
+        for (int k = 0; k < 40; k++) cv_dot(c, (k * 97) % 256, (k * 53) % 100, C_DIM);
+        cv_rect(c, 30, 60, 196, 80, C_HUD);
+        for (int k = 0; k < 5; k++) cv_rect(c, 42 + k * 38, 74, 24, 16, C_GOLD_D);
+        cv_rect(c, 0, 140, 256, 52, C_PANEL);
+        break;
+    default:
+        cv_rect(c, 0, 0, 256, 192, C_BLACK);
+    }
+}
+
+static void stage_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
+    if (stage_bg != stage_bg_drawn) { stage_background(crowd, stage_bg); *crowd_dirty = true; stage_bg_drawn = stage_bg; }
+    cv_clear(hud, C_CLEAR);
+    r3_begin();
+    for (int i = 0; i < STAGE_MAX; i++) {
+        Actor *a = &actors[i];
+        if (!a->on) continue;
+        const Player *d = actor_player(a);
+        int fi = a->frame;
+        if (a->frame2 >= 0 && ((int)(stage_t * 2.2f + i * 0.5f) & 1)) fi = a->frame2;
+        const SprFrame *fr = &SPR_FRAMES[fi];
+        float s = a->scale * (d->height ? d->height / 175.0f : 1.0f);
+        float breathe = a->lit ? sinf(stage_t * 2.4f + i) * 0.6f : 0;
+        float fx = a->flip ? (SPR_W - fr->fx) : fr->fx;
+        float left = a->x - fx * s, top = 182 - SPR_GROUND * s + breathe;
+        V2 q[4] = {v2(left, top), v2(left + SPR_W * s, top), v2(left + SPR_W * s, top + SPR_H * s), v2(left, top + SPR_H * s)};
+        int slot = 24 + i;
+        if (slot_frame[slot] != fi) { r3_slot_set(slot, SPR_LIB + fi * SPR_BYTES); slot_frame[slot] = fi; }
+        float u0 = slot_u(slot), u1 = u0 + SPR_W, v0 = slot_v(slot);
+        if (a->flip) { float k = u0; u0 = u1; u1 = k; }
+        int pal = a->lit ? actor_pal(a) : 26 + i;
+        r3_ellipse(a->x, 183, 15 * s / 2.3f, 3.5f, col_hex(0x000000), 10);
+        r3_sprite(q, u0, v0, u1, v0 + SPR_H, pal, 31);
+        if (d->hair_style) {
+            float hx = a->flip ? SPR_W - fr->hx : fr->hx;
+            V2 hc = v2(left + hx * s, top + fr->hy * s);
+            float ang = (fr->ha * 0.0174533f + sinf(stage_t * 1.7f + i) * 0.08f) * (a->flip ? -1.0f : 1.0f);
+            float c = cosf(ang), sn = sinf(ang), h8 = 8 * s;
+            static const float OFF[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
+            V2 hq[4];
+            for (int k = 0; k < 4; k++) {
+                float ox = OFF[k][0] * h8, oy = OFF[k][1] * h8;
+                hq[k] = v2(hc.x + ox * c - oy * sn, hc.y + ox * sn + oy * c);
+            }
+            float hu0 = d->hair_style * 16, hu1 = hu0 + 16;
+            if (a->flip) { float k = hu0; hu0 = hu1; hu1 = k; }
+            r3_sprite(hq, hu0, SLOT_HAIR_V, hu1, SLOT_HAIR_V + 16, pal, 31);
+        }
     }
     r3_end();
 }

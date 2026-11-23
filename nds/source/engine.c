@@ -865,10 +865,24 @@ static void start_set_lineups(Match *m) {
     }
 }
 
+static void match_setup(Match *m);
 void match_init(Match *m, uint32_t seed) {
     memset(m, 0, sizeof(*m));
     rng_seed(seed);
     build_teams(&m->teams[0], &m->teams[1]);
+    match_setup(m);
+}
+
+// 정해진 두 팀으로 경기 (스토리 모드: 우리 팀 상태·상대 분석이 그대로 들어간다)
+void match_init_teams(Match *m, const Team *a, const Team *b, uint32_t seed) {
+    memset(m, 0, sizeof(*m));
+    rng_seed(seed);
+    m->teams[0] = *a;
+    m->teams[1] = *b;
+    match_setup(m);
+}
+
+static void match_setup(Match *m) {
     for (int t = 0; t < 2; t++) {
         m->plan_zone[t] = -1;
         m->plan_pi[t] = -1;

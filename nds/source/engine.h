@@ -90,6 +90,7 @@ typedef struct {
 extern const V2 BASE[7];
 
 void match_init(Match *m, uint32_t seed);
+void match_init_teams(Match *m, const Team *a, const Team *b, uint32_t seed);
 void match_sim_rally(Match *m, Rally *r);
 PointInfo match_apply_point(Match *m, int w);
 int match_coach_decisions(Match *m, Event *out, int max);
