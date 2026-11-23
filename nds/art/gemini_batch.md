@@ -4,7 +4,7 @@
 대기열: `art/gemini_queue.json` (priority 낮은 숫자 먼저, status=pending 만)
 
 ## 한 번의 실행 순서
-1. `art/gemini_queue.json` 을 읽어 `status=pending` 중 priority·순서가 가장 앞인 항목 선택 (이 실행에서 최대 2개)
+1. `art/gemini_queue.json` 을 읽어 `status=pending` 중 priority·순서가 가장 앞인 항목 선택 (이 실행에서 **딱 1개**)
 2. 크롬(claude-in-chrome)으로 gemini.google.com 열기 → 새 대화 → **동영상 만들기** + 형식 **GIF** → `art/upload/player_ref.png` 를 첨부(숨은 file input 에 `file_upload`) → 항목의 `prompt` 입력 → 생성
 3. "트래픽이 높아 최대 용량" 류 메시지가 나오면: 그 항목의 `attempts` 만 +1, 다른 항목을 시도하지 말고 **즉시 종료** (다음 주기에 다시)
 4. 생성되면 GIF 를 다운로드(크롬 다운로드 설정은 확인창 없음) → `art/incoming/` 로 온 파일을 `art/anim/<out>` 으로 옮기고 status=done
@@ -13,6 +13,6 @@
 
 ## 규칙
 - 사용자의 Gemini 계정을 쓰되, 결제·설정 변경·로그아웃은 하지 않는다
-- 한 번에 많이 요청하지 않는다 (용량 제한을 더 빨리 만난다)
+- 한 번에 많이 요청하지 않는다: 하루 네 번(9·13·17·21시대), 한 번에 1개. 막히면 queue.json 의 last_block 에 시각을 적고 2시간 쿨다운 (연달아 요청하면 막힐 가능성이 높아진다는 가설)
 - 생성물은 성인 선수 설정, 19금 아래 (`docs/ART_PIPELINE.md` 연출 방향)
 - 실존 팀·리그 로고가 나오면 폐기하고 다시 요청
