@@ -42,6 +42,20 @@ typedef struct {
     float hair_a, hair_w;   // 포니테일 흔들림 (스프링)
 } PState;
 
+// 선수마다 다른 쿠세: 이름에서 정해지는 버릇 + 능력치(스피드)에서 정해지는 달리기 속력
+typedef struct { float run, bob_hz, bob_amp, pause, sway; } Quirk;
+static Quirk quirk_of(const Player *p) {
+    uint32_t h = 2166136261u;
+    for (const char *c = p->name; *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
+    Quirk q;
+    q.run = 7.3f + p->a[A_SPEED] * 0.016f;                       // 스피드 40 → 7.9, 85 → 8.7 m/s
+    q.bob_hz = 2.0f + (h & 15) * 0.08f;                          // 서 있을 때 위아래 흔들림 빠르기
+    q.bob_amp = 0.6f + ((h >> 4) & 15) * 0.05f;
+    q.pause = ((h >> 8) & 3) * 0.12f;                            // 서브 전에 공을 쥐고 잠깐 멈추는 시간
+    q.sway = ((h >> 10) & 7) * 0.12f - 0.4f;                     // 몸 흔들림 위상 차
+    return q;
+}
+
 // ─────────────────────────────── 동작 표 (공 접촉 시각 기준 키프레임)
 typedef struct { float t; uint8_t f; } KF;
 typedef struct { const KF *k; uint8_t n; float end; } AnimDef;
@@ -261,7 +275,7 @@ static void run_to(int t, int pi, V3 target, float dur) {
     {   float need = d / maxf(dur * 0.72f, 0.12f); rt_n++; rt_sum += need; if (need > rt_max) rt_max = need; if (need > MAX_RUN) rt_over++; if (d > 6) rt_far++; }
     st->to = target;
     st->run = true;
-    st->spd = clampf(d / maxf(dur * 0.72f, 0.12f), 2.2f, MAX_RUN);   // 가속에 걸리는 시간만큼 서둘러 출발
+    st->spd = clampf(d / maxf(dur * 0.72f, 0.12f), 2.2f, quirk_of(&M.teams[t].roster[pi]).run);   // 가속에 걸리는 시간만큼 서둘러 출발
     st->hold = 0.7f;
 }
 
@@ -812,15 +826,16 @@ static void update_setup(float dt) {
     // 서브 루틴(공 튕기기) → 토스 → 런업·점프
     int style = R.serve_style;
     V3 c = R.serve_contact;
-    float rt = R.routine * 0.42f;
+    float bt = R.routine * 0.42f;                                   // 공 튕기는 시간
+    float rt = bt + quirk_of(&M.teams[s].roster[R.server]).pause;    // + 공을 쥐고 숨 고르는 시간 (선수마다 다름)
     float tdur = style == SV_SPIKE ? 0.8f : (style == SV_JFLOAT ? 0.62f : 0.5f);
     float prev = toss_t;
     toss_t += dt;
     if (toss_t < rt) {
-        float u = fmodf(toss_t, 0.42f) / 0.42f;
+        float u = toss_t < bt ? fmodf(toss_t, 0.42f) / 0.42f : 0.0f;
         ball = v3(sp.x + fwd, hand_y - (hand_y - 0.11f) * sinf(u * 3.14159f), sp.z);
         srv->an = AN_NONE;
-        bounce_frame = true;
+        bounce_frame = toss_t < bt;
         return;
     }
     if (prev < rt + 0.0001f && (toss_t >= rt || rt == 0) && srv->an != AN_SERVE_SPIKE && srv->an != AN_SERVE_JF && srv->an != AN_SERVE_FLOAT)
@@ -942,7 +957,7 @@ void view_update(float rdt) {
     switch (phase) {
     case PH_SETUP: {
         V3 sp = ps[R.serving][R.server].pos;
-        float rt = R.routine * 0.42f;
+        float rt = R.routine * 0.42f + quirk_of(&M.teams[R.serving].roster[R.server]).pause;
         if (toss_t < 0) { ft = v3(sp.x * 0.85f, 1.0f, sp.z * 0.7f + 1.4f); zt = 1.8f; }
         else if (toss_t < rt + 0.1f) { ft = v3(sp.x, 1.1f, sp.z * 0.9f + 0.4f); zt = 2.6f; fs = 3.0f; }   // 서브 루틴 클로즈업
         else { ft = v3(sp.x * 0.6f, 1.0f, lerpf(4.5f, sp.z, 0.4f)); zt = 1.45f; fs = 3.2f; }
@@ -1115,7 +1130,7 @@ static void draw_player(int t, int pi) {
     const SprFrame *fr = &SPR_FRAMES[fi];
     float fx = flip ? (SPR_W - fr->fx) : fr->fx;
     float left = f.x - fx * s, top = f.y - SPR_GROUND * s;
-    if (fi == FR_READY0 || fi == FR_IDLE0) top += sinf(tm_ * 2.6f + pi * 1.7f) * 0.9f * (s > 0.5f ? 1.0f : 0.5f);   // 숨쉬기
+    if (fi == FR_READY0 || fi == FR_IDLE0) { Quirk qk = quirk_of(d); top += sinf(tm_ * qk.bob_hz + pi * 1.7f + qk.sway) * qk.bob_amp * (s > 0.5f ? 1.0f : 0.5f); }   // 숨쉬기
     V2 q[4] = {v2(left, top), v2(left + SPR_W * s, top), v2(left + SPR_W * s, top + SPR_H * s), v2(left, top + SPR_H * s)};
     int slot = slot_for(t * 12 + pi);
     if (slot_frame[slot] != fi) { r3_slot_set(slot, SPR_LIB + fi * SPR_BYTES); slot_frame[slot] = fi; }
