@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""Gemini 동작 GIF(art/incoming/anim_*.gif) → 96x112 16색 팔레트 인덱스 프레임 (게임 스프라이트 규격)
+
+  python3 tools/mkanim.py [미리보기.png]
+
+처리
+  1. 흰 배경·그림자 제거 (가장자리에서 이어진 밝은 무채색만)
+  2. 인물을 한 가지 배율로 줄인다 (서 있는 키 = SPR_STAND_H 픽셀), 가장 낮은 점을 바닥에 맞춘다
+  3. 색으로 부위를 나눠 팔레트 번호로: 피부 2/3, 머리 4/5, 유니폼 6/7, 반바지 9/10, 무릎보호대 11, 신발 12/13, 외곽선 1
+     (팀 색 교체는 유니폼(6/7)·반바지(9/10) 번호를 바꾸는 것으로 그대로 된다)
+"""
+import colorsys, os, sys
+import numpy as np
+from collections import deque
+from PIL import Image, ImageFilter
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FW, FH, GROUND = 96, 112, 108
+STAND_H = 91                      # 서 있는 키 (픽셀) — sprite_data.h SPR_STAND_H 와 같게
+SS = 3                            # 부위 판정은 3배 해상도에서, 줄일 때 가장 많은 색
+
+
+def load_frames(path):
+    im = Image.open(path)
+    out = []
+    for k in range(getattr(im, "n_frames", 1)):
+        im.seek(k)
+        out.append(np.asarray(im.convert("RGB")).copy())
+    return out
+
+
+def bg_mask(rgb):
+    """가장자리에서 이어진 밝고 채도 낮은 영역 = 배경(그림자 포함)"""
+    r, g, b = rgb[..., 0].astype(int), rgb[..., 1].astype(int), rgb[..., 2].astype(int)
+    mx, mn = np.maximum(np.maximum(r, g), b), np.minimum(np.minimum(r, g), b)
+    light = (mx > 150) & (mx - mn < 38)
+    h, w = light.shape
+    bg = np.zeros((h, w), bool)
+    q = deque()
+    for x in range(w):
+        for y in (0, h - 1):
+            if light[y, x] and not bg[y, x]:
+                bg[y, x] = True; q.append((y, x))
+    for y in range(h):
+        for x in (0, w - 1):
+            if light[y, x] and not bg[y, x]:
+                bg[y, x] = True; q.append((y, x))
+    while q:
+        y, x = q.popleft()
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            ny, nx = y + dy, x + dx
+            if 0 <= ny < h and 0 <= nx < w and light[ny, nx] and not bg[ny, nx]:
+                bg[ny, nx] = True; q.append((ny, nx))
+    return bg
+
+
+def biggest_component(fg):
+    """남은 얼룩(노이즈)을 버리고 가장 큰 덩어리와 그 근처만"""
+    h, w = fg.shape
+    lab = np.zeros((h, w), np.int32)
+    sizes = {}
+    n = 0
+    for y0 in range(0, h, 2):
+        for x0 in range(0, w, 2):
+            if fg[y0, x0] and not lab[y0, x0]:
+                n += 1
+                q = deque([(y0, x0)]); lab[y0, x0] = n; c = 0
+                while q:
+                    y, x = q.popleft(); c += 1
+                    for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        ny, nx = y + dy, x + dx
+                        if 0 <= ny < h and 0 <= nx < w and fg[ny, nx] and not lab[ny, nx]:
+                            lab[ny, nx] = n; q.append((ny, nx))
+                sizes[n] = c
+    if not sizes:
+        return fg
+    big = max(sizes, key=sizes.get)
+    keep = np.zeros_like(fg)
+    for k, v in sizes.items():
+        if k == big or v > sizes[big] * 0.04:
+            keep |= lab == k
+    return keep
+
+
+def classify(rgb, fg, body_top, body_bot):
+    """픽셀 → 부위 번호 (0 배경, 1 외곽선 …). rgb: HxWx3, fg: 전경 마스크"""
+    h, w, _ = rgb.shape
+    out = np.zeros((h, w), np.uint8)
+    f = rgb.astype(np.float32) / 255
+    mx, mn = f.max(axis=2), f.min(axis=2)
+    v = mx
+    s = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0)
+    r, g, b = f[..., 0], f[..., 1], f[..., 2]
+    # 색상(도)
+    d = np.maximum(mx - mn, 1e-6)
+    hue = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60
+    ys = np.arange(h)[:, None] * np.ones((1, w))
+    rel = (ys - body_top) / max(body_bot - body_top, 1)           # 0 머리끝 … 1 발끝
+
+    orange = (hue > 5) & (hue < 42) & (s > 0.55) & (v > 0.5)
+    skin = (hue > 8) & (hue < 38) & (s > 0.18) & (s <= 0.55) & (v > 0.6)
+    blue = (hue > 195) & (hue < 260) & (s > 0.3)
+    navy = blue & (v < 0.45)
+    shoe_blue = blue & (v >= 0.45)
+    dark = (v < 0.32) & (s < 0.5)
+    white = (s < 0.22) & (v > 0.7)
+
+    out[fg] = 12                                                    # 기본: 신발 흰색
+    out[fg & white] = 12
+    out[fg & skin] = 2
+    out[fg & orange] = 6
+    out[fg & navy] = 9
+    out[fg & shoe_blue] = 13
+    out[fg & dark] = 1
+    # 어두운 덩어리: 윗부분이면 머리카락, 아랫부분이면 무릎보호대, 얇은 선은 외곽선
+    thick = np.asarray(Image.fromarray((fg & dark).astype(np.uint8) * 255).filter(ImageFilter.MinFilter(5))) > 0
+    thick = np.asarray(Image.fromarray(thick.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(5))) > 0
+    out[fg & dark & thick & (rel < 0.28)] = 4
+    out[fg & dark & thick & (rel >= 0.28) & (rel < 0.86)] = 11
+    # 배경이 아닌데 위에서 걸리지 않은 어중간한 색: 가장 가까운 부위로 (오렌지 계열이면 유니폼)
+    rest = fg & (out == 12) & ~white
+    out[rest & (hue > 5) & (hue < 45)] = 6
+    return out
+
+
+def shade(out, rgb):
+    """밝은/그늘 두 단계: 부위 안에서 밝기가 낮은 쪽을 그늘 번호로"""
+    f = rgb.astype(np.float32) / 255
+    v = f.max(axis=2)
+    res = out.copy()
+    for base, dk in ((2, 3), (4, 5), (6, 7), (9, 10), (12, 13)):
+        m = out == base
+        if m.sum() < 8:
+            continue
+        thr = np.percentile(v[m], 38 if base != 4 else 25)
+        res[m & (v < thr)] = dk
+    return res
+
+
+def shrink(idx, w, h):
+    """3배 해상도 인덱스 → 목표 크기 (블록에서 가장 많은 색, 투명이 많으면 투명)"""
+    H, W = idx.shape
+    blk = idx[:h * SS, :w * SS].reshape(h, SS, w, SS).transpose(0, 2, 1, 3).reshape(h, w, SS * SS)
+    res = np.zeros((h, w), np.uint8)
+    for y in range(h):
+        for x in range(w):
+            v = blk[y, x]
+            nz = v[v > 0]
+            if len(nz) * 2 < len(v) - 1:
+                continue
+            res[y, x] = np.bincount(nz).argmax()
+    return res
+
+
+def outline(a):
+    solid = a != 0
+    nb = np.zeros_like(solid)
+    nb[1:, :] |= solid[:-1, :]; nb[:-1, :] |= solid[1:, :]; nb[:, 1:] |= solid[:, :-1]; nb[:, :-1] |= solid[:, 1:]
+    o = a.copy()
+    o[(~solid) & nb] = 1
+    return o
+
+
+def convert_clip(path, scale=None):
+    frames = load_frames(path)
+    rows = []
+    for rgb in frames:
+        bg = bg_mask(rgb)
+        fg = biggest_component(~bg)
+        ys, xs = np.nonzero(fg)
+        rows.append((rgb, fg, ys.min(), ys.max(), xs.min(), xs.max()))
+    if scale is None:
+        # 첫 프레임(서 있는 자세)의 키로 배율을 정한다
+        _, _, y0, y1, _, _ = rows[0]
+        scale = STAND_H / max(y1 - y0 + 1, 1)
+    res = []
+    for rgb, fg, y0, y1, x0, x1 in rows:
+        pad = 4
+        ya, yb, xa, xb = max(0, y0 - pad), min(rgb.shape[0], y1 + 1 + pad), max(0, x0 - pad), min(rgb.shape[1], x1 + 1 + pad)
+        crop = rgb[ya:yb, xa:xb]
+        fgc = fg[ya:yb, xa:xb]
+        # 3배 해상도(최종 크기의 3배)로 크기 변환
+        tw, th = round(crop.shape[1] * scale * SS), round(crop.shape[0] * scale * SS)
+        im = Image.fromarray(crop).resize((max(th and tw, 1), max(th, 1)), Image.LANCZOS)
+        mk = Image.fromarray((fgc * 255).astype(np.uint8)).resize(im.size, Image.LANCZOS)
+        rgb3 = np.asarray(im)
+        fg3 = np.asarray(mk) > 127
+        cls = classify(rgb3, fg3, 0, rgb3.shape[0])
+        cls = shade(cls, rgb3)
+        small = shrink(np.pad(cls, ((0, SS * FH), (0, SS * FW))), FW, FH) if False else None
+        # 프레임 캔버스(3배)에 배치: 가장 낮은 점 = 바닥, 가로는 인물 중심
+        canvas = np.zeros((FH * SS, FW * SS), np.uint8)
+        hh, ww = cls.shape
+        oy = GROUND * SS - hh
+        ox = (FW * SS - ww) // 2
+        ys0, xs0 = max(0, -oy), max(0, -ox)
+        ys1, xs1 = min(hh, FH * SS - oy), min(ww, FW * SS - ox)
+        canvas[oy + ys0:oy + ys1, ox + xs0:ox + xs1] = cls[ys0:ys1, xs0:xs1]
+        res.append(outline(shrink(canvas, FW, FH)))
+    return res
+
+
+PAL = [(0, 0, 0), (26, 20, 30), (241, 199, 165), (210, 160, 125), (42, 29, 26), (24, 16, 14), (230, 74, 131),
+       (170, 45, 90), (255, 255, 255), (28, 28, 40), (16, 16, 24), (60, 60, 70), (240, 240, 240), (170, 170, 180),
+       (20, 14, 30), (255, 255, 255)]
+
+
+def preview(clips, path, sc=2, step=3):
+    n = max(len(v) for v in clips.values())
+    cols = (n + step - 1) // step
+    W = Image.new("RGB", (cols * (FW + 2) * sc, len(clips) * (FH + 2) * sc), (90, 110, 90))
+    for r, (name, fr) in enumerate(clips.items()):
+        for c, i in enumerate(range(0, len(fr), step)):
+            a = fr[i]
+            im = Image.fromarray(np.array(PAL, np.uint8)[a]).resize((FW * sc, FH * sc), Image.NEAREST)
+            mk = Image.fromarray((a > 0).astype(np.uint8) * 255).resize((FW * sc, FH * sc), Image.NEAREST)
+            W.paste(im, (c * (FW + 2) * sc, r * (FH + 2) * sc), mk)
+    W.save(path)
+
+
+if __name__ == "__main__":
+    inc = os.path.join(ROOT, "art/anim")
+    names = [f[:-4] for f in sorted(os.listdir(inc)) if f.startswith("anim_") and f.endswith(".gif")]
+    clips = {n: convert_clip(os.path.join(inc, n + ".gif")) for n in names}
+    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "gfx/anim_preview.png")
+    preview(clips, out)
+    print("클립", {n: len(v) for n, v in clips.items()}, "→", out)
