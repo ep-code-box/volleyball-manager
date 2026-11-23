@@ -9,9 +9,13 @@ FILES = ["story/ep1.txt"]
 OPS = ["SAY", "BG", "TITLE", "SHOW", "HIDE", "CHOICE", "OPT", "JUMP", "IF", "HUB", "MATCH", "END", "RETURN", "DO"]
 BGS = {"black": "BG_BLACK", "gym": "BG_GYM", "office": "BG_OFFICE", "locker": "BG_LOCKER", "court": "BG_COURT", "night": "BG_NIGHT"}
 SIDES = {"L": 0, "R": 1, "C": 2, "X": 3, "all": 255}
-EXPR = {"기본": "FR_IDLE0", "웃음": "FR_CHEER1", "신남": "FR_CHEER2", "기쁨": "FR_CHEER0", "슬픔": "FR_SAD1",
-        "좌절": "FR_SAD0", "결의": "FR_READY0", "놀람": "FR_DIGHIGH0", "진지": "FR_IDLE1", "토스": "FR_SET1",
-        "서브": "FR_FTOSS", "리시브": "FR_PASS1", "스파이크": "FR_HIT", "블로킹": "FR_BLOCK1", "달리기": "FR_RUN2"}
+# 표정 이름 → (스프라이트 프레임, 얼굴 컷 표정)
+EXPR = {"기본": ("FR_IDLE0", "PE_NEUTRAL"), "웃음": ("FR_CHEER1", "PE_SMILE"), "신남": ("FR_CHEER2", "PE_SMILE"),
+        "기쁨": ("FR_CHEER0", "PE_SMILE"), "슬픔": ("FR_SAD1", "PE_SAD"), "좌절": ("FR_SAD0", "PE_SAD"),
+        "결의": ("FR_READY0", "PE_FIERCE"), "놀람": ("FR_DIGHIGH0", "PE_SURPRISE"), "진지": ("FR_IDLE1", "PE_NEUTRAL"),
+        "화남": ("FR_READY1", "PE_ANGRY"), "토스": ("FR_SET1", "PE_FIERCE"), "서브": ("FR_FTOSS", "PE_FIERCE"),
+        "리시브": ("FR_PASS1", "PE_FIERCE"), "스파이크": ("FR_HIT", "PE_FIERCE"), "블로킹": ("FR_BLOCK1", "PE_FIERCE"),
+        "달리기": ("FR_RUN2", "PE_NEUTRAL")}
 ATTRS = ["서브파워", "서브정확", "리시브", "토스", "스파이크", "테크닉", "블로킹", "리딩", "디그", "점프", "스피드",
          "체력", "판단", "클러치", "안정성"]
 OPPS = {"hanbit": "OPP_HANBIT", "pro": "OPP_PRO"}
@@ -94,7 +98,7 @@ def main():
                     if name not in char_idx:
                         raise Err(f"{ln}: 모르는 인물 '{name}' (@char 먼저)")
                     if not os.path.exists(os.path.join(ROOT, "portraits/raw", key + ".png")):
-                        raise Err(f"{ln}: portraits/raw/{key}.png 가 없다")
+                        raise Err(f"{ln}: portraits/raw/{key}.png (기본 표정)가 없다")
                     portraits[char_idx[name]] = key
                 elif cmd == "label":
                     if rest in labels:
@@ -107,7 +111,9 @@ def main():
                     op("TITLE", s=t1.strip(), s2=t2.strip())
                 elif cmd == "show":
                     w = rest.split()
-                    op("SHOW", SIDES[w[0]], who(w[1], ln), s=EXPR[w[2]] if len(w) > 2 else "FR_IDLE0")
+                    if len(w) > 2 and w[2] not in EXPR:
+                        raise Err(f"{ln}: 모르는 표정 '{w[2]}'")
+                    op("SHOW", SIDES[w[0]], who(w[1], ln), s=EXPR[w[2]] if len(w) > 2 else EXPR["기본"])
                 elif cmd == "hide":
                     op("HIDE", SIDES[rest])
                 elif cmd == "goto":
@@ -184,7 +190,7 @@ def main():
     h = ["// 자동 생성: tools/mkstory.py (story/*.txt)", "#pragma once", "#include <stdint.h>", "",
          "enum { " + ", ".join("SO_" + o for o in OPS) + " };",
          "// op, a, b, c(대상 라벨), d, e: 명령마다 뜻이 다르다 (story.c 참고)",
-         "typedef struct { uint8_t op, a, b; int16_t c, d, e; const char *s; uint8_t f; } SOp;",
+         "typedef struct { uint8_t op, a, b; int16_t c, d, e; const char *s; uint8_t f, g; } SOp;   // f 스프라이트 프레임, g 얼굴 컷 표정",
          "typedef struct { uint8_t kind, who, attr; int16_t val; } SEff;   // kind 0 자신감(x100) 1 능력치 2 피로 3 플래그",
          "typedef struct { const char *name; int8_t kind, idx, portrait; } SChar;   // kind -1 감독 -2 스태프 0 우리 1 상대, portrait -1 없음",
          "typedef struct { uint8_t chr, n; int16_t op; } STalk;",
@@ -202,16 +208,16 @@ def main():
             # 열거형 이름은 a 에 넣는다
             c.append(f"    {{SO_{name}, {s}, 0, {cc}, {d}, {e}, 0, 0}},")
         elif name == "SHOW":
-            c.append(f"    {{SO_{name}, {a}, {b}, 0, 0, 0, 0, {s}}},")
+            c.append(f"    {{SO_{name}, {a}, {b}, 0, 0, 0, 0, {s[0]}, {s[1]}}},")
         elif name == "SAY":
-            c.append(f"    {{SO_{name}, {a}, {1 if s2 else 0}, 0, 0, 0, {cstr(s)}, {s2 or 0}}},")
+            c.append(f"    {{SO_{name}, {a}, {1 if s2 else 0}, 0, 0, 0, {cstr(s)}, {s2[0] if s2 else 0}, {s2[1] if s2 else 0}}},")
         elif name == "TITLE":
             c.append(f"    {{SO_{name}, 0, 0, 0, 0, 0, {cstr(s + chr(1) + s2)}, 0}},")
         else:
             c.append(f"    {{SO_{name}, {a}, {b}, {cc}, {d}, {e}, {cstr(s) if s else 0}, 0}},")
     c.append("};")
     c.append("const SEff STORY_EFFS[] = {" + "".join(f"{{{k}, {w}, {at}, {v}}}, " for k, w, at, v in effs) + "{0, 0, 0, 0}};")
-    c.append("const SChar STORY_CHARS[] = {" + "".join(f"{{{cstr(n)}, {k}, {ix}, {('PT_' + portraits[i].upper()) if i in portraits else -1}}}, " for i, (n, k, ix) in enumerate(chars)) + "};")
+    c.append("const SChar STORY_CHARS[] = {" + "".join(f"{{{cstr(n)}, {k}, {ix}, {('PTC_' + portraits[i].upper()) if i in portraits else -1}}}, " for i, (n, k, ix) in enumerate(chars)) + "};")
     c.append("const char *const STORY_FLAGS[] = {" + "".join(cstr(f) + ", " for f in flags) + "0};")
     c.append("const STalk STORY_TALKS[] = {" + "".join(f"{{{ch}, {n}, {ix}}}, " for ch, n, ix in talks) + "{0, 0, 0}};")
     open(os.path.join(ROOT, "source/story_data.h"), "w").write("\n".join(h) + "\n")

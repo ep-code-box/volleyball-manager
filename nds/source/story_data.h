@@ -4,7 +4,7 @@
 
 enum { SO_SAY, SO_BG, SO_TITLE, SO_SHOW, SO_HIDE, SO_CHOICE, SO_OPT, SO_JUMP, SO_IF, SO_HUB, SO_MATCH, SO_END, SO_RETURN, SO_DO };
 // op, a, b, c(대상 라벨), d, e: 명령마다 뜻이 다르다 (story.c 참고)
-typedef struct { uint8_t op, a, b; int16_t c, d, e; const char *s; uint8_t f; } SOp;
+typedef struct { uint8_t op, a, b; int16_t c, d, e; const char *s; uint8_t f, g; } SOp;   // f 스프라이트 프레임, g 얼굴 컷 표정
 typedef struct { uint8_t kind, who, attr; int16_t val; } SEff;   // kind 0 자신감(x100) 1 능력치 2 피로 3 플래그
 typedef struct { const char *name; int8_t kind, idx, portrait; } SChar;   // kind -1 감독 -2 스태프 0 우리 1 상대, portrait -1 없음
 typedef struct { uint8_t chr, n; int16_t op; } STalk;

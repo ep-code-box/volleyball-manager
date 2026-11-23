@@ -8,6 +8,7 @@
 #include "story.h"
 #include "story_data.h"
 #include "sprite_data.h"
+#include "portrait_data.h"
 #include "view.h"
 #include "ui.h"
 
@@ -39,7 +40,7 @@ static struct {
     const char *choice_prompt;
     bool title_on;
     const char *title;
-    int slot_chr[STAGE_MAX], slot_frame[STAGE_MAX];
+    int slot_chr[STAGE_MAX], slot_frame[STAGE_MAX], slot_emo[STAGE_MAX];
     char fx[96];
     int fx_t;
     // 지난 대사 (아래 화면)
@@ -129,7 +130,13 @@ static void stage_refresh(void) {
     }
     for (int k = 0; k < 2; k++) {
         int ci = pside[k];
-        view_stage_portrait(k, ci < 0 ? -1 : STORY_CHARS[ci].portrait, ci >= 0 && (S.spk == 255 || S.spk == ci || S.title_on));
+        int img = -1;
+        if (ci >= 0) {   // 이 자리의 표정 이미지
+            int emo = PE_NEUTRAL;
+            for (int i = 0; i < STAGE_MAX; i++) if (S.slot_chr[i] == ci) emo = S.slot_emo[i];
+            img = PORTRAIT_OF[STORY_CHARS[ci].portrait][emo];
+        }
+        view_stage_portrait(k, img, ci >= 0 && (S.spk == 255 || S.spk == ci || S.title_on));
     }
 }
 
@@ -193,7 +200,7 @@ static void start_say(const SOp *o) {
     S.text_len = u8_len(o->s);
     S.shown = 0;
     if (o->b && o->a != 255)   // 표정 바꾸기: 무대에 서 있으면
-        for (int i = 0; i < STAGE_MAX; i++) if (S.slot_chr[i] == o->a) S.slot_frame[i] = o->f;
+        for (int i = 0; i < STAGE_MAX; i++) if (S.slot_chr[i] == o->a) { S.slot_frame[i] = o->f; S.slot_emo[i] = o->g; }
     stage_refresh();
 }
 
@@ -206,7 +213,7 @@ static void run(void) {
         case SO_BG: view_stage_bg(o->a); S.pc++; break;
         case SO_TITLE: S.title = o->s; S.title_on = true; S.text = 0; S.pc++; stage_refresh(); return;
         case SO_SHOW:
-            if (o->a < STAGE_MAX) { S.slot_chr[o->a] = o->b; S.slot_frame[o->a] = o->f; }
+            if (o->a < STAGE_MAX) { S.slot_chr[o->a] = o->b; S.slot_frame[o->a] = o->f; S.slot_emo[o->a] = o->g; }
             S.pc++;
             break;
         case SO_HIDE:

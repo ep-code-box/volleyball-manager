@@ -5,7 +5,9 @@
 규격
   - 원본: 세로로 긴 상반신 이미지 (권장 512x640). 위쪽 기준으로 112x136 에 맞춰 자른다 → 얼굴을 위쪽 가운데에 둔다
   - 인물마다 팔레트 96색 (한 화면에 두 명까지: 팔레트 번호 64~159, 160~255)
-  - 이름 규칙: 파일 이름(영문 소문자·숫자) → 열거형 PT_이름(대문자). 대본에서는 `@portrait 이름 = 파일이름`
+  - 파일 이름: `인물.png` = 기본 표정, `인물_표정.png` = 그 표정. 인물·표정은 영문 소문자·숫자
+    표정: neutral(기본) smile(웃음) sad(슬픔) fierce(결의) surprise(놀람) angry(화남). 없는 표정은 기본으로 대신한다
+  - 대본에서는 `@portrait 이름 = 인물` → 대사의 `[웃음]` 등이 표정 이미지로 바뀐다
 """
 import os, re, sys
 from PIL import Image
@@ -13,6 +15,7 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = os.path.join(ROOT, "portraits/raw")
 PW, PH, NC = 112, 136, 96
+EMOS = ["neutral", "smile", "sad", "fierce", "surprise", "angry"]
 
 
 def c15(r, g, b):
@@ -32,25 +35,39 @@ def convert(path):
 
 
 def main():
-    names = sorted(f[:-4] for f in os.listdir(RAW) if f.endswith(".png")) if os.path.isdir(RAW) else []
-    for n in names:
-        if not re.fullmatch(r"[a-z0-9]+", n):
-            sys.exit(f"초상 파일 이름은 영문 소문자·숫자만: {n}.png")
-    if not names:
+    files = sorted(f[:-4] for f in os.listdir(RAW) if f.endswith(".png")) if os.path.isdir(RAW) else []
+    if not files:
         sys.exit("portraits/raw/ 에 초상이 없다 (portraits/gen.sh 로 만든다)")
+    chars = {}     # 인물 → {표정: 파일}
+    for n in files:
+        if not re.fullmatch(r"[a-z0-9]+(_[a-z]+)?", n):
+            sys.exit(f"초상 파일 이름은 `인물.png` 또는 `인물_표정.png` (영문 소문자·숫자): {n}.png")
+        ch, _, emo = n.partition("_")
+        emo = emo or "neutral"
+        if emo not in EMOS:
+            sys.exit(f"모르는 표정 '{emo}' ({n}.png). 가능: {', '.join(EMOS)}")
+        chars.setdefault(ch, {})[emo] = n
+    for ch, d in chars.items():
+        if "neutral" not in d:
+            sys.exit(f"{ch}: 기본 표정 {ch}.png 가 없다")
+    names = sorted(chars)
+    images = [(ch, emo, chars[ch][emo]) for ch in names for emo in EMOS if emo in chars[ch]]
     h = ["// 자동 생성: tools/mkportrait.py (portraits/raw/*.png)", "#pragma once", "#include <stdint.h>", "",
-         f"#define PT_W {PW}", f"#define PT_H {PH}", f"#define PT_NCOL {NC}", "enum {"]
-    h += [f"    PT_{n.upper()}," for n in names] + ["    PT_COUNT", "};",
-                                                     "extern const uint8_t PORTRAIT_PIX[PT_COUNT][PT_W * PT_H];",
-                                                     "extern const uint16_t PORTRAIT_PAL[PT_COUNT][PT_NCOL];"]
+         f"#define PT_W {PW}", f"#define PT_H {PH}", f"#define PT_NCOL {NC}",
+         "enum { " + ", ".join("PE_" + e.upper() for e in EMOS) + ", PE_COUNT };   // 표정", "enum {   // 인물"]
+    h += [f"    PTC_{n.upper()}," for n in names] + ["    PTC_COUNT", "};", "enum {   // 이미지 (인물 × 표정)"]
+    h += [f"    PT_{ch.upper()}_{emo.upper()}," for ch, emo, _ in images] + ["    PT_COUNT", "};",
+          "extern const int16_t PORTRAIT_OF[PTC_COUNT][PE_COUNT];   // 인물·표정 → 이미지 번호 (없는 표정은 기본)",
+          "extern const uint8_t PORTRAIT_PIX[PT_COUNT][PT_W * PT_H];",
+          "extern const uint16_t PORTRAIT_PAL[PT_COUNT][PT_NCOL];"]
     c = ["// 자동 생성: tools/mkportrait.py", '#include "portrait_data.h"', "",
          "const uint8_t PORTRAIT_PIX[PT_COUNT][PT_W * PT_H] __attribute__((aligned(4))) = {"]
     pals, previews = [], []
-    for n in names:
-        pix, pal, prev = convert(os.path.join(RAW, n + ".png"))
+    for ch, emo, fn in images:
+        pix, pal, prev = convert(os.path.join(RAW, fn + ".png"))
         pals.append(pal)
         previews.append(prev)
-        c.append("    {  // " + n)
+        c.append(f"    {{  // {fn}")
         for k in range(0, len(pix), 40):
             c.append("        " + ",".join(str(v) for v in pix[k:k + 40]) + ",")
         c.append("    },")
@@ -59,14 +76,19 @@ def main():
     for pal in pals:
         c.append("    {" + ",".join(str(v) for v in pal) + "},")
     c.append("};")
+    idx = {(ch, emo): i for i, (ch, emo, _) in enumerate(images)}
+    c.append("const int16_t PORTRAIT_OF[PTC_COUNT][PE_COUNT] = {")
+    for ch in names:
+        c.append("    {" + ",".join(str(idx.get((ch, e), idx[(ch, "neutral")])) for e in EMOS) + "},")
+    c.append("};")
     open(os.path.join(ROOT, "source/portrait_data.h"), "w").write("\n".join(h) + "\n")
     open(os.path.join(ROOT, "source/portrait_data.c"), "w").write("\n".join(c) + "\n")
-    sheet = Image.new("RGB", (len(names) * (PW + 4), PH), (30, 30, 30))
+    sheet = Image.new("RGB", (len(images) * (PW + 4), PH), (30, 30, 30))
     for i, p in enumerate(previews):
         sheet.paste(p, (i * (PW + 4), 0))
     os.makedirs(os.path.join(ROOT, "gfx"), exist_ok=True)
     sheet.save(os.path.join(ROOT, "gfx/portraits_preview.png"))
-    print(f"초상 {len(names)}명: {', '.join(names)}")
+    print(f"초상 인물 {len(names)}명, 이미지 {len(images)}장: " + ", ".join(f"{ch}({'/'.join(d)})" for ch, d in sorted(chars.items())))
 
 
 if __name__ == "__main__":
