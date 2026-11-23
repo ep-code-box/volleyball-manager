@@ -1114,7 +1114,7 @@ static void draw_player(int t, int pi) {
     r3_sprite(q, u0, v0, u1, v0 + SPR_H, pal, 31);
     r3_sprite_bank(0);
     // 헤어 장식 (포니테일·똥머리·긴 묶음): 머리 중심에 붙이고 고개 각도만큼 돌린다
-    if (d->hair_style) {
+    if (d->hair_style && !SPR_BUILTIN_HAIR) {
         float hx = flip ? SPR_W - fr->hx : fr->hx;
         V2 hc = v2(left + hx * s, top + fr->hy * s);
         float ang = (fr->ha * 0.0174533f + st->hair_a) * (flip ? -1.0f : 1.0f);
@@ -1682,7 +1682,7 @@ static void stage_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
         r3_sprite_bank(slot_bank(slot));
         r3_sprite(q, u0, v0, u1, v0 + SPR_H, pal, 31);
         r3_sprite_bank(0);
-        if (d->hair_style) {
+        if (d->hair_style && !SPR_BUILTIN_HAIR) {
             float hx = a->flip ? SPR_W - fr->hx : fr->hx;
             V2 hc = v2(left + hx * s, top + fr->hy * s);
             float ang = (fr->ha * 0.0174533f + sinf(stage_t * 1.7f + i) * 0.08f) * (a->flip ? -1.0f : 1.0f);

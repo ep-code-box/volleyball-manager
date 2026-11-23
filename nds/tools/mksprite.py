@@ -264,20 +264,35 @@ PREVIEW_PAL = [
 ]
 
 
-SRC = os.environ.get("SPRITE_SRC", "blender")      # blender: Mixamo+Blender 렌더 / sdf: 입체 도형 렌더
+SRC = os.environ.get("SPRITE_SRC", "anim")      # blender: Mixamo+Blender 렌더 / sdf: 입체 도형 렌더
 
 
 def main():
     sheet = Image.new("P", (TW, TH), 0)
     table = []
     bl = None
-    if SRC == "blender":
+    an = {}
+    if SRC == "anim":   # Gemini 동작 클립 우선, 표에 없는 프레임은 Blender(VRoid)로
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import mkanim, anim_frames
+        clips = {}
+        for nm, (clip, idx, mode) in anim_frames.ANIM.items():
+            if clip not in clips:
+                clips[clip] = mkanim.convert_clip(os.path.join(ROOT, "art/anim", f"anim_{clip}.gif"))
+            a = clips[clip][idx]
+            im = Image.new("P", (FW, FH), 0)
+            im.putdata(a.ravel().tolist())
+            nx, ny = mkanim.hand_xy(a, mode)
+            an[nm] = (im, (FW // 2, 20, 0, FW // 2, nx, ny))
+    if SRC in ("blender", "anim"):
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "blender"))
         import build
         bl = build.render_all()
         build.preview(bl, os.path.join(ROOT, "gfx/blender_preview.png"))
     for i, (name, p) in enumerate(FRAMES):
-        if bl is not None:
+        if name in an:
+            im, (hx, hy, ha, fx, nx, ny) = an[name]
+        elif bl is not None:
             im, (hx, hy, ha, fx, nx, ny) = bl[name]
         else:
             im, (hx, hy, ha, fx, nx, ny) = draw_frame(p)
@@ -316,7 +331,7 @@ def main():
          "extern const uint8_t SPR_HAIR[];     // 64x16 (헤어 장식 4종)",
          "extern const SprFrame SPR_FRAMES[];",
          f"#define SPR_W {FW}", f"#define SPR_H {FH}", f"#define SPR_GROUND {GROUND}",
-         f"#define SPR_BYTES {FW * FH // 2}", f"#define SPR_STAND_H {stand_h}.0f   // IDLE0 서 있는 키(텍셀)", "", "enum {"]
+         f"#define SPR_BYTES {FW * FH // 2}", "#define SPR_BUILTIN_HAIR 1   // 그림에 머리카락이 들어 있다: 머리 장식 타일을 얹지 않는다", f"#define SPR_STAND_H {stand_h}.0f   // IDLE0 서 있는 키(텍셀)", "", "enum {"]
     for name, *_ in table:
         h.append(f"    FR_{name},")
     h += ["    FR_COUNT", "};"]

@@ -192,7 +192,8 @@ def convert_clip(path, scale=None):
         canvas = np.zeros((FH * SS, FW * SS), np.uint8)
         hh, ww = cls.shape
         oy = GROUND * SS - hh
-        ox = (FW * SS - ww) // 2
+        cxs = np.nonzero(cls > 0)[1]
+        ox = FW * SS // 2 - int(cxs.mean())      # 몸의 무게중심이 칸 가운데에 오게 (프레임마다 몸이 흔들리지 않는다)
         ys0, xs0 = max(0, -oy), max(0, -ox)
         ys1, xs1 = min(hh, FH * SS - oy), min(ww, FW * SS - ox)
         canvas[oy + ys0:oy + ys1, ox + xs0:ox + xs1] = cls[ys0:ys1, xs0:xs1]
@@ -203,6 +204,18 @@ def convert_clip(path, scale=None):
 PAL = [(0, 0, 0), (26, 20, 30), (241, 199, 165), (210, 160, 125), (42, 29, 26), (24, 16, 14), (230, 74, 131),
        (170, 45, 90), (255, 255, 255), (28, 28, 40), (16, 16, 24), (60, 60, 70), (240, 240, 240), (170, 170, 180),
        (20, 14, 30), (255, 255, 255)]
+
+
+def hand_xy(a, mode):
+    """공 닿는 손의 위치 (프레임 좌표). forward: 가장 오른쪽 덩어리, up: 가장 위 덩어리"""
+    ys, xs = np.nonzero(a > 1)
+    if len(ys) == 0:
+        return FW // 2, FH // 2
+    if mode == "up":
+        m = ys <= ys.min() + 4
+        return int(xs[m].mean()), int(ys.min() + 2)
+    m = xs >= xs.max() - 5
+    return int(xs.max() - 2), int(ys[m].mean())
 
 
 def preview(clips, path, sc=2, step=3):

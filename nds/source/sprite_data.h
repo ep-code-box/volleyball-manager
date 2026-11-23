@@ -10,7 +10,8 @@ extern const SprFrame SPR_FRAMES[];
 #define SPR_H 112
 #define SPR_GROUND 108
 #define SPR_BYTES 5376
-#define SPR_STAND_H 87.0f   // IDLE0 서 있는 키(텍셀)
+#define SPR_BUILTIN_HAIR 1   // 그림에 머리카락이 들어 있다: 머리 장식 타일을 얹지 않는다
+#define SPR_STAND_H 93.0f   // IDLE0 서 있는 키(텍셀)
 
 enum {
     FR_IDLE0,
