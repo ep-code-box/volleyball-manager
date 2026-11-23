@@ -29,6 +29,7 @@ void view_stage_off(void);
 bool view_stage_active(void);
 void view_stage_bg(int bg);
 void view_stage_actor(int i, int team, int pi, int frame, int frame2, float x, float scale, bool flip, bool lit);
+void view_stage_portrait(int side, int id, bool lit);   // side 0 왼쪽 / 1 오른쪽, id -1 = 없음 (얼굴 컷)
 void view_stage_hide(int i);   // -1: 모두
 void view_stage_tick(float dt);
 bool view_cut_enabled(void);

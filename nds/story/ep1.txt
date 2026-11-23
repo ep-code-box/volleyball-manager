@@ -1,6 +1,7 @@
 # 스파이크 매니저 — 스토리 1화 대본
 # 문법 (tools/mkstory.py 가 source/story_data.c 로 바꾼다)
 #   @char 이름 = coach | staff | ours 번호 | opp 번호     인물 (번호 = 팀 명단 순서)
+#   @portrait 이름 = 파일   인물 얼굴 컷 (portraits/raw/파일.png). 없으면 스프라이트 상반신
 #   @bg gym | office | locker | court | night | black    배경
 #   @title 큰 제목|작은 제목                              제목 카드
 #   @show L|R|C|X 이름 [표정]   /  @hide L|R|C|X|all       인물 세우기·내리기
@@ -25,6 +26,9 @@
 @char 하늘 = ours 6
 @char 하윤 = opp 1
 @char 가람 = opp 0
+@portrait 은비 = eunbi
+@portrait 세아 = sea
+@portrait 감독 = coach
 
 @label start
 @bg office

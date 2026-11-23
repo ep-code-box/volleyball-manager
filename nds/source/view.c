@@ -6,6 +6,7 @@
 #include "sprite_data.h"
 #include "ui.h"
 #include "view.h"
+#include "portrait.h"
 
 #define W 256.0f
 #define H 192.0f
@@ -1426,6 +1427,8 @@ void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
 typedef struct { bool on, lit; int team, pi, frame, frame2; float x, scale; bool flip; } Actor;
 static Actor actors[STAGE_MAX];
 static int stage_bg = -1, stage_bg_drawn = -2;
+static int pt_id[2] = {-1, -1};
+static bool pt_lit[2];
 static float stage_t;
 static Player coach_look, staff_look;
 
@@ -1475,8 +1478,9 @@ void view_stage_actor(int i, int team, int pi, int frame, int frame2, float x, f
         r3_pal_upload(pals, 32);
     }
 }
+void view_stage_portrait(int side, int id, bool lit) { if (side == 0 || side == 1) { pt_id[side] = id; pt_lit[side] = lit; } }
 void view_stage_hide(int i) {
-    if (i < 0) { for (int k = 0; k < STAGE_MAX; k++) actors[k].on = false; return; }
+    if (i < 0) { for (int k = 0; k < STAGE_MAX; k++) actors[k].on = false; pt_id[0] = pt_id[1] = -1; return; }
     if (i < STAGE_MAX) actors[i].on = false;
 }
 void view_stage_tick(float dt) { stage_t += dt; }
@@ -1534,7 +1538,18 @@ static void stage_background(Canvas *c, int bg) {
 }
 
 static void stage_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
-    if (stage_bg != stage_bg_drawn) { stage_background(crowd, stage_bg); *crowd_dirty = true; stage_bg_drawn = stage_bg; }
+    int sig = stage_bg | ((pt_id[0] + 1) << 4) | (pt_lit[0] << 10) | ((pt_id[1] + 1) << 11) | (pt_lit[1] << 17);
+    if (sig != stage_bg_drawn) {   // 배경 + 얼굴 컷은 바뀔 때만 다시 그린다
+        stage_background(crowd, stage_bg);
+        static const int PX[2] = {6, 138}, BASE[2] = {PT_BASE0, PT_BASE1};
+        for (int k = 0; k < 2; k++)
+            if (pt_id[k] >= 0) {
+                portrait_pal(pt_id[k], BASE[k], pt_lit[k] ? 100 : 50);
+                portrait_blit(crowd, pt_id[k], PX[k], 4, BASE[k], pt_lit[k]);
+            }
+        *crowd_dirty = true;
+        stage_bg_drawn = sig;
+    }
     cv_clear(hud, C_CLEAR);
     r3_begin();
     for (int i = 0; i < STAGE_MAX; i++) {

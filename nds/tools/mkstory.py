@@ -29,6 +29,7 @@ class Err(Exception):
 
 def main():
     chars, char_idx, flags = [], {}, []
+    portraits = {}   # 인물 번호 → 초상 파일 이름
     ops, effs, labels, fixups = [], [], {}, []   # fixups: (op index, field, label, 줄)
 
     def flag_id(n):
@@ -88,6 +89,13 @@ def main():
                     kind = {"coach": -1, "staff": -2, "ours": 0, "opp": 1}[w[0]]
                     char_idx[name] = len(chars)
                     chars.append((name, kind, int(w[1]) if len(w) > 1 else 0))
+                elif cmd == "portrait":
+                    name, key = [x.strip() for x in rest.split("=")]
+                    if name not in char_idx:
+                        raise Err(f"{ln}: 모르는 인물 '{name}' (@char 먼저)")
+                    if not os.path.exists(os.path.join(ROOT, "portraits/raw", key + ".png")):
+                        raise Err(f"{ln}: portraits/raw/{key}.png 가 없다")
+                    portraits[char_idx[name]] = key
                 elif cmd == "label":
                     if rest in labels:
                         raise Err(f"{ln}: 라벨 중복 '{rest}'")
@@ -178,7 +186,7 @@ def main():
          "// op, a, b, c(대상 라벨), d, e: 명령마다 뜻이 다르다 (story.c 참고)",
          "typedef struct { uint8_t op, a, b; int16_t c, d, e; const char *s; uint8_t f; } SOp;",
          "typedef struct { uint8_t kind, who, attr; int16_t val; } SEff;   // kind 0 자신감(x100) 1 능력치 2 피로 3 플래그",
-         "typedef struct { const char *name; int8_t kind, idx; } SChar;     // kind -1 감독 -2 스태프 0 우리 1 상대",
+         "typedef struct { const char *name; int8_t kind, idx, portrait; } SChar;   // kind -1 감독 -2 스태프 0 우리 1 상대, portrait -1 없음",
          "typedef struct { uint8_t chr, n; int16_t op; } STalk;",
          "extern const SOp STORY_OPS[];", "extern const SEff STORY_EFFS[];", "extern const SChar STORY_CHARS[];",
          "extern const char *const STORY_FLAGS[];", "extern const STalk STORY_TALKS[];",
@@ -186,7 +194,7 @@ def main():
          f"#define STORY_NTALKS {len(talks)}", f"#define STORY_START {labels.get('start', 0)}"]
     for i, f in enumerate(flags):
         h.append(f"#define SFLAG_{i} {i}   // {f}")
-    c = ["// 자동 생성: tools/mkstory.py (story/*.txt)", '#include "story_data.h"', '#include "sprite_data.h"',
+    c = ["// 자동 생성: tools/mkstory.py (story/*.txt)", '#include "story_data.h"', '#include "sprite_data.h"', '#include "portrait_data.h"',
          '#include "view.h"', '#include "common.h"', "", "const SOp STORY_OPS[] = {"]
     for o in ops:
         name, a, b, cc, d, e, s, s2 = o
@@ -203,7 +211,7 @@ def main():
             c.append(f"    {{SO_{name}, {a}, {b}, {cc}, {d}, {e}, {cstr(s) if s else 0}, 0}},")
     c.append("};")
     c.append("const SEff STORY_EFFS[] = {" + "".join(f"{{{k}, {w}, {at}, {v}}}, " for k, w, at, v in effs) + "{0, 0, 0, 0}};")
-    c.append("const SChar STORY_CHARS[] = {" + "".join(f"{{{cstr(n)}, {k}, {ix}}}, " for n, k, ix in chars) + "};")
+    c.append("const SChar STORY_CHARS[] = {" + "".join(f"{{{cstr(n)}, {k}, {ix}, {('PT_' + portraits[i].upper()) if i in portraits else -1}}}, " for i, (n, k, ix) in enumerate(chars)) + "};")
     c.append("const char *const STORY_FLAGS[] = {" + "".join(cstr(f) + ", " for f in flags) + "0};")
     c.append("const STalk STORY_TALKS[] = {" + "".join(f"{{{ch}, {n}, {ix}}}, " for ch, n, ix in talks) + "{0, 0, 0}};")
     open(os.path.join(ROOT, "source/story_data.h"), "w").write("\n".join(h) + "\n")

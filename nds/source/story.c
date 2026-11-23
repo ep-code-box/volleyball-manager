@@ -42,6 +42,9 @@ static struct {
     int slot_chr[STAGE_MAX], slot_frame[STAGE_MAX];
     char fx[96];
     int fx_t;
+    // 지난 대사 (아래 화면)
+    struct { uint8_t spk; char text[100]; } hist[12];
+    int nhist;
     // 허브
     int week, weeks, hub_target, win_target, lose_target;
     bool trained, talked, analyzed, in_talk;
@@ -62,7 +65,7 @@ static struct {
 static bool dirty = true;
 
 bool story_take_dirty(void) {
-    bool d = dirty || S.toast_t > 0 || S.fx_t > 0 || (S.mode == MODE_SCENE && !S.choice_on && S.text && S.shown < S.text_len);
+    bool d = dirty || S.toast_t > 0 || S.fx_t > 0;
     dirty = false;
     return d;
 }
@@ -110,13 +113,23 @@ static const float SLOT_X[STAGE_MAX] = {66, 190, 128, 128};
 #define ACTOR_SCALE 2.3f
 
 static void stage_refresh(void) {
+    int pside[2] = {-1, -1};   // 얼굴 컷: 왼쪽·오른쪽에 설 인물
     for (int i = 0; i < STAGE_MAX; i++) {
         int ci = S.slot_chr[i];
         if (ci < 0) { view_stage_hide(i); continue; }
         const SChar *c = &STORY_CHARS[ci];
-        int team = c->kind == -1 ? STAGE_COACH : (c->kind == -2 ? STAGE_STAFF : c->kind);
         bool lit = S.spk == 255 || S.spk == ci || S.title_on;
+        if (c->portrait >= 0) {   // 초상이 있으면 얼굴 컷 (L = 왼쪽, 나머지 = 오른쪽)
+            pside[i == 0 ? 0 : 1] = ci;
+            view_stage_hide(i);
+            continue;
+        }
+        int team = c->kind == -1 ? STAGE_COACH : (c->kind == -2 ? STAGE_STAFF : c->kind);
         view_stage_actor(i, team, c->idx, S.slot_frame[i], -1, SLOT_X[i], ACTOR_SCALE, i == 1, lit);
+    }
+    for (int k = 0; k < 2; k++) {
+        int ci = pside[k];
+        view_stage_portrait(k, ci < 0 ? -1 : STORY_CHARS[ci].portrait, ci >= 0 && (S.spk == 255 || S.spk == ci || S.title_on));
     }
 }
 
@@ -165,7 +178,16 @@ static void enter_hub(void);
 static void start_match(int opp);
 static void go_title(void);
 
+static void hist_push(int spk, const char *text) {
+    if (!text || !text[0]) return;
+    if (S.nhist == 12) { memmove(&S.hist[0], &S.hist[1], sizeof(S.hist[0]) * 11); S.nhist--; }
+    S.hist[S.nhist].spk = (uint8_t)spk;
+    snprintf(S.hist[S.nhist].text, sizeof(S.hist[0].text), "%.*s", u8_bytes(text, 30), text);
+    S.nhist++;
+}
+
 static void start_say(const SOp *o) {
+    if (S.text) hist_push(S.spk, S.text);
     S.spk = o->a;
     S.text = o->s;
     S.text_len = u8_len(o->s);
@@ -562,19 +584,23 @@ static void header(Canvas *c, const char *s) {
     cv_text(c, &FONT_COND, 4, 2, s, C_GOLD, 248);
 }
 
-static void draw_dialog(Canvas *c) {
+// 위 화면 대사 창 (HUD 레이어): 얼굴 컷 아래, 이름표 + 3줄
+static void draw_dialog_top(Canvas *c) {
+    const int Y = 136;
     if (S.fx[0]) {
-        cv_rect(c, 4, 84, 248, 14, C_HUD);
-        cv_text(c, &FONT_COND, 8, 85, S.fx, C_GREEN, 240);
+        cv_rect(c, 4, Y - 16, 248, 13, C_HUD);
+        cv_text(c, &FONT_COND, 8, Y - 15, S.fx, C_GREEN, 240);
     }
-    cv_rect(c, 4, 108, 248, 80, C_ROW);
-    cv_frame(c, 4, 108, 248, 80, C_BTN_LINE);
+    cv_rect(c, 3, Y, 250, 54, C_PANEL);
+    cv_frame(c, 3, Y, 250, 54, C_BTN_LINE);
+    cv_rect(c, 3, Y, 250, 2, C_GOLD_D);
     const char *txt = S.choice_on ? S.choice_prompt : S.text;
     if (!S.choice_on && S.spk != 255 && S.text) {
         const char *nm = chr_name(S.spk);
         int w = text_w(&FONT_REG, nm) + 14;
-        cv_rect(c, 10, 99, w, 15, chr_color(S.spk));
-        cv_text(c, &FONT_REG, 17, 100, nm, C_WHITE, 0);
+        cv_rect(c, 8, Y - 8, w, 15, chr_color(S.spk));
+        cv_frame(c, 8, Y - 8, w, 15, C_BLACK);
+        cv_text(c, &FONT_REG, 15, Y - 7, nm, C_WHITE, 0);
     }
     if (!txt || !txt[0]) return;
     static char buf[256];
@@ -582,23 +608,41 @@ static void draw_dialog(Canvas *c) {
     if (bytes > 255) bytes = 255;
     memcpy(buf, txt, bytes);
     buf[bytes] = 0;
-    cv_text_wrap(c, &FONT_REG, 12, 118, 232, 16, 4, buf, S.spk == 255 && !S.choice_on ? C_GOLD : C_WHITE);
-    if (!S.choice_on && S.shown >= S.text_len) cv_text(c, &FONT_REG, 238, 172, "▼", C_GOLD, 0);
+    cv_text_wrap(c, &FONT_REG, 10, Y + 5, 236, 16, 3, buf, S.spk == 255 || S.choice_on ? C_GOLD : C_WHITE);
+    if (!S.choice_on && S.shown >= S.text_len) cv_text(c, &FONT_REG, 238, Y + 36, "▼", C_GOLD, 0);
+}
+
+// 아래 화면: 지난 대사 (선택지가 있으면 그 밑에)
+static void draw_history(Canvas *c, int y0, int y1) {
+    int lines = (y1 - y0) / 14;
+    int n = S.nhist < lines ? S.nhist : lines;
+    for (int i = 0; i < n; i++) {
+        int k = S.nhist - n + i;
+        int y = y0 + (lines - n + i) * 14;
+        char b[140];
+        if (S.hist[k].spk == 255) snprintf(b, sizeof(b), "· %s", S.hist[k].text);
+        else snprintf(b, sizeof(b), "%s  %s", chr_name(S.hist[k].spk), S.hist[k].text);
+        cv_text(c, &FONT_COND, 6, y, b, i == n - 1 ? C_WHITE : C_DIM, 244);
+    }
 }
 
 static void draw_scene(Canvas *c) {
-    header(c, S.in_talk ? "면담" : "1화 · 다시, 코트로");
+    header(c, S.in_talk ? "면담" : "스토리");
     if (S.title_on) {
-        cv_text_c(c, &FONT_REG, 0, 256, 120, "A / 터치: 계속", C_DIM);
-        cv_text_c(c, &FONT_COND, 0, 256, 140, "START: 다음 선택지까지 건너뛰기", C_DIM);
+        cv_text_c(c, &FONT_REG, 0, 256, 80, "A / 터치: 계속", C_DIM);
+        cv_text_c(c, &FONT_COND, 0, 256, 100, "START: 다음 선택지까지 건너뛰기", C_DIM);
         return;
     }
-    if (S.choice_on)
+    if (S.choice_on) {
         for (int i = 0; i < S.choice_n; i++) {
             const SOp *o = &STORY_OPS[S.choice_first + i];
             button(c, 6, OPT_Y(i), 244, 27, o->s, i == S.choice_sel, false);
         }
-    draw_dialog(c);
+        draw_history(c, 112, 166);
+    } else {
+        draw_history(c, 18, 164);
+        cv_text_c(c, &FONT_COND, 0, 256, 174, "A·터치 다음  ·  B 빨리  ·  START 건너뛰기", C_DIM);
+    }
 }
 
 static void draw_hub(Canvas *c) {
@@ -621,7 +665,7 @@ static void draw_hub(Canvas *c) {
         bar(c, 130, y + 5, 58, (p->confidence + 1) / 2, p->confidence < -0.15f ? C_RED : C_GREEN);
         bar(c, 196, y + 5, 54, p->fatigue / 60.0f, p->fatigue > 40 ? C_RED : C_GOLD_D);
     }
-    const char *L[4] = {S.trained ? "훈련 ✓" : "훈련", S.talked ? "면담 ✓" : "면담", S.analyzed ? "분석 ✓" : "상대 분석",
+    const char *L[4] = {S.trained ? "훈련 완료" : "훈련", S.talked ? "면담 완료" : "면담", S.analyzed ? "분석 완료" : "상대 분석",
                         S.week >= S.weeks ? "경기로" : "다음 주"};
     bool done[4] = {S.trained, S.talked, S.analyzed, false};
     for (int i = 0; i < 4; i++) button(c, bar_x(i, 4), BAR_Y, bar_w(4), BAR_H, L[i], i == S.hub_sel, done[i]);
@@ -725,6 +769,7 @@ void story_draw_top(Canvas *hud) {
         cv_text_c(hud, &FONT_COND, 0, 256, 48, "리부트 배구단의 1년", C_WHITE);
         return;
     }
+    if (S.mode == MODE_SCENE && !S.title_on) { draw_dialog_top(hud); return; }
     if (S.mode == MODE_SCENE && S.title_on && S.title) {
         char t1[64];
         const char *sep = strchr(S.title, 1);
