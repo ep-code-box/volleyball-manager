@@ -7,6 +7,7 @@
 #include "ui.h"
 #include "view.h"
 #include "portrait.h"
+#include "bg_data.h"
 #include "cut_data.h"
 #include <nds.h>
 
@@ -1621,7 +1622,20 @@ void view_stage_hide(int i) {
 }
 void view_stage_tick(float dt) { stage_t += dt; }
 
-static void stage_background(Canvas *c, int bg) {
+// 배경 이미지(bg_data): 얼굴이 없으면 풍부(120색, 64~183), 얼굴이 있으면 간소(28색, 32~59)
+static bool stage_bg_image(Canvas *c, int bg, bool rich) {
+    int id = bg == BG_GYM ? BGI_GYM : (bg == BG_OFFICE ? BGI_OFFICE : (bg == BG_LOCKER ? BGI_LOCKER : -1));
+    if (id < 0) return false;
+    const uint8_t *src = rich ? BGI_RICH_PIX[id] : BGI_LITE_PIX[id];
+    const uint16_t *pal = rich ? BGI_RICH_PAL[id] : BGI_LITE_PAL[id];
+    int base = rich ? 64 : 32, n = rich ? BGI_NRICH : BGI_NLITE;
+    for (int i = 0; i < n; i++) BG_PALETTE[base + i] = pal[i];
+    for (int i = 0; i < BGI_W * BGI_H; i++) c->px[i] = (uint8_t)(src[i] + base);
+    return true;
+}
+
+static void stage_background(Canvas *c, int bg, bool rich) {
+    if (stage_bg_image(c, bg, rich)) return;
     switch (bg) {
     case BG_GYM: case BG_COURT: {   // 체육관: 벽·창문·바닥·코트 선
         cv_rect(c, 0, 0, 256, 118, bg == BG_COURT ? C_HUD : C_ROW);
@@ -1676,7 +1690,7 @@ static void stage_background(Canvas *c, int bg) {
 static void stage_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
     int sig = stage_bg | ((pt_id[0] + 1) << 4) | (pt_lit[0] << 10) | ((pt_id[1] + 1) << 11) | (pt_lit[1] << 17);
     if (sig != stage_bg_drawn) {   // 배경 + 얼굴 컷은 바뀔 때만 다시 그린다
-        stage_background(crowd, stage_bg);
+        stage_background(crowd, stage_bg, pt_id[0] < 0 && pt_id[1] < 0);
         static const int PX[2] = {6, 138}, BASE[2] = {PT_BASE0, PT_BASE1};
         for (int k = 0; k < 2; k++)
             if (pt_id[k] >= 0) {

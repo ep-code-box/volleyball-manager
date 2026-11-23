@@ -9,6 +9,7 @@
 #include "story_data.h"
 #include "sprite_data.h"
 #include "portrait_data.h"
+#include "bg_data.h"
 #include "view.h"
 #include "ui.h"
 
@@ -637,8 +638,20 @@ void story_update(uint32_t down, uint32_t held, int tx, int ty, bool touched, fl
 }
 
 // ─────────────────────────────── 그리기
+// 하단 화면 그림 배경 + 반투명 패널: 배경 인덱스에 56 을 더한 어두운 팔레트로 "유리" 를 흉내 낸다 (팔레트 64~231)
+static void ui_bg_blit(Canvas *c) {
+    for (int k = 0; k < 3; k++)
+        for (int i = 0; i < UIBG_N; i++) BG_PALETTE_SUB[64 + k * UIBG_N + i] = UIBG_PAL[k][i];
+    for (int i = 0; i < BGI_W * BGI_H; i++) c->px[i] = (uint8_t)(UIBG_PIX[i] + 64);
+}
+static void glass(Canvas *c, int x, int y, int w, int h, int level) {   // level 1 옅게, 2 진하게
+    for (int yy = maxi(y, 0); yy < mini(y + h, BGI_H); yy++)
+        for (int xx = maxi(x, 0); xx < mini(x + w, BGI_W); xx++)
+            c->px[yy * c->w + xx] = (uint8_t)(UIBG_PIX[yy * BGI_W + xx] + 64 + UIBG_N * level);
+}
+
 static void button(Canvas *c, int x, int y, int w, int h, const char *label, bool lit, bool done) {
-    cv_rect(c, x, y, w, h, lit ? C_GOLD : C_BTN);
+    if (lit) cv_rect(c, x, y, w, h, C_GOLD); else glass(c, x, y, w, h, 2);
     cv_frame(c, x, y, w, h, lit ? C_GOLD_D : C_BTN_LINE);
     const Font *f = text_w(&FONT_REG, label) > w - 6 ? &FONT_COND : &FONT_REG;   // 길면 좁은 글꼴
     cv_text_c(c, f, x, w, y + (h - 12) / 2, label, lit ? C_BLACK : (done ? C_DIM : C_WHITE));
@@ -650,7 +663,8 @@ static void bar(Canvas *c, int x, int y, int w, float v, uint8_t col) {   // v: 
 }
 
 static void header(Canvas *c, const char *s) {
-    cv_rect(c, 0, 0, 256, 15, C_HUD);
+    glass(c, 0, 0, 256, 15, 2);
+    cv_rect(c, 0, 15, 256, 1, C_GOLD_D);
     cv_text(c, &FONT_COND, 4, 2, s, C_GOLD, 248);
 }
 
@@ -761,6 +775,8 @@ static void draw_profile(Canvas *c) {
     char b[96];
     snprintf(b, sizeof(b), "%s · 능력치 (%d/%d)", p->name, S.prof_i + 1, 7);
     header(c, b);
+    glass(c, 3, 18, 125, 122, 1);
+    glass(c, 129, 18, 124, 122, 1);
     for (int i = 0; i < A_COUNT; i++) {
         int x = 6 + (i / 8) * 126, y = 20 + (i % 8) * 15;
         int v = p->a[i];
@@ -800,7 +816,8 @@ static void draw_hub(Canvas *c) {
     for (int i = 0; i < 7; i++) {
         const Player *p = &S.ours.roster[i];
         int y = 31 + i * 18;
-        if (i & 1) cv_rect(c, 2, y - 2, 252, 17, C_ROW);
+        if (i & 1) glass(c, 2, y - 2, 252, 17, 1);
+        else glass(c, 2, y - 2, 252, 17, 2);
         if (i == S.row_sel && S.hub_row_on) cv_frame(c, 2, y - 2, 252, 17, C_GOLD);
         cv_text(c, &FONT_REG, 6, y, p->name, C_WHITE, 56);
         static const char *const POS_S[5] = {"세터", "OH", "MB", "OP", "리베로"};
@@ -821,7 +838,7 @@ static void draw_train(Canvas *c) {
     for (int i = 0; i < NTRAIN; i++) {
         int y = 18 + i * 18;
         bool sel = i == S.tr_menu;
-        cv_rect(c, 4, y, 248, 17, sel ? C_GOLD : (i & 1 ? C_ROW : C_PANEL));
+        if (sel) cv_rect(c, 4, y, 248, 17, C_GOLD); else glass(c, 4, y, 248, 17, i & 1 ? 2 : 1);
         cv_text(c, &FONT_REG, 10, y + 2, TR_NAME[i], sel ? C_BLACK : C_WHITE, 0);
         char b[64];
         if (TR_ATTR[i][0] >= 0) snprintf(b, sizeof(b), "%s · %s", ATTR_NAME[TR_ATTR[i][0]], ATTR_NAME[TR_ATTR[i][1]]);
@@ -851,7 +868,7 @@ static void draw_analysis(Canvas *c) {
     header(c, b);
     int y = 18;
     if (S.an_new[0]) {
-        cv_rect(c, 4, y, 248, 44, C_ROW);
+        glass(c, 4, y, 248, 44, 2);
         cv_text(c, &FONT_COND, 8, y + 2, "영상에서 새로 찾은 버릇", C_GOLD, 0);
         cv_text_wrap(c, &FONT_REG, 8, y + 15, 240, 14, 2, S.an_new, C_WHITE);
         y += 48;
@@ -890,7 +907,7 @@ static void draw_title_sub(Canvas *c) {
 }
 
 void story_draw_sub(Canvas *c) {
-    cv_clear(c, C_PANEL);
+    ui_bg_blit(c);
     switch (S.mode) {
     case MODE_TITLE: draw_title_sub(c); break;
     case MODE_SCENE: draw_scene(c); break;
