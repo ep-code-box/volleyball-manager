@@ -52,6 +52,10 @@ static struct {
     bool trained, talked, analyzed, in_talk;
     int hub_sel;
     int prof_i;              // 프로필로 보는 선수
+    int awake_pi;            // 이번 훈련에서 재능이 깨어난 선수 (-1 없음)
+    char awake_txt[40];
+    bool hub_row_on;         // 위·아래로 줄을 고르는 중인가
+    int row_sel;             // 허브에서 고른 선수 줄 (위·아래, Y 로 프로필)
     uint8_t talk_seen[STORY_NCHARS];
     uint16_t known[MAX_ROSTER];
     // 훈련
@@ -336,6 +340,7 @@ static void do_training(void) {
     static const float CH[3] = {0.35f, 0.6f, 0.85f};
     static const int FAT[3] = {5, 10, 17};
     S.ntr = 0;
+    S.awake_pi = -1;
     int m = S.tr_menu, in = S.tr_int;
     if (m == 6) {   // 휴식
         for (int i = 0; i < S.ours.n; i++) {
@@ -363,6 +368,7 @@ static void do_training(void) {
                 if (talent && !(p->awakened & (1u << at))) {
                     p->awakened |= 1u << at;
                     snprintf(S.tr_lines[S.ntr++], 64, "★ %s의 %s 재능이 깨어났다!", p->name, ATTR_NAME[at]);
+                    if (S.awake_pi < 0) { S.awake_pi = i; snprintf(S.awake_txt, sizeof(S.awake_txt), "%s 재능 각성!", ATTR_NAME[at]); }
                 }
             }
             int fat = FAT[in] - (p->a[A_STAMINA] - 65) / 8;
@@ -373,6 +379,12 @@ static void do_training(void) {
     }
     S.trained = true;
     S.mode = MODE_TRESULT;
+    if (S.awake_pi >= 0) {   // 재능이 깨어나면 그 선수 얼굴을 크게 보여 준다
+        int pc = portrait_for_name(S.ours.roster[S.awake_pi].name);
+        view_stage_hide(-1);
+        if (pc >= 0) view_stage_portrait(0, PORTRAIT_OF[pc][PE_SURPRISE], true);
+        else view_stage_actor(0, 0, S.awake_pi, FR_CHEER0, FR_CHEER1, 66, 2.8f, false, true);
+    }
     dirty = true;
 }
 
@@ -544,6 +556,11 @@ void story_update(uint32_t down, uint32_t held, int tx, int ty, bool touched, fl
         int pick = -1;
         if (down & KEY_LEFT) S.hub_sel = (S.hub_sel + 3) % 4;
         if (down & KEY_RIGHT) S.hub_sel = (S.hub_sel + 1) % 4;
+        if (down & (KEY_UP | KEY_DOWN)) {
+            S.hub_row_on = true;
+            S.row_sel = (S.row_sel + 7 + ((down & KEY_DOWN) ? 1 : -1)) % 7;
+        }
+        if (down & (KEY_Y | KEY_X)) { open_profile(S.row_sel); return; }
         if (down & KEY_A) pick = S.hub_sel;
         if (touched && ty >= 29 && ty < 29 + 7 * 18) { open_profile((ty - 29) / 18); return; }
         if (touched && ty >= BAR_Y)
@@ -779,10 +796,12 @@ static void draw_hub(Canvas *c) {
     cv_text(c, &FONT_COND, 96, 18, "능력", C_DIM, 0);
     cv_text(c, &FONT_COND, 130, 18, "자신감", C_DIM, 0);
     cv_text(c, &FONT_COND, 196, 18, "피로", C_DIM, 0);
+    cv_text(c, &FONT_COND, 216, 18, "프로필", C_GOLD_D, 0);
     for (int i = 0; i < 7; i++) {
         const Player *p = &S.ours.roster[i];
         int y = 31 + i * 18;
         if (i & 1) cv_rect(c, 2, y - 2, 252, 17, C_ROW);
+        if (i == S.row_sel && S.hub_row_on) cv_frame(c, 2, y - 2, 252, 17, C_GOLD);
         cv_text(c, &FONT_REG, 6, y, p->name, C_WHITE, 56);
         static const char *const POS_S[5] = {"세터", "OH", "MB", "OP", "리베로"};
         cv_text(c, &FONT_COND, 62, y + 1, POS_S[p->pos], C_DIM, 32);
@@ -913,6 +932,13 @@ void story_draw_top(Canvas *hud) {
         return;
     }
     if (S.mode == MODE_PROFILE) { draw_profile_top(hud); return; }
+    if (S.mode == MODE_TRESULT && S.awake_pi >= 0) {
+        cv_rect(hud, 122, 40, 130, 56, C_HUD);
+        cv_frame(hud, 122, 40, 130, 56, C_GOLD);
+        cv_text_c(hud, &FONT_REG, 122, 252, 48, "★ 재능 각성", C_GOLD);
+        cv_text_c(hud, &FONT_REG, 122, 252, 66, S.ours.roster[S.awake_pi].name, C_WHITE);
+        cv_text_c(hud, &FONT_COND, 122, 252, 82, S.awake_txt, C_GREEN);
+    }
     if (S.mode == MODE_HUB || S.mode == MODE_TRAIN || S.mode == MODE_TRESULT || S.mode == MODE_ANALYSIS || S.mode == MODE_TALKPICK) {
         char b[48];
         snprintf(b, sizeof(b), "훈련 캠프 %d주차", S.week);
