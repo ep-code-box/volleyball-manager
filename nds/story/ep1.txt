@@ -1,7 +1,7 @@
 # 스파이크 매니저 — 스토리 1화 대본
 # 문법 (tools/mkstory.py 가 source/story_data.c 로 바꾼다)
 #   @char 이름 = coach | staff | ours 번호 | opp 번호     인물 (번호 = 팀 명단 순서)
-#   @portrait 이름 = 파일   인물 얼굴 컷 (portraits/raw/파일.png). 없으면 스프라이트 상반신
+#   @portrait 이름 = 키     인물 얼굴 컷 (portraits/raw/키.png + 키_smile 등 표정 파일). 없으면 스프라이트 상반신
 #   @bg gym | office | locker | court | night | black    배경
 #   @title 큰 제목|작은 제목                              제목 카드
 #   @show L|R|C|X 이름 [표정]   /  @hide L|R|C|X|all       인물 세우기·내리기
@@ -30,6 +30,11 @@
 @char 가람 = opp 0
 @portrait 은비 = eunbi
 @portrait 세아 = sea
+@portrait 민서 = minseo
+@portrait 다연 = dayeon
+@portrait 하늘 = haneul
+@portrait 단장 = dan
+@portrait 하윤 = hayun
 @portrait 감독 = coach
 
 @label start
@@ -80,6 +85,7 @@
 @show C 은비 기본
 은비: 세아야, 첫날부터 지각이면 곤란하지.
 세아[진지]: 언니는 방출됐잖아요. 저보다 나을 것도 없는데.
+@emo 감독 놀람
 @hide C
 @hide R
 : 공기가 얼어붙는다. 열두 명의 눈이 감독을 향한다.

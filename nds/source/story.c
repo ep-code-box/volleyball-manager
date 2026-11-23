@@ -121,13 +121,21 @@ static void stage_refresh(void) {
         if (ci < 0) { view_stage_hide(i); continue; }
         const SChar *c = &STORY_CHARS[ci];
         bool lit = S.spk == 255 || S.spk == ci || S.title_on;
-        if (c->portrait >= 0) {   // 초상이 있으면 얼굴 컷 (L = 왼쪽, 나머지 = 오른쪽)
-            pside[i == 0 ? 0 : 1] = ci;
+        if (c->portrait >= 0) {   // 초상이 있으면 얼굴 컷: L = 왼쪽, R = 오른쪽, C·X 는 빈 쪽 (둘 다 차면 말하는 동안만 비켜 준다)
+            if (i == 0) pside[0] = ci;
+            else if (i == 1) pside[1] = ci;
             view_stage_hide(i);
             continue;
         }
         int team = c->kind == -1 ? STAGE_COACH : (c->kind == -2 ? STAGE_STAFF : c->kind);
         view_stage_actor(i, team, c->idx, S.slot_frame[i], -1, SLOT_X[i], ACTOR_SCALE, i == 1, lit);
+    }
+    for (int i = 2; i < STAGE_MAX; i++) {
+        int ci = S.slot_chr[i];
+        if (ci < 0 || STORY_CHARS[ci].portrait < 0) continue;
+        if (pside[0] < 0) pside[0] = ci;
+        else if (pside[1] < 0) pside[1] = ci;
+        else if (ci == S.spk) pside[pside[1] != S.spk ? 1 : 0] = ci;
     }
     for (int k = 0; k < 2; k++) {
         int ci = pside[k];

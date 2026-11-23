@@ -15,7 +15,7 @@ extern const SEff STORY_EFFS[];
 extern const SChar STORY_CHARS[];
 extern const char *const STORY_FLAGS[];
 extern const STalk STORY_TALKS[];
-#define STORY_NOPS 169
+#define STORY_NOPS 170
 #define STORY_NCHARS 10
 #define STORY_NFLAGS 6
 #define STORY_NTALKS 5
