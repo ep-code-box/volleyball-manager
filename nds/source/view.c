@@ -196,12 +196,11 @@ static void caption_set(const char *s, int team) {
 static void formation(int t, int s, V3 out[MAX_ROSTER]) {
     for (int pos = 1; pos <= 6; pos++) {
         int pi = R.lineup[t][pos];
-        int role = M.teams[t].roster[pi].pos;
         V2 v = BASE[pos];
-        if (t != s) {
-            if (pos >= 2 && pos <= 4) v = role == POS_OH ? v2(5.0f, v.y) : (role == POS_S ? v2(1.0f, 2.2f) : v2(1.3f, v.y));
-            else v = role == POS_S ? v2(3.0f, 1.8f) : v2(6.6f, v.y);
-        } else if (pos >= 2 && pos <= 4) v = v2(1.1f, v.y);
+        if (t != s) v = match_receive_spot(&M, t, pi);                  // 받는 팀: W 리시브 대형
+        else if (pos >= 2 && pos <= 4) v = v2(1.1f, v.y);               // 서브 팀: 전위는 블로킹 자리
+        else if (pos == 5) v = v2(5.8f, 7.0f);                          // 서브 팀 후위 수비: 좌·우는 앞, 가운데는 깊게
+        else if (pos == 6) v = v2(7.2f, 4.5f);
         out[pi] = match_world(t, v.x, v.y, 0);
     }
 }

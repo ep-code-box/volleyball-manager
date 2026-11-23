@@ -103,3 +103,4 @@ void match_mvp(const Match *m, int *team, int *pi);
 V3 match_world(int team, float d, float zf, float y);
 void match_formation_spots(const Match *m, int team, V2 out[MAX_ROSTER], bool has[MAX_ROSTER]);
 bool coach_knows(const Coach *c, int pi, int habit);
+V2 match_receive_spot(const Match *m, int team, int pi);   // 서브 리시브 대형에서 서는 자리 (코트 좌표)

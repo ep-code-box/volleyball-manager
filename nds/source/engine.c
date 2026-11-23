@@ -173,13 +173,21 @@ static float serve_acc(Match *m, int s, int server) {
     return clampf(sp->a[A_SERVE_CTRL] / 100.0f * (0.5f + T(s)->coach.tactics / 200.0f) + ((sp->traits & TR_AIM_SERVE) ? 0.2f : 0.0f), 0, 1);
 }
 
-static V2 rcv_spot(Match *m, int team, int pi) {
-    int pos = pos_of(m, team, pi);
-    V2 v = BASE[pos];
-    int role = P(team, pi)->pos;
-    if (pos >= 2 && pos <= 4) return v2(role == POS_OH ? 5.0f : 1.3f, v.y);
-    return v2(6.6f, v.y);
+// 서브 리시브 대형 (W): 날개는 앞, 가운데는 깊게, 세터는 네트에 붙어 숨는다. view 도 이 자리를 쓴다
+V2 match_receive_spot(const Match *m, int team, int pi) {
+    int pos = 6;
+    for (int p = 1; p <= 6; p++) if (m->court[team][p] == pi) pos = p;
+    int role = m->teams[team].roster[pi].pos;
+    if (role == POS_S) return v2(1.3f, 2.7f);                 // 세터: 네트에서 토스 준비
+    if (pos >= 2 && pos <= 4) {
+        V2 v = BASE[pos];
+        if (role == POS_OH) return v2(4.3f, v.y * 0.88f + 0.5f);   // 전위 아웃사이드: 앞쪽에서 리시브
+        return v2(1.5f, v.y);                                  // 미들·아포짓: 네트 근처 (공격 준비)
+    }
+    if (pos == 6) return v2(7.5f, 4.5f);                      // 후위 가운데: 가장 깊게
+    return v2(6.1f, pos == 5 ? 7.1f : 1.9f);                  // 후위 좌·우: 가운데보다 앞, 사이드라인 안쪽
 }
+static V2 rcv_spot(Match *m, int team, int pi) { return match_receive_spot(m, team, pi); }
 
 static int receivers(Match *m, int team, int out[6]) {
     int n = 0;
