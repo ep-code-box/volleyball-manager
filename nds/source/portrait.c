@@ -14,6 +14,7 @@ void portrait_blit(Canvas *c, int id, int x, int y, int base, bool lit) {
     if (id < 0 || id >= PT_COUNT) return;
     static uint8_t src[PT_W * PT_H] __attribute__((aligned(4)));
     swiDecompressLZSSWram(PORTRAIT_LZ + PORTRAIT_OFF[id], src);
+    cv_mark(c, y, y + PT_H);
     for (int j = 0; j < PT_H; j++) {
         int yy = y + j;
         if (yy < 0 || yy >= c->h) continue;

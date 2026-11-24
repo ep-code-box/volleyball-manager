@@ -58,6 +58,8 @@ int main(void) {
         if (el > 4) el = 4;
         // 경기 화면이면 중계 + 감독 태블릿, 아니면 스토리(장면·허브·훈련)
         bool was_match = story_match_mode();
+        if (was_match && !hud.track) for (int i = 0; i < 6; i++) hud.dr[i] = 0xFFFFFFFFu;   // 추적을 켜는 첫 프레임은 전체를 지운다
+        hud.track = was_match;   // 경기 중에만 HUD 줄 추적 (스토리 화면은 매번 전체)
         story_update(down, held, tp.px, tp.py, touched, el / 60.0f);
         bool in_match = story_match_mode();
         if (in_match && was_match) ui_update(down, held, tp.px, tp.py, touched);
@@ -82,8 +84,17 @@ int main(void) {
             cv_text(&hud, &FONT_COND, 2, 75, view_debug(), C_GOLD, 0);
         }
         static bool last_match = true;
-        bool sub_dirty = (in_match ? ui_take_dirty() : story_take_dirty()) || (loops % 60) == 0 || last_match != in_match;
+        // 하단 화면 다시 그리기(약 3.8ms = 60줄)는 이번 프레임에 남은 시간이 있을 때만. 없으면 다음 프레임으로 미룬다
+        // (매초 한 번 다시 그리던 게 매번 프레임을 하나씩 떨어뜨렸다). 너무 오래 밀리면 그냥 그린다
+        static bool sub_pend;
+        static int sub_wait;
+        bool switched = last_match != in_match;
+        sub_pend |= (in_match ? ui_take_dirty() : story_take_dirty()) || (loops % 60) == 0 || switched;
         last_match = in_match;
+        int vc_now = REG_VCOUNT;
+        bool room = vc_now >= 192 || vc_now < 192 - 70;
+        bool sub_dirty = sub_pend && (room || switched || down || touched || ++sub_wait > 12 || !in_match);   // 입력 반응은 바로
+        if (sub_dirty) { sub_pend = false; sub_wait = 0; }
         cpuStartTiming(0);
         if (sub_dirty) { if (in_match) ui_draw(&sub); else story_draw_sub(&sub); t_ui = cpuEndTiming(); }
 
@@ -98,8 +109,18 @@ int main(void) {
         REG_BG3PA = inv; REG_BG3PB = 0; REG_BG3PC = 0; REG_BG3PD = inv;
         REG_BG3X = (int)(ctx * 256.0f);
         REG_BG3Y = (int)(cty * 256.0f);
-        DC_FlushRange(buf_hud, sizeof(buf_hud));
-        dmaCopyWords(3, buf_hud, bgGetGfxPtr(bg2), sizeof(buf_hud));
+        {   // HUD: 이번에 그린 줄 + 지난번에 그렸다 지운 줄만 이어진 덩어리로 보낸다
+            uint32_t m[6];
+            for (int i = 0; i < 6; i++) m[i] = hud.track ? (hud.cr[i] | hud.dr[i]) : 0xFFFFFFFFu;
+            for (int y = 0; y < 192; y++)
+                if (m[y >> 5] >> (y & 31) & 1) {
+                    int y1 = y;
+                    while (y1 < 192 && (m[y1 >> 5] >> (y1 & 31) & 1)) y1++;
+                    DC_FlushRange(buf_hud + y * 256, (y1 - y) * 256);
+                    dmaCopyWords(3, buf_hud + y * 256, (uint8_t *)bgGetGfxPtr(bg2) + y * 256, (y1 - y) * 256);
+                    y = y1;
+                }
+        }
         if (crowd_dirty) {
             DC_FlushRange(buf_crowd, sizeof(buf_crowd));
             dmaCopyWords(3, buf_crowd, bgGetGfxPtr(bg3), sizeof(buf_crowd));

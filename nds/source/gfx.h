@@ -1,9 +1,18 @@
 // 8bpp 비트맵 캔버스 (RAM 백버퍼 → VRAM DMA). VRAM은 8비트 쓰기가 안 되므로 RAM에 그린다.
 #pragma once
 #include <stdint.h>
+#include <stdbool.h>
 #include "font.h"
 
-typedef struct { uint8_t *px; int w, h; } Canvas;
+// track: 그린 줄을 줄 단위 비트(dr)로 기억해서 지우기·VRAM 복사를 그 줄만 한다 (경기 HUD는 위 점수판·아래 자막뿐이고 가운데는 비어 있다)
+// cr: 마지막 cv_clear가 지운 줄 (지난 프레임에 그렸던 줄 — VRAM에서도 지워야 한다)
+typedef struct { uint8_t *px; int w, h; bool track; uint32_t dr[6], cr[6]; } Canvas;
+static inline void cv_mark(Canvas *c, int y0, int y1) {
+    if (!c->track) return;
+    if (y0 < 0) y0 = 0;
+    if (y1 > 192) y1 = 192;
+    for (int y = y0; y < y1; y++) c->dr[y >> 5] |= 1u << (y & 31);
+}
 
 // 팔레트 인덱스 (위·아래 화면 공통)
 enum {

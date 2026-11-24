@@ -53,7 +53,21 @@ void pal_init(uint16_t *pal, const uint8_t t0[3], const uint8_t t1[3]) {
     }
 }
 
-void cv_clear(Canvas *c, uint8_t col) { memset(c->px, col, c->w * c->h); }
+void cv_clear(Canvas *c, uint8_t col) {
+    if (!c->track) {   // 전체 지우기. 다음에 track을 켜면 처음 한 번은 전체를 지우도록 모든 줄을 그린 것으로 둔다
+        memset(c->px, col, c->w * c->h);
+        for (int i = 0; i < 6; i++) c->cr[i] = c->dr[i] = 0xFFFFFFFFu;
+        return;
+    }
+    for (int y = 0; y < c->h; y++)
+        if (c->dr[y >> 5] >> (y & 31) & 1) {
+            int y1 = y;
+            while (y1 < c->h && (c->dr[y1 >> 5] >> (y1 & 31) & 1)) y1++;
+            memset(c->px + y * c->w, col, (y1 - y) * c->w);
+            y = y1;
+        }
+    for (int i = 0; i < 6; i++) { c->cr[i] = c->dr[i]; c->dr[i] = 0; }
+}
 
 void cv_rect(Canvas *c, int x, int y, int w, int h, uint8_t col) {
     if (x < 0) { w += x; x = 0; }
@@ -61,6 +75,7 @@ void cv_rect(Canvas *c, int x, int y, int w, int h, uint8_t col) {
     if (x + w > c->w) w = c->w - x;
     if (y + h > c->h) h = c->h - y;
     if (w <= 0 || h <= 0) return;
+    cv_mark(c, y, y + h);
     for (int j = 0; j < h; j++) memset(c->px + (y + j) * c->w + x, col, w);
 }
 
@@ -72,7 +87,7 @@ void cv_frame(Canvas *c, int x, int y, int w, int h, uint8_t col) {
 }
 
 void cv_dot(Canvas *c, int x, int y, uint8_t col) {
-    if (x >= 0 && y >= 0 && x < c->w && y < c->h) c->px[y * c->w + x] = col;
+    if (x >= 0 && y >= 0 && x < c->w && y < c->h) { c->px[y * c->w + x] = col; cv_mark(c, y, y + 1); }
 }
 
 void cv_line(Canvas *c, int x0, int y0, int x1, int y1, uint8_t col) {
@@ -131,6 +146,7 @@ static void glyph(Canvas *c, const Glyph *g, const uint8_t *bits, int x, int bas
     int top = base - (g->yo + g->h) * scale;
     int gx = x + g->xo * scale;
     if (scale == 1 && g->w <= 16 && gx >= 0 && top >= 0 && gx + g->w <= c->w && top + g->h <= c->h) {
+        cv_mark(c, top, top + g->h);
         uint8_t *row = c->px + top * c->w + gx;   // 화면 안이면 경계 검사 없이 바로 쓴다
         for (int j = 0; j < g->h; j++, row += c->w, b += bpr) {
             uint32_t bitsrow = b[0] << 8 | (bpr > 1 ? b[1] : 0);
