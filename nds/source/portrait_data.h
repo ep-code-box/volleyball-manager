@@ -153,6 +153,7 @@ enum {   // 이미지 (인물 × 표정)
     PT_COUNT
 };
 extern const int16_t PORTRAIT_OF[PTC_COUNT][PE_COUNT];   // 인물·표정 → 이미지 번호 (없는 표정은 기본)
-extern const uint8_t PORTRAIT_PIX[PT_COUNT][PT_W * PT_H];
+extern const uint8_t PORTRAIT_LZ[];          // 이미지마다 LZ77 압축 (portrait_blit 이 풀어 쓴다)
+extern const uint32_t PORTRAIT_OFF[PT_COUNT];
 extern const uint16_t PORTRAIT_PAL[PT_COUNT][PT_NCOL];
 int portrait_for_name(const char *name);   // 선수 이름 → 인물 번호 (PTC_*), 없으면 -1

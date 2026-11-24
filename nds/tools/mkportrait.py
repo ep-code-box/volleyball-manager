@@ -10,6 +10,8 @@
   - 대본에서는 `@portrait 이름 = 인물` → 대사의 `[웃음]` 등이 표정 이미지로 바뀐다
 """
 import os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lz10
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -58,20 +60,24 @@ def main():
     h += [f"    PTC_{n.upper()}," for n in names] + ["    PTC_COUNT", "};", "enum {   // 이미지 (인물 × 표정)"]
     h += [f"    PT_{ch.upper()}_{emo.upper()}," for ch, emo, _ in images] + ["    PT_COUNT", "};",
           "extern const int16_t PORTRAIT_OF[PTC_COUNT][PE_COUNT];   // 인물·표정 → 이미지 번호 (없는 표정은 기본)",
-          "extern const uint8_t PORTRAIT_PIX[PT_COUNT][PT_W * PT_H];",
+          "extern const uint8_t PORTRAIT_LZ[];          // 이미지마다 LZ77 압축 (portrait_blit 이 풀어 쓴다)",
+          "extern const uint32_t PORTRAIT_OFF[PT_COUNT];",
           "extern const uint16_t PORTRAIT_PAL[PT_COUNT][PT_NCOL];"]
     c = ["// 자동 생성: tools/mkportrait.py", '#include "portrait_data.h"', "",
-         "const uint8_t PORTRAIT_PIX[PT_COUNT][PT_W * PT_H] __attribute__((aligned(4))) = {"]
+         ]
     pals, previews = [], []
+    blob, offs = bytearray(), []
     for ch, emo, fn in images:
         pix, pal, prev = convert(os.path.join(RAW, fn + ".png"))
         pals.append(pal)
         previews.append(prev)
-        c.append(f"    {{  // {fn}")
-        for k in range(0, len(pix), 40):
-            c.append("        " + ",".join(str(v) for v in pix[k:k + 40]) + ",")
-        c.append("    },")
+        offs.append(len(blob))
+        blob += lz10.compress(bytes(pix))
+    c.append(f"const uint8_t PORTRAIT_LZ[{len(blob)}] __attribute__((aligned(4))) = {{")
+    for k in range(0, len(blob), 64):
+        c.append("    " + ",".join(str(v) for v in blob[k:k + 64]) + ",")
     c.append("};")
+    c.append("const uint32_t PORTRAIT_OFF[PT_COUNT] = {" + ",".join(map(str, offs)) + "};")
     c.append("const uint16_t PORTRAIT_PAL[PT_COUNT][PT_NCOL] = {")
     for pal in pals:
         c.append("    {" + ",".join(str(v) for v in pal) + "},")

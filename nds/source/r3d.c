@@ -80,6 +80,18 @@ void r3_quad(V2 a, V2 b, V2 c, V2 d, Col col, int alpha) {
     glEnd();
 }
 
+// 꼭짓점마다 다른 색 (조명 그라데이션): DS 3D가 면 안을 부드럽게 보간한다
+void r3_quad_g(V2 a, V2 b, V2 c, V2 d, Col ca, Col cb, Col cc, Col cd) {
+    fmt(31);
+    v16 z = nextz();
+    glBegin(GL_QUADS);
+    glColor3b(ca.r, ca.g, ca.b); vtx(a, z);
+    glColor3b(cb.r, cb.g, cb.b); vtx(b, z);
+    glColor3b(cc.r, cc.g, cc.b); vtx(c, z);
+    glColor3b(cd.r, cd.g, cd.b); vtx(d, z);
+    glEnd();
+}
+
 void r3_rect(float x, float y, float w, float h, Col col, int alpha) {
     r3_quad(v2(x, y), v2(x + w, y), v2(x + w, y + h), v2(x, y + h), col, alpha);
 }

@@ -5,7 +5,9 @@
 - art/cuts/spike.gif → 256x144 (위 화면 가운데, 위아래 검은 띠), 모든 프레임이 함께 쓰는 192색 팔레트
 - 팔레트는 BG 팔레트 64~255 번에 올린다 (경기 화면에서 비어 있는 자리)
 """
-import os
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lz10
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -44,17 +46,19 @@ def main():
         pal += [0] * (NC * 3 - len(pal))
         up = name.upper()
         h += [f"#define CUT_{up}_N {len(frames)}", f"extern const uint16_t CUT_{up}_PAL[CUT_NCOL];",
-              f"extern const uint8_t CUT_{up}_PIX[CUT_{up}_N][CUT_W * CUT_H];"]
+              f"extern const uint8_t CUT_{up}_LZ[];   // 프레임마다 LZ77 압축 (swiDecompressLZSSWram)",
+              f"extern const uint32_t CUT_{up}_OFF[CUT_{up}_N];"]
         c.append(f"const uint16_t CUT_{up}_PAL[CUT_NCOL] = {{" + ",".join(str(c15(pal[i*3], pal[i*3+1], pal[i*3+2])) for i in range(NC)) + "};")
-        c.append(f"const uint8_t CUT_{up}_PIX[CUT_{up}_N][CUT_W * CUT_H] __attribute__((aligned(4))) = {{")
-        data = list(q.getdata())
+        data = bytes(q.getdata())
+        blob, offs = bytearray(), []
         for i in range(len(frames)):
-            fr = data[i * W * H:(i + 1) * W * H]
-            c.append("    {")
-            for k in range(0, len(fr), 64):
-                c.append("        " + ",".join(str(v) for v in fr[k:k + 64]) + ",")
-            c.append("    },")
+            offs.append(len(blob))
+            blob += lz10.compress(data[i * W * H:(i + 1) * W * H])
+        c.append(f"const uint8_t CUT_{up}_LZ[{len(blob)}] __attribute__((aligned(4))) = {{")
+        for k in range(0, len(blob), 64):
+            c.append("    " + ",".join(str(v) for v in blob[k:k + 64]) + ",")
         c.append("};")
+        c.append(f"const uint32_t CUT_{up}_OFF[CUT_{up}_N] = {{" + ",".join(map(str, offs)) + "};")
         q.convert("RGB").crop((0, 0, W, H * min(4, len(frames)))).save(os.path.join(ROOT, f"gfx/cut_{name}_preview.png"))
         print(f"컷신 {name}: {len(frames)}프레임, {len(frames) * W * H // 1024}KB")
     open(os.path.join(ROOT, "source/cut_data.h"), "w").write("\n".join(h) + "\n")

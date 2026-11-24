@@ -16,6 +16,7 @@ void r3_begin(void);
 void r3_end(void);
 void r3_tri(V2 a, V2 b, V2 c, Col col, int alpha);
 void r3_quad(V2 a, V2 b, V2 c, V2 d, Col col, int alpha);
+void r3_quad_g(V2 a, V2 b, V2 c, V2 d, Col ca, Col cb, Col cc, Col cd);   // 꼭짓점 색 보간
 void r3_rect(float x, float y, float w, float h, Col col, int alpha);
 void r3_line(float x0, float y0, float x1, float y1, float w, Col col, int alpha);
 void r3_circle(float cx, float cy, float r, Col col, int alpha);

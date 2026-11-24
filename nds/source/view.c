@@ -26,6 +26,7 @@
 #define JUMP_H 0.85f
 #define CUT_DUR 2.1f
 #define T_IMP 1.2f
+#define ARENA_OFF 60.0f   // 경기 관중석 배경을 캔버스에서 내려 그리는 양 (view_cam 과 mkbg.py ARENA_SHIFT 가 함께 맞춘다)
 
 enum { PH_SETUP, PH_PLAY, PH_CUT, PH_AFTER, PH_SETBREAK, PH_TIMEOUT, PH_DECIDE, PH_END, PH_SUB };
 
@@ -188,7 +189,7 @@ void view_cam(float *z, float *px, float *py) {
     if (stage_on || (phase == PH_CUT && cut_video)) { *z = 1; *px = 0; *py = 0; return; }
     *z = zoom;
     *px = pf.x - (SCR_CX + shake_off.x) / zoom;
-    *py = pf.y - (SCR_CY + shake_off.y) / zoom;
+    *py = pf.y - (SCR_CY + shake_off.y) / zoom + ARENA_OFF;   // 경기 배경은 60픽셀 내려 그린다 (관중석이 캔버스 위로 잘리지 않게)
 }
 static V2 p2(V3 p) { V3 v = proj(p); return v2(v.x, v.y); }
 static float depth_of(V3 p) { return (p.z - CAM_Z) * cos_t - (p.y - CAM_H) * sin_t; }
@@ -612,10 +613,21 @@ static void start_beat(int i) {
                 int pi = R.lineup[t][pos];
                 PState *st = &ps[t][pi];
                 if (!st->on || st->leaving || st->an != AN_NONE || st->jt >= 0) continue;
+                if (b->kind == BK_SERVE && t != b->team) continue;   // 서브가 날아가는 동안 받는 팀은 리시브 대형 그대로
                 if (t == nb->team && pi == nb->pi) continue;
                 if (i + 2 < R.nbeats && t == R.beats[i + 2].team && pi == R.beats[i + 2].pi) continue;
                 V2 r = role_spot(t, pi, t == own);
                 V3 to = match_world(t, r.x, r.y, 0);
+                // 같은 팀 다른 선수의 목표·현재 위치와 1m 안이면 옆으로 비켜 선다 (겹쳐 서지 않게)
+                for (int k = 0; k < MAX_ROSTER; k++) {
+                    if (k == pi || !ps[t][k].on || ps[t][k].leaving) continue;
+                    V3 o = ps[t][k].run ? ps[t][k].to : ps[t][k].home;
+                    float ox = to.x - o.x, oz = to.z - o.z, od = sqrtf(ox * ox + oz * oz);
+                    if (od < 1.0f) {
+                        if (od < 0.05f) { ox = 0; oz = 1; od = 1; }
+                        to.x += ox / od * (1.0f - od); to.z += oz / od * (1.0f - od);
+                    }
+                }
                 float dx = to.x - st->pos.x, dz = to.z - st->pos.z;
                 if (dx * dx + dz * dz < 0.09f) continue;
                 st->home = to;   // 도착 뒤에도 그 자리에 머문다 (로테이션 자리로 돌아가지 않게)
@@ -1076,22 +1088,38 @@ static bool offscreen4(V2 a, V2 b, V2 c, V2 d) {
     if (a.y < 0 && b.y < 0 && c.y < 0 && d.y < 0) return true;
     return a.y > 192 && b.y > 192 && c.y > 192 && d.y > 192;
 }
+// 경기장 조명: 코트 가운데가 가장 밝고 바깥으로 갈수록 어두워진다. 네트 쪽에 반사광 띠
+static Col lit(Col base, float x, float z, float amb) {
+    float dx = x * 0.07f, dz = (z - 4.5f) * 0.11f;
+    float k = amb + (1.0f - amb) * maxf(0.0f, 1.0f - (dx * dx + dz * dz));
+    float sheen = maxf(0.0f, 1.0f - absf(z - 3.2f) * 0.35f) * maxf(0.0f, 1.0f - absf(x) * 0.08f) * 0.18f;   // 광택
+    int r = (int)(base.r * k + 255 * sheen), g = (int)(base.g * k + 230 * sheen), bb = (int)(base.b * k + 200 * sheen);
+    return (Col){(uint8_t)(r > 255 ? 255 : r), (uint8_t)(g > 255 ? 255 : g), (uint8_t)(bb > 255 ? 255 : bb)};
+}
 static void draw_floor(void) {
     static V2 FO[9][4], FC[7][4];   // 바깥 바닥 (x -40..40 8칸, z -5..13 3칸) / 코트 (x -9..9 3m 간격, z 0..9 3m 간격)
     for (int i = 0; i <= 8; i++)
         for (int k = 0; k <= 3; k++) FO[i][k] = p2(v3(-40.0f + 10.0f * i, 0, -5.0f + 6.0f * k));
     for (int i = 0; i <= 6; i++)
         for (int k = 0; k <= 3; k++) FC[i][k] = p2(v3(-9.0f + 3.0f * i, 0, 3.0f * k));
-    Col out = col_hex(0x1f5f86), court = col_hex(0xde7a3a), mid = col_hex(0xe88c4c), L = col_hex(0xf4f4f4);
+    Col out = col_hex(0x2a6e9c), court = col_hex(0xe88440), mid = col_hex(0xf09a58), L = col_hex(0xf4f4f4);
+    static Col CO[9][4];
+    for (int i = 0; i <= 8; i++)
+        for (int k = 0; k <= 3; k++) CO[i][k] = lit(out, -40.0f + 10.0f * i, -5.0f + 6.0f * k, 0.45f);
     for (int i = 0; i < 8; i++)
         for (int k = 0; k < 3; k++)
             if (!offscreen4(FO[i][k], FO[i + 1][k], FO[i + 1][k + 1], FO[i][k + 1]))
-                r3_quad(FO[i][k], FO[i + 1][k], FO[i + 1][k + 1], FO[i][k + 1], out, 31);
+                r3_quad_g(FO[i][k], FO[i + 1][k], FO[i + 1][k + 1], FO[i][k + 1], CO[i][k], CO[i + 1][k], CO[i + 1][k + 1], CO[i][k + 1]);
     quad3(v3(-40, 0, 13), v3(40, 0, 13), v3(40, 0.9f, 13), v3(-40, 0.9f, 13), col_hex(0x0d1020), 31);
     for (int i = 0; i < 6; i++)
         for (int k = 0; k < 3; k++)
             if (!offscreen4(FC[i][k], FC[i + 1][k], FC[i + 1][k + 1], FC[i][k + 1]))
-                r3_quad(FC[i][k], FC[i + 1][k], FC[i + 1][k + 1], FC[i][k + 1], (i == 2 || i == 3) ? mid : court, 31);
+            {
+                Col base = (i == 2 || i == 3) ? mid : court;
+                float x0 = -9.0f + 3.0f * i, x1 = x0 + 3.0f, z0 = 3.0f * k, z1 = z0 + 3.0f;
+                r3_quad_g(FC[i][k], FC[i + 1][k], FC[i + 1][k + 1], FC[i][k + 1],
+                          lit(base, x0, z0, 0.62f), lit(base, x1, z0, 0.62f), lit(base, x1, z1, 0.62f), lit(base, x0, z1, 0.62f));
+            }
     for (int i = 0; i < 6; i++) {   // 엔드라인 (6조각: 먼 꼭짓점 왜곡 방지)
         r3_line(FC[i][0].x, FC[i][0].y, FC[i + 1][0].x, FC[i + 1][0].y, 1, L, 31);
         r3_line(FC[i][3].x, FC[i][3].y, FC[i + 1][3].x, FC[i + 1][3].y, 1, L, 31);
@@ -1526,6 +1554,21 @@ static void draw_hud(Canvas *c) {
 }
 
 // 관중 (BG3, 3D 뒤)
+// 경기장 관중석 그림 (bg_data ARENA): 함성 때는 세로 띠마다 1~2픽셀씩 들썩인다 (bump 0~2)
+static void draw_arena(Canvas *c, int bump) {
+    for (int i = 0; i < ARENA_N; i++) BG_PALETTE[64 + i] = ARENA_PAL[i];
+    for (int x0 = 0; x0 < 256; x0 += 6) {
+        int ph = ((x0 * 7) >> 3) % 3, d = bump ? (ph + bump) % 3 : 0;   // 띠마다 다른 박자
+        for (int y = 0; y < 192; y++) {
+            int sy = y + (y < 104 ? d : 0);   // 관중석 부분만 (광고판 아래는 그대로)
+            if (sy > 191) sy = 191;
+            const uint8_t *src = ARENA_PIX + sy * 256 + x0;
+            uint8_t *dst = c->px + y * 256 + x0;
+            for (int k = 0; k < 6 && x0 + k < 256; k++) dst[k] = (uint8_t)(src[k] + 64);
+        }
+    }
+}
+
 static void draw_crowd(Canvas *c) {
     static bool made;
     static uint8_t cx_[4800], cy_[4800], cc[4800], cph[4800];
@@ -1586,7 +1629,8 @@ void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
         if (k != cut_video_frame) {
             int y0 = (192 - CUT_H) / 2;
             if (cut_video_frame < 0) cv_clear(crowd, C_BLACK);
-            const uint8_t *src = CUT_SPIKE_PIX[k];
+            static uint8_t src[CUT_W * CUT_H] __attribute__((aligned(4)));
+            swiDecompressLZSSWram(CUT_SPIKE_LZ + CUT_SPIKE_OFF[k], src);
             for (int y = 0; y < CUT_H; y++) {
                 uint8_t *dst = crowd->px + (y0 + y) * crowd->w;
                 for (int x = 0; x < CUT_W; x++) dst[x] = (uint8_t)(src[y * CUT_W + x] + 64);
@@ -1608,15 +1652,15 @@ void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
             if (!cf && (cf = malloc(3 * 256 * 192))) {
                 float keep_t = tm_, keep_c = cheer;
                 cheer = 1.0f;
-                for (int k = 0; k < 3; k++) { Canvas t = {cf + k * 256 * 192, 256, 192}; tm_ = k * 0.095f; draw_crowd(&t); }
+                for (int k = 0; k < 3; k++) { Canvas t = {cf + k * 256 * 192, 256, 192}; tm_ = k * 0.095f; draw_arena(&t, k + 1); }
                 tm_ = keep_t; cheer = keep_c;
             }
-            if (cf) memcpy(crowd->px, cf + ((frame / 3) % 3) * 256 * 192, 256 * 192);
+            if (cf) { for (int i = 0; i < ARENA_N; i++) BG_PALETTE[64 + i] = ARENA_PAL[i]; memcpy(crowd->px, cf + ((frame / 3) % 3) * 256 * 192, 256 * 192); }
             else draw_crowd(crowd);
             *crowd_dirty = true;
         }
         calm_drawn = false;
-    } else if (!calm_drawn) { draw_crowd(crowd); *crowd_dirty = true; calm_drawn = true; }
+    } else if (!calm_drawn) { draw_arena(crowd, 0); *crowd_dirty = true; calm_drawn = true; }
     PF(0);
     cv_clear(hud, C_CLEAR);
     r3_begin();

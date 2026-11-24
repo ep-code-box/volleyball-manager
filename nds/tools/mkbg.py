@@ -60,6 +60,24 @@ def ui_bottom():
     return list(q.getdata()), sets, q.convert("RGB")
 
 
+ARENA_N = 192      # 경기 화면 관중석: 팔레트 64~255 (경기 중에는 얼굴 컷이 없다)
+ARENA_SHIFT = 45   # 그림을 위로 올리는 양: 광고판 아랫단(그림 높이 84%)이 코트 끝 벽(캔버스 y≈117 = 투영 57 + 경기 오프셋 60)에 오게
+
+
+def arena():
+    im = Image.open(os.path.join(SRC, "bg_arena2.png")).convert("RGB")
+    w, h = im.size
+    bx0, by0, bx1, by1 = int(w * 0.925), int(h * 0.93), int(w * 0.99), int(h * 0.99)   # Gemini 별 표시 덮기
+    im.paste(im.crop((bx0 - (bx1 - bx0) - 8, by0, bx0 - 8, by1)), (bx0, by0))
+    im = im.resize((W, W * h // w), Image.LANCZOS)
+    cv = Image.new("RGB", (W, H), (20, 40, 80))
+    cv.paste(im, (0, -ARENA_SHIFT))
+    q = cv.quantize(colors=ARENA_N, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG)
+    pal = (q.getpalette() or [])[:ARENA_N * 3]
+    pal += [0] * (ARENA_N * 3 - len(pal))
+    return list(q.getdata()), [c15(pal[i * 3], pal[i * 3 + 1], pal[i * 3 + 2]) for i in range(ARENA_N)], q.convert("RGB")
+
+
 def main():
     names = [n for n in NAMES if os.path.exists(os.path.join(SRC, f"bg_{n}.png"))]
     h = ["// 자동 생성: tools/mkbg.py (art/src/bg_*.png)", "#pragma once", "#include <stdint.h>", "",
@@ -89,6 +107,14 @@ def main():
         for pal in pals:
             c.append("    {" + ",".join(str(v) for v in pal) + "},")
         c.append("};")
+    apix, apal, aprev = arena()
+    h += [f"#define ARENA_N {ARENA_N}", "extern const uint8_t ARENA_PIX[BGI_W * BGI_H];", "extern const uint16_t ARENA_PAL[ARENA_N];"]
+    c.append("const uint8_t ARENA_PIX[BGI_W * BGI_H] __attribute__((aligned(4))) = {")
+    for k in range(0, len(apix), 64):
+        c.append("    " + ",".join(str(v) for v in apix[k:k + 64]) + ",")
+    c.append("};")
+    c.append("const uint16_t ARENA_PAL[ARENA_N] = {" + ",".join(str(v) for v in apal) + "};")
+    aprev.save(os.path.join(ROOT, "gfx/arena_preview.png"))
     upix, usets, uprev = ui_bottom()
     h += [f"#define UIBG_N {NUI}", "extern const uint8_t UIBG_PIX[BGI_W * BGI_H];", "extern const uint16_t UIBG_PAL[3][UIBG_N];"]
     c.append("const uint8_t UIBG_PIX[BGI_W * BGI_H] __attribute__((aligned(4))) = {")

@@ -12,7 +12,8 @@ void portrait_pal(int id, int base, int dim) {
 
 void portrait_blit(Canvas *c, int id, int x, int y, int base, bool lit) {
     if (id < 0 || id >= PT_COUNT) return;
-    const uint8_t *src = PORTRAIT_PIX[id];
+    static uint8_t src[PT_W * PT_H] __attribute__((aligned(4)));
+    swiDecompressLZSSWram(PORTRAIT_LZ + PORTRAIT_OFF[id], src);
     for (int j = 0; j < PT_H; j++) {
         int yy = y + j;
         if (yy < 0 || yy >= c->h) continue;

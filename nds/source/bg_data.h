@@ -11,6 +11,9 @@ extern const uint8_t BGI_RICH_PIX[BGI_COUNT][BGI_W * BGI_H];
 extern const uint16_t BGI_RICH_PAL[BGI_COUNT][BGI_NRICH];
 extern const uint8_t BGI_LITE_PIX[BGI_COUNT][BGI_W * BGI_H];
 extern const uint16_t BGI_LITE_PAL[BGI_COUNT][BGI_NLITE];
+#define ARENA_N 192
+extern const uint8_t ARENA_PIX[BGI_W * BGI_H];
+extern const uint16_t ARENA_PAL[ARENA_N];
 #define UIBG_N 56
 extern const uint8_t UIBG_PIX[BGI_W * BGI_H];
 extern const uint16_t UIBG_PAL[3][UIBG_N];
