@@ -179,11 +179,11 @@ V2 match_receive_spot(const Match *m, int team, int pi) {
     int pos = 6;
     for (int p = 1; p <= 6; p++) if (m->court[team][p] == pi) pos = p;
     int role = m->teams[team].roster[pi].pos;
-    if (role == POS_S) return v2(1.3f, 2.7f);                 // 세터: 네트에서 토스 준비
+    if (role == POS_S) return v2(0.9f, 2.9f);                 // 세터: 네트 바로 앞에서 토스 준비
     if (pos >= 2 && pos <= 4) {
         V2 v = BASE[pos];
         if (role == POS_OH) return v2(4.3f, v.y * 0.88f + 0.5f);   // 전위 아웃사이드: 앞쪽에서 리시브
-        return v2(1.5f, v.y);                                  // 미들·아포짓: 네트 근처 (공격 준비)
+        return v2(pos == 3 ? 2.3f : 1.6f, v.y);                // 미들·아포짓: 네트 근처 (옆에서 보는 화면에 한 줄로 겹치지 않게 깊이를 엇갈린다)
     }
     if (pos == 6) return v2(7.5f, 4.5f);                      // 후위 가운데: 가장 깊게
     return v2(6.1f, pos == 5 ? 7.1f : 1.9f);                  // 후위 좌·우: 가운데보다 앞, 사이드라인 안쪽

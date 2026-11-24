@@ -552,6 +552,8 @@ static void start_cut(int kind, int team, int pi) {
     ui_show_card(team, pi);
 }
 
+#define SEP_R 1.05f    // 같은 팀 선수 사이 최소 거리 (z는 SEP_ZK 배로 줄여 잰다)
+#define SEP_ZK 0.5f
 // 팀 상황에 따른 전문 포지션 (코트 좌표: x 네트에서 깊이, y 옆 위치 — 7.5 왼쪽, 1.5 오른쪽)
 // 서브 직후 각자 자기 자리로 바꿔 들어가고, 공격 때는 도움닫기·커버, 수비 때는 블로킹·수비 대형으로 움직인다
 static V2 role_spot(int t, int pi, bool offense) {
@@ -640,10 +642,13 @@ static void start_beat(int i) {
                 for (int k = 0; k < MAX_ROSTER; k++) {
                     if (k == pi || !ps[t][k].on || ps[t][k].leaving) continue;
                     V3 o = ps[t][k].run ? ps[t][k].to : ps[t][k].home;
-                    float ox = to.x - o.x, oz = to.z - o.z, od = sqrtf(ox * ox + oz * oz);
-                    if (od < 1.0f) {
-                        if (od < 0.05f) { ox = 0; oz = 1; od = 1; }
-                        to.x += ox / od * (1.0f - od); to.z += oz / od * (1.0f - od);
+                    float ox = to.x - o.x, oz = to.z - o.z, od = sqrtf(ox * ox + oz * oz * SEP_ZK * SEP_ZK);
+                    if (od < SEP_R + 0.2f) {   // 화면에서 겹칠 자리면 가로(x)로 비켜 잡는다 (네트 쪽이면 뒤로)
+                        float need = SEP_R + 0.2f - od;
+                        float dir = absf(ox) > 0.05f ? (ox > 0 ? 1.0f : -1.0f) : (side(t) == 0 ? -1.0f : 1.0f);
+                        float nx = to.x + dir * need;
+                        if (side(t) == 0 ? nx > -0.5f : nx < 0.5f) dir = -dir;
+                        to.x += dir * need;
                     }
                 }
                 float dx = to.x - st->pos.x, dz = to.z - st->pos.z;
@@ -870,16 +875,23 @@ static void update_players(float dt) {
                 if (st->leaving && phase != PH_SUB) { st->on = false; st->leaving = false; }
                 if (st->run) { st->hold -= dt; if (st->hold <= 0) st->run = false; }
             } else { st->pos.x += dx / dist * step; st->pos.z += dz / dist * step; }
-            // 같은 팀 선수끼리 너무 붙으면 살짝 밀어낸다 (동작 중·점프 중인 선수는 건드리지 않음)
-            if (st->an == AN_NONE && st->jt < 0)
+            // 같은 팀 선수끼리 화면에서 겹치면 밀어낸다. 카메라가 옆에서 보므로 앞뒤(z)로 1.8m 떨어져도 그림은 겹친다:
+            // z를 줄인 거리로 재고, 밀 때는 화면 가로(x)로 주로 비켜 선다. 동작 중인 선수는 그대로, 비키는 쪽은 한가한 선수
+            if (st->an == AN_NONE && st->jt < 0 && !stay)
                 for (int o = 0; o < MAX_ROSTER; o++) {
                     PState *ot = &ps[t][o];
-                    if (o == pi || !ot->on || ot->an != AN_NONE || ot->jt >= 0) continue;
-                    float ox = st->pos.x - ot->pos.x, oz = st->pos.z - ot->pos.z, od = sqrtf(ox * ox + oz * oz);
-                    if (od < 0.8f && od > 0.001f) {
-                        float push = (0.8f - od) * 0.5f * minf(dt * 8.0f, 1.0f);
-                        st->pos.x += ox / od * push; st->pos.z += oz / od * push;
-                    }
+                    if (o == pi || !ot->on || ot->leaving) continue;
+                    float ox = st->pos.x - ot->pos.x, oz = st->pos.z - ot->pos.z;
+                    float od = sqrtf(ox * ox + oz * oz * SEP_ZK * SEP_ZK);
+                    if (od >= SEP_R) continue;
+                    if (od < 0.001f) { ox = (pi < o) ? -0.1f : 0.1f; od = 0.1f; }
+                    bool busy = ot->an != AN_NONE || ot->jt >= 0;   // 상대가 동작 중이면 내가 다 비킨다
+                    float push = (SEP_R - od) * (busy ? 1.0f : 0.5f) * minf(dt * 8.0f, 1.0f);
+                    float nx = ox / od, nz = oz * SEP_ZK * SEP_ZK / od;
+                    float nl = sqrtf(nx * nx + nz * nz);
+                    float px = st->pos.x + nx / nl * push;
+                    if ((side(t) == 0 ? px > -0.4f : px < 0.4f)) nx = -nx * 0.3f;   // 네트를 넘지 않게: 뒤로
+                    st->pos.x += nx / nl * push; st->pos.z = clampf(st->pos.z + nz / nl * push, -0.5f, 9.5f);
                 }
             float mx = st->pos.x - before.x, mz = st->pos.z - before.z;
             if (dt > 0) { st->vx = lerpf(st->vx, mx / dt, 0.3f); st->vz = lerpf(st->vz, mz / dt, 0.3f); }
