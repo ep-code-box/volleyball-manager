@@ -368,7 +368,7 @@ def main():
     # 크기는 원래 프레임의 인물 키에 맞추고, 머리·손 위치 정보는 원래 것을 쓴다 (자세가 같다)
     XL = os.path.join(ROOT, "art/xl")
     if os.environ.get("XL", "1") == "1" and os.path.isdir(XL):
-        import mkanim
+        import mkanim, anim_frames
         names, rgbs, scales = [], [], []
         for name, _p in FRAMES:
             fp = os.path.join(XL, name + ".png")
@@ -388,6 +388,10 @@ def main():
                 im = Image.new("P", (FW, FH), 0)
                 im.putdata(a.ravel().tolist())
                 meta = (an.get(name) or bl[name])[1]
+                # 손 위치(공 닿는 점)는 새 그림에서 다시 잰다: XL 그림은 팔 길이·비율이 달라 예전 값이면 공이 손에서 어긋난다
+                mode = anim_frames.ANIM[name][2] if name in anim_frames.ANIM else "forward"
+                nx, ny = mkanim.hand_xy(a, mode)
+                meta = meta[:4] + (nx, ny)
                 an[name] = (im, meta)
                 an_alpha[name] = al
             print(f"XL 화풍 프레임 {len(names)}개")

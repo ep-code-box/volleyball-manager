@@ -437,7 +437,13 @@ PAL = [(0, 0, 0), (26, 20, 30), (241, 199, 165), (210, 160, 125), (42, 29, 26), 
 
 def hand_xy(a, mode):
     """공 닿는 손의 위치 (프레임 좌표). forward: 가장 오른쪽 덩어리, up: 가장 위 덩어리"""
-    ys, xs = np.nonzero(a > 1)
+    # 손 = 피부(2·3) 중 머리 둘레(머리카락 4·5에서 5칸)를 뺀 곳. 몸 전체로 재면 팔을 앞으로 뻗은 점프 서브에서 머리가 '가장 위'로 잡혔다
+    from scipy import ndimage
+    skin = (a == 2) | (a == 3)
+    head = ndimage.binary_dilation((a == 4) | (a == 5), iterations=5)
+    ys, xs = np.nonzero(skin & ~head)
+    if len(ys) < 4:
+        ys, xs = np.nonzero(a > 1)
     if len(ys) == 0:
         return FW // 2, FH // 2
     if mode == "up":
