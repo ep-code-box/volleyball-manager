@@ -1126,7 +1126,19 @@ static void draw_floor(void) {
         for (int k = 0; k < 3; k++)
             if (!offscreen4(FO[i][k], FO[i + 1][k], FO[i + 1][k + 1], FO[i][k + 1]))
                 r3_quad_g(FO[i][k], FO[i + 1][k], FO[i + 1][k + 1], FO[i][k + 1], CO[i][k], CO[i + 1][k], CO[i + 1][k + 1], CO[i][k + 1]);
-    quad3(v3(-40, 0, 13), v3(40, 0, 13), v3(40, 0.9f, 13), v3(-40, 0.9f, 13), col_hex(0x0d1020), 31);
+    // 코트 끝 벽 광고판 띠: 3m 판마다 다른 색, 아래 어둡고 위 밝게 (관중석 그림의 광고판과 같은 색 계열)
+    {
+        static const uint32_t ADC[6] = {0xe6338c, 0x20b8d8, 0xf2c230, 0xf07a2a, 0x3a5ce0, 0x9a3ad8};
+        for (int i = -10; i < 10; i++) {
+            float x0 = i * 3.0f, x1 = x0 + 2.9f;
+            V2 a0 = p2(v3(x0, 0, 13)), a1 = p2(v3(x1, 0, 13)), b1 = p2(v3(x1, 0.9f, 13)), b0 = p2(v3(x0, 0.9f, 13));
+            if (offscreen4(a0, a1, b1, b0)) continue;
+            Col c = col_hex(ADC[(i + 10) % 6]);
+            Col dk = (Col){(uint8_t)(c.r / 2), (uint8_t)(c.g / 2), (uint8_t)(c.b / 2)};
+            r3_quad_g(a0, a1, b1, b0, dk, dk, c, c);
+        }
+        line3(v3(-40, 0.9f, 13), v3(40, 0.9f, 13), 1, col_hex(0xffffff), 31);   // 위 테두리
+    }
     for (int i = 0; i < 6; i++)
         for (int k = 0; k < 3; k++)
             if (!offscreen4(FC[i][k], FC[i + 1][k], FC[i + 1][k + 1], FC[i][k + 1]))
@@ -1509,35 +1521,43 @@ static void draw_cut(Canvas *hud) {
 // ─────────────────────────────── 그리기: HUD
 
 static void draw_hud(Canvas *c) {
-    // 스코어 버그
-    cv_rect(c, 4, 4, 100, 27, C_HUD);
+    // 스코어 버그 (TV 중계식): [팀 색 띠 | 팀 이름 | 세트 | 점수], 앞서는 팀 점수는 팀 색으로 밝게
+    const int X = 4, Y = 4, RH = 13;
     for (int t = 0; t < 2; t++) {
-        int yy = 6 + t * 12;
-        cv_rect(c, 6, yy, 3, 11, t == 0 ? C_T0 : C_T1);
-        cv_text(c, &FONT_REG, 12, yy - 1, M.teams[t].short_name, C_WHITE, 0);
-        if (M.serving == t && phase != PH_END) cv_circle(c, 45, yy + 5, 1, C_BALL);
-        cv_rect(c, 50, yy, 13, 11, C_GRAY);
+        int yy = Y + t * (RH + 1);
+        uint8_t tc = t == 0 ? C_T0 : C_T1, td = t == 0 ? C_T0D : C_T1D;
+        bool lead = M.score[t] > M.score[1 - t];
+        cv_rect(c, X, yy, 4, RH, tc);                                  // 팀 색 띠
+        cv_rect(c, X + 4, yy, 52, RH, C_HUD);                          // 이름
+        cv_text(c, &FONT_REG, X + 8, yy, M.teams[t].short_name, C_WHITE, 40);
+        if (M.serving == t && phase != PH_END) { cv_circle(c, X + 50, yy + 6, 2, C_BALL); cv_dot(c, X + 49, yy + 5, C_WHITE); }
+        cv_rect(c, X + 56, yy, 14, RH, C_PANEL);                       // 세트
         char buf[8];
         snprintf(buf, sizeof(buf), "%d", M.sets[t]);
-        cv_text_c(c, &FONT_REG, 50, 13, yy - 1, buf, C_GOLD);
+        cv_text_c(c, &FONT_REG, X + 56, 14, yy, buf, C_GOLD);
+        cv_rect(c, X + 70, yy, 26, RH, lead ? tc : td);                // 점수
         snprintf(buf, sizeof(buf), "%d", M.score[t]);
-        cv_text_r(c, &FONT_REG, 100, yy - 1, buf, C_WHITE);
+        cv_text_c(c, &FONT_REG, X + 70, 26, yy, buf, C_WHITE);
     }
+    cv_rect(c, X, Y + 2 * RH + 1, 96, 1, C_GOLD);                       // 금색 밑줄
     char sl[24];
     if (M.finished) snprintf(sl, sizeof(sl), "경기 종료");
     else snprintf(sl, sizeof(sl), "%d세트", M.set_no);
-    cv_rect(c, 4, 31, 100, 12, C_WHITE);
-    cv_text_c(c, &FONT_COND, 4, 100, 31, sl, C_BLACK);
+    int sw = text_w(&FONT_COND, sl) + 10;
+    cv_rect(c, X, Y + 2 * RH + 2, sw, 11, C_WHITE);                     // 세트 탭
+    cv_text_c(c, &FONT_COND, X, sw, Y + 2 * RH + 1, sl, C_BLACK);
     if (point_tag[0] && point_tag_team >= 0 && (phase == PH_SETUP || phase == PH_PLAY)) {
         char buf[32];
         snprintf(buf, sizeof(buf), "%s %s", M.teams[point_tag_team].short_name, point_tag);
-        cv_rect(c, 4, 43, 100, 12, point_tag_team == 0 ? C_T0 : C_T1);
-        cv_text_c(c, &FONT_COND, 4, 100, 43, buf, C_WHITE);
+        int pw = text_w(&FONT_COND, buf) + 10;
+        bool blink = ((int)(tm_ * 3)) % 2 == 0;
+        cv_rect(c, X + sw + 2, Y + 2 * RH + 2, pw, 11, blink ? C_GOLD : (point_tag_team == 0 ? C_T0 : C_T1));
+        cv_text_c(c, &FONT_COND, X + sw + 2, pw, Y + 2 * RH + 1, buf, blink ? C_BLACK : C_WHITE);
     }
-    // LIVE
-    cv_rect(c, 210, 4, 42, 13, C_HUD);
-    if (((int)(tm_ * 2)) % 2 == 0) cv_circle(c, 217, 10, 2, C_LIVE);
-    cv_text(c, &FONT_REG, 222, 4, "LIVE", C_WHITE, 0);
+    // LIVE 배지
+    cv_rect(c, 214, 4, 38, 12, C_LIVE);
+    if (((int)(tm_ * 2)) % 2 == 0) cv_circle(c, 220, 10, 2, C_WHITE);
+    cv_text(c, &FONT_COND, 226, 4, "LIVE", C_WHITE, 0);
     if (speed > 1) {
         char buf[16];
         snprintf(buf, sizeof(buf), "▶▶ x%d", (int)speed);
