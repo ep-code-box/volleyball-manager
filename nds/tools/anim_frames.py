@@ -44,5 +44,5 @@ ANIM = {
     "SAD0": ("cheersad", 6, "forward"), "SAD1": ("cheersad", 4, "forward"),
     # 플로터 서브·공 튕기기·허들 (이미지 시트 art/sheets/sheet_floatmisc.png)
     "FTOSS": ("floatmisc", 1, "up"), "FHIT": ("floatmisc", 2, "forward"),
-    "BOUNCE": ("floatmisc", 4, "forward"), "HUDDLE": ("floatmisc", 6, "forward"),
+    "BOUNCE": ("floatmisc", 4, "forward"), "HUDDLE": ("floatmisc", 4, "forward"),
 }

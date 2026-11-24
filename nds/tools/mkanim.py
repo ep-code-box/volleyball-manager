@@ -275,12 +275,57 @@ def cleanup(a):
     return a
 
 
+SELOUT = {2: 3, 3: 3, 6: 7, 7: 7, 12: 13, 13: 13}   # 피부·유니폼·흰색은 같은 계열 어두운 색으로 테두리 (나머지는 외곽선 색 1)
+
+
 def outline(a):
+    """실루엣 바깥 한 줄 테두리. 닿은 부위가 밝은 색이면 그 부위의 그늘색으로(셀아웃) → 검은 줄보다 부드럽다.
+    머리끝·발끝처럼 한 픽셀만 튀어나온 테두리 계단은 지운다"""
+    h, w = a.shape
+    a = a.copy()
+    # 1) 원본의 굵은 검은 선이 가장자리에 덩어리로 남은 것: 바깥과 닿은 어두운 칸(1)은 안쪽 이웃 부위의 그늘색으로
+    for _ in range(2):
+        b = a.copy()
+        for y in range(h):
+            for x in range(w):
+                if a[y, x] != 1:
+                    continue
+                edge = False
+                cnt = {}
+                for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    ny, nx = y + dy, x + dx
+                    if not (0 <= ny < h and 0 <= nx < w) or a[ny, nx] == 0:
+                        edge = True
+                    elif a[ny, nx] > 1:
+                        v = SELOUT.get(int(a[ny, nx]), int(a[ny, nx]))
+                        cnt[v] = cnt.get(v, 0) + 1
+                if edge and cnt:
+                    b[y, x] = max(cnt, key=cnt.get)
+        a = b
     solid = a != 0
-    nb = np.zeros_like(solid)
-    nb[1:, :] |= solid[:-1, :]; nb[:-1, :] |= solid[1:, :]; nb[:, 1:] |= solid[:, :-1]; nb[:, :-1] |= solid[:, 1:]
     o = a.copy()
-    o[(~solid) & nb] = 1
+    for y in range(h):
+        for x in range(w):
+            if solid[y, x]:
+                continue
+            nb = []
+            for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                ny, nx = y + dy, x + dx
+                if 0 <= ny < h and 0 <= nx < w and solid[ny, nx]:
+                    nb.append(int(a[ny, nx]))
+            if not nb:
+                continue
+            if len(nb) == 1:
+                # 대각선 계단 모서리: 이 칸이 두 대각선 이웃 사이 오목한 곳이 아니면 테두리 생략 (계단이 덜 두꺼워진다)
+                diag = sum(1 for dy, dx in ((1, 1), (1, -1), (-1, 1), (-1, -1))
+                           if 0 <= y + dy < h and 0 <= x + dx < w and solid[y + dy, x + dx])
+                if diag == 0:
+                    continue
+            cnt = {}
+            for v in nb:
+                k = SELOUT.get(v, 1)
+                cnt[k] = cnt.get(k, 0) + 1
+            o[y, x] = 1   # 바깥 테두리는 1픽셀 어두운 색으로 균일하게 (셀아웃은 코트 색에 묻혀 실루엣이 흐려졌다)
     return o
 
 
