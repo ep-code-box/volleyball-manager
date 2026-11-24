@@ -222,6 +222,52 @@ def shrink(idx, w, h):
     return res
 
 
+GROUPS = [((6, 7), 10), ((12, 13), 4), ((2, 3), 3), ((9, 10), 4), ((4, 5), 3), ((11,), 3)]   # (부위 번호들, 이보다 작은 고립 조각은 흡수)
+
+
+def cleanup(a):
+    """축소 뒤 정리: 부위마다 작은 고립 조각(다리 위 유니폼 점, 머리 속 흰 점 등)을 둘레에서 가장 많은 부위로 바꾼다.
+    그 부위에서 가장 큰 덩어리는 크기와 상관없이 남긴다"""
+    from collections import deque
+    a = a.copy()
+    h, w = a.shape
+    for _ in range(2):
+        for ids, minsz in GROUPS:
+            m = np.isin(a, ids)
+            seen = np.zeros_like(m)
+            comps = []
+            for y in range(h):
+                for x in range(w):
+                    if m[y, x] and not seen[y, x]:
+                        q = deque([(y, x)]); seen[y, x] = True; pts = []
+                        while q:
+                            cy, cx = q.popleft(); pts.append((cy, cx))
+                            for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                                ny, nx = cy + dy, cx + dx
+                                if 0 <= ny < h and 0 <= nx < w and m[ny, nx] and not seen[ny, nx]:
+                                    seen[ny, nx] = True; q.append((ny, nx))
+                        comps.append(pts)
+            if not comps:
+                continue
+            big = max(len(c) for c in comps)
+            for pts in comps:
+                if len(pts) >= minsz or len(pts) == big:
+                    continue
+                cnt = {}
+                for cy, cx in pts:
+                    for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+                        ny, nx = cy + dy, cx + dx
+                        if 0 <= ny < h and 0 <= nx < w:
+                            v = int(a[ny, nx])
+                            if v > 1 and v not in ids:
+                                cnt[v] = cnt.get(v, 0) + 1
+                if cnt:
+                    nv = max(cnt, key=cnt.get)
+                    for cy, cx in pts:
+                        a[cy, cx] = nv
+    return a
+
+
 def outline(a):
     solid = a != 0
     nb = np.zeros_like(solid)
@@ -269,7 +315,7 @@ def convert_clip(path, scale=None):
         ys0, xs0 = max(0, -oy), max(0, -ox)
         ys1, xs1 = min(hh, FH * SS - oy), min(ww, FW * SS - ox)
         canvas[oy + ys0:oy + ys1, ox + xs0:ox + xs1] = cls[ys0:ys1, xs0:xs1]
-        res.append(outline(shrink(canvas, FW, FH)))
+        res.append(outline(cleanup(shrink(canvas, FW, FH))))
     return res
 
 

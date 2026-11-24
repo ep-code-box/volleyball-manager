@@ -10,6 +10,7 @@
 #include "bg_data.h"
 #include "cut_data.h"
 #include <nds.h>
+#include <stdlib.h>
 
 #define W 256.0f
 #define H 192.0f
@@ -1019,36 +1020,36 @@ static Col team_col(int t) { return col_rgb(M.teams[t].rgb); }
 
 static void quad3(V3 a, V3 b, V3 c, V3 d, Col col, int alpha) { r3_quad(p2(a), p2(b), p2(c), p2(d), col, alpha); }
 static void line3(V3 a, V3 b, float w, Col col, int alpha) { V2 p = p2(a), q = p2(b); r3_line(p.x, p.y, q.x, q.y, w, col, alpha); }
-// 바닥 사각형을 nx×nz 조각으로 (화면 밖 먼 꼭짓점 때문에 모양이 틀어지지 않게)
-static void floor3(float x0, float x1, float z0, float z1, int nx, int nz, Col col) {
-    for (int i = 0; i < nx; i++)
-        for (int k = 0; k < nz; k++) {
-            float a = x0 + (x1 - x0) * i / nx, b = x0 + (x1 - x0) * (i + 1) / nx;
-            float c = z0 + (z1 - z0) * k / nz, d = z0 + (z1 - z0) * (k + 1) / nz;
-            V2 q[4] = {p2(v3(a, 0, c)), p2(v3(b, 0, c)), p2(v3(b, 0, d)), p2(v3(a, 0, d))};
-            int l = 0, r = 0, u = 0, dn = 0;   // 네 꼭짓점이 모두 같은 쪽 화면 밖이면 건너뛴다
-            for (int m = 0; m < 4; m++) { l += q[m].x < 0; r += q[m].x > 256; u += q[m].y < 0; dn += q[m].y > 192; }
-            if (l == 4 || r == 4 || u == 4 || dn == 4) continue;
-            r3_quad(q[0], q[1], q[2], q[3], col, 31);
-        }
+// 바닥: 격자 꼭짓점을 한 번만 투영해서 사각형·코트 라인이 같이 쓴다 (FPU가 없어 투영이 비싸다: 약 230회 → 64회)
+static bool offscreen4(V2 a, V2 b, V2 c, V2 d) {
+    if (a.x < 0 && b.x < 0 && c.x < 0 && d.x < 0) return true;
+    if (a.x > 256 && b.x > 256 && c.x > 256 && d.x > 256) return true;
+    if (a.y < 0 && b.y < 0 && c.y < 0 && d.y < 0) return true;
+    return a.y > 192 && b.y > 192 && c.y > 192 && d.y > 192;
 }
-static void lineseg3(V3 a, V3 b, int n, float w, Col col) {
-    for (int i = 0; i < n; i++) line3(v3_lerp(a, b, (float)i / n), v3_lerp(a, b, (float)(i + 1) / n), w, col, 31);
-}
-
 static void draw_floor(void) {
-    floor3(-40, 40, -5, 13, 8, 3, col_hex(0x1f5f86));
+    static V2 FO[9][4], FC[7][4];   // 바깥 바닥 (x -40..40 8칸, z -5..13 3칸) / 코트 (x -9..9 3m 간격, z 0..9 3m 간격)
+    for (int i = 0; i <= 8; i++)
+        for (int k = 0; k <= 3; k++) FO[i][k] = p2(v3(-40.0f + 10.0f * i, 0, -5.0f + 6.0f * k));
+    for (int i = 0; i <= 6; i++)
+        for (int k = 0; k <= 3; k++) FC[i][k] = p2(v3(-9.0f + 3.0f * i, 0, 3.0f * k));
+    Col out = col_hex(0x1f5f86), court = col_hex(0xde7a3a), mid = col_hex(0xe88c4c), L = col_hex(0xf4f4f4);
+    for (int i = 0; i < 8; i++)
+        for (int k = 0; k < 3; k++)
+            if (!offscreen4(FO[i][k], FO[i + 1][k], FO[i + 1][k + 1], FO[i][k + 1]))
+                r3_quad(FO[i][k], FO[i + 1][k], FO[i + 1][k + 1], FO[i][k + 1], out, 31);
     quad3(v3(-40, 0, 13), v3(40, 0, 13), v3(40, 0.9f, 13), v3(-40, 0.9f, 13), col_hex(0x0d1020), 31);
-    floor3(-9, 9, 0, 9, 6, 3, col_hex(0xde7a3a));
-    floor3(-3, 3, 0, 9, 2, 3, col_hex(0xe88c4c));
-    Col L = col_hex(0xf4f4f4);
-    lineseg3(v3(-9, 0, 0), v3(9, 0, 0), 6, 1, L);
-    lineseg3(v3(-9, 0, 9), v3(9, 0, 9), 6, 1, L);
-    line3(v3(-9, 0, 0), v3(-9, 0, 9), 1, L, 31);
-    line3(v3(9, 0, 0), v3(9, 0, 9), 1, L, 31);
-    line3(v3(0, 0, -0.3f), v3(0, 0, 9.3f), 1, L, 31);
-    line3(v3(-3, 0, 0), v3(-3, 0, 9), 0.8f, L, 31);
-    line3(v3(3, 0, 0), v3(3, 0, 9), 0.8f, L, 31);
+    for (int i = 0; i < 6; i++)
+        for (int k = 0; k < 3; k++)
+            if (!offscreen4(FC[i][k], FC[i + 1][k], FC[i + 1][k + 1], FC[i][k + 1]))
+                r3_quad(FC[i][k], FC[i + 1][k], FC[i + 1][k + 1], FC[i][k + 1], (i == 2 || i == 3) ? mid : court, 31);
+    for (int i = 0; i < 6; i++) {   // 엔드라인 (6조각: 먼 꼭짓점 왜곡 방지)
+        r3_line(FC[i][0].x, FC[i][0].y, FC[i + 1][0].x, FC[i + 1][0].y, 1, L, 31);
+        r3_line(FC[i][3].x, FC[i][3].y, FC[i + 1][3].x, FC[i + 1][3].y, 1, L, 31);
+    }
+    static const int LX_[5] = {0, 6, 3, 2, 4};   // 사이드라인 둘, 센터라인, 3m 라인 둘
+    static const float LW_[5] = {1, 1, 1, 0.8f, 0.8f};
+    for (int j = 0; j < 5; j++) r3_line(FC[LX_[j]][0].x, FC[LX_[j]][0].y, FC[LX_[j]][3].x, FC[LX_[j]][3].y, LW_[j], L, 31);
 }
 
 static void draw_shadows(void) {
@@ -1553,7 +1554,18 @@ void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
 #define PF(i) do { uint32_t t_ = cpuGetTiming(); pf_t[i] = (t_ - pt0) / 34; pt0 = t_; } while (0)
     if (crowd_force) { calm_drawn = false; crowd_force = false; }
     if (cheer > 0.01f) {
-        if (frame % 2 == 0) { draw_crowd(crowd); *crowd_dirty = true; }
+        if (frame % 3 == 0) {   // 함성: 미리 그린 3장을 돌려 쓴다 (매번 다시 그리면 득점 장면에서 45~50fps로 떨어졌다)
+            static uint8_t *cf;
+            if (!cf && (cf = malloc(3 * 256 * 192))) {
+                float keep_t = tm_, keep_c = cheer;
+                cheer = 1.0f;
+                for (int k = 0; k < 3; k++) { Canvas t = {cf + k * 256 * 192, 256, 192}; tm_ = k * 0.095f; draw_crowd(&t); }
+                tm_ = keep_t; cheer = keep_c;
+            }
+            if (cf) memcpy(crowd->px, cf + ((frame / 3) % 3) * 256 * 192, 256 * 192);
+            else draw_crowd(crowd);
+            *crowd_dirty = true;
+        }
         calm_drawn = false;
     } else if (!calm_drawn) { draw_crowd(crowd); *crowd_dirty = true; calm_drawn = true; }
     PF(0);
