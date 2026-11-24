@@ -12,6 +12,7 @@
   8 트림  9 반바지  10 반바지 그늘  11 무릎보호대  12 신발  13 신발 그늘  14 눈  15 하이라이트
 """
 import math, os, sys
+import numpy as np
 from PIL import Image, ImageDraw
 USE3D = os.environ.get("RENDER3D", "1") == "1"   # 기본: 입체 렌더 (RENDER3D=0 이면 예전 선 그림)
 if USE3D:
@@ -272,16 +273,21 @@ def main():
     table = []
     bl = None
     an = {}
+    an_alpha = {}
     if SRC == "anim":   # Gemini 동작 클립 우선, 표에 없는 프레임은 Blender(VRoid)로
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import mkanim, anim_frames
         clips = {}
         for nm, (clip, idx, mode) in anim_frames.ANIM.items():
+            gif = os.path.join(ROOT, "art/anim", f"anim_{clip}.gif")
+            sheet_png = os.path.join(ROOT, "art/sheets", f"sheet_{clip}.png")
             if clip not in clips:
                 gif = os.path.join(ROOT, "art/anim", f"anim_{clip}.gif")
                 sheet_png = os.path.join(ROOT, "art/sheets", f"sheet_{clip}.png")   # Gemini 이미지 시트 (영상이 막힐 때)
                 clips[clip] = mkanim.convert_clip(gif if os.path.exists(gif) else sheet_png)
             a = clips[clip][idx]
+            al_src = mkanim.ALPHAS.get(gif if os.path.exists(gif) else sheet_png)
+            an_alpha[nm] = al_src[idx] if al_src else None
             im = Image.new("P", (FW, FH), 0)
             im.putdata(a.ravel().tolist())
             nx, ny = mkanim.hand_xy(a, mode)
@@ -291,6 +297,7 @@ def main():
         import build
         bl = build.render_all()
         build.preview(bl, os.path.join(ROOT, "gfx/blender_preview.png"))
+    alpha_sheet = np.zeros((TH, TW), np.uint8)
     for i, (name, p) in enumerate(FRAMES):
         if name in an:
             im, (hx, hy, ha, fx, nx, ny) = an[name]
@@ -300,6 +307,10 @@ def main():
             im, (hx, hy, ha, fx, nx, ny) = draw_frame(p)
         col, row = i % COLS, i // COLS
         sheet.paste(im, (col * FW, row * FH))
+        ai = an_alpha.get(name)
+        if ai is None:
+            ai = (np.asarray(im) > 0).astype(np.uint8) * 7
+        alpha_sheet[row * FH:(row + 1) * FH, col * FW:(col + 1) * FW] = ai
         table.append((name, col * FW, row * FH, hx, hy, ha, fx, nx, ny))
     assert len(FRAMES) <= COLS * ROWS
     for s in range(HAIR_TILES):
@@ -321,19 +332,25 @@ def main():
             for x in range(x0, x0 + w, 2):
                 out.append((px[x, y] & 15) | ((px[x + 1, y] & 15) << 4))
         return out
+    def pack8(x0, y0, w, h):   # A3I5: 위 3비트 알파(0~7) + 아래 5비트 색 번호
+        out = bytearray()
+        for y in range(y0, y0 + h):
+            for x in range(x0, x0 + w):
+                out.append(((int(alpha_sheet[y, x]) & 7) << 5) | (px[x, y] & 31))
+        return out
     lib = bytearray()
     for name, u, v, *_ in table:
-        lib += pack(u, v, FW, FH)
+        lib += pack8(u, v, FW, FH)
     hair = pack(0, HAIR_V, 64, 16)
     rows = [y for y in range(FH) for x in range(FW) if px[x, y] not in (0, 1)]   # IDLE0 = 시트 첫 칸
     stand_h = GROUND - min(rows) + 1
     h = ["// 자동 생성: tools/mksprite.py", "#pragma once", "#include <stdint.h>", "",
          "typedef struct { int8_t hx, hy; int16_t ha; int8_t fx; int8_t nx, ny; } SprFrame;   // 머리 중심, 고개 각도(도), 발 x, 가까운 손",
-         "extern const uint8_t SPR_LIB[];      // 프레임마다 SPR_W*SPR_H/2 바이트",
+         "extern const uint8_t SPR_LIB[];      // 프레임마다 SPR_W*SPR_H 바이트 (A3I5)",
          "extern const uint8_t SPR_HAIR[];     // 64x16 (헤어 장식 4종)",
          "extern const SprFrame SPR_FRAMES[];",
          f"#define SPR_W {FW}", f"#define SPR_H {FH}", f"#define SPR_GROUND {GROUND}",
-         f"#define SPR_BYTES {FW * FH // 2}", "#define SPR_BUILTIN_HAIR 1   // 그림에 머리카락이 들어 있다: 머리 장식 타일을 얹지 않는다", f"#define SPR_STAND_H {stand_h}.0f   // IDLE0 서 있는 키(텍셀)", "", "enum {"]
+         f"#define SPR_BYTES {FW * FH}   // A3I5 8비트: 테두리 반투명", "#define SPR_BUILTIN_HAIR 1   // 그림에 머리카락이 들어 있다: 머리 장식 타일을 얹지 않는다", f"#define SPR_STAND_H {stand_h}.0f   // IDLE0 서 있는 키(텍셀)", "", "enum {"]
     for name, *_ in table:
         h.append(f"    FR_{name},")
     h += ["    FR_COUNT", "};"]

@@ -152,7 +152,7 @@ static bool cut_video;          // 스파이크 컷인: 영상(애니 컷신)으
 static int cut_video_frame = -1;
 static bool crowd_force;         // 관중 배경을 다시 그려야 한다 (영상이 덮었다)
 static bool bounce_frame;
-static int16_t slot_frame[30];   // VRAM 칸마다 지금 올라가 있는 프레임
+static int16_t slot_frame[SLOT_TOTAL];   // VRAM 칸마다 지금 올라가 있는 프레임
 static void slots_reset(void);
 static float cut_t;
 static float lines_[34][4];
@@ -1149,12 +1149,12 @@ static void draw_floor(void) {
                           lit(base, x0, z0, 0.62f), lit(base, x1, z0, 0.62f), lit(base, x1, z1, 0.62f), lit(base, x0, z1, 0.62f));
             }
     for (int i = 0; i < 6; i++) {   // 엔드라인 (6조각: 먼 꼭짓점 왜곡 방지)
-        r3_line(FC[i][0].x, FC[i][0].y, FC[i + 1][0].x, FC[i + 1][0].y, 1, L, 31);
-        r3_line(FC[i][3].x, FC[i][3].y, FC[i + 1][3].x, FC[i + 1][3].y, 1, L, 31);
+        r3_line_aa(FC[i][0].x, FC[i][0].y, FC[i + 1][0].x, FC[i + 1][0].y, 1, L);
+        r3_line_aa(FC[i][3].x, FC[i][3].y, FC[i + 1][3].x, FC[i + 1][3].y, 1, L);
     }
     static const int LX_[5] = {0, 6, 3, 2, 4};   // 사이드라인 둘, 센터라인, 3m 라인 둘
     static const float LW_[5] = {1, 1, 1, 0.8f, 0.8f};
-    for (int j = 0; j < 5; j++) r3_line(FC[LX_[j]][0].x, FC[LX_[j]][0].y, FC[LX_[j]][3].x, FC[LX_[j]][3].y, LW_[j], L, 31);
+    for (int j = 0; j < 5; j++) r3_line_aa(FC[LX_[j]][0].x, FC[LX_[j]][0].y, FC[LX_[j]][3].x, FC[LX_[j]][3].y, LW_[j], L);
 }
 
 static void draw_shadows(void) {
@@ -1216,15 +1216,15 @@ static int pick_frame(int t, int pi, PState *st, bool *flip) {
 }
 
 // 텍스처 칸 빌려주기: 이번 프레임에 그려지는 선수에게만 칸을 준다 (0번 뱅크 20칸)
-static int slot_owner[SLOTS_PER_BANK], slot_used[SLOTS_PER_BANK], draw_frame_no = 1;
+static int slot_owner[SLOT_TOTAL], slot_used[SLOT_TOTAL], draw_frame_no = 1;
 static void slots_reset(void) {
-    for (int i = 0; i < SLOTS_PER_BANK; i++) { slot_owner[i] = -1; slot_used[i] = 0; }
+    for (int i = 0; i < SLOT_TOTAL; i++) { slot_owner[i] = -1; slot_used[i] = 0; }
 }
 static int slot_for(int key) {
-    for (int i = 0; i < SLOTS_PER_BANK; i++)
+    for (int i = 0; i < SLOT_TOTAL; i++)
         if (slot_owner[i] == key) { slot_used[i] = draw_frame_no; return i; }
     int best = -1;
-    for (int i = 0; i < SLOTS_PER_BANK; i++)
+    for (int i = 0; i < SLOT_TOTAL; i++)
         if (slot_used[i] < draw_frame_no && (best < 0 || slot_used[i] < slot_used[best])) best = i;
     if (best < 0) best = 0;
     slot_owner[best] = key;

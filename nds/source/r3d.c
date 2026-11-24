@@ -16,6 +16,7 @@ void r3_init(void) {
     glInit();
     glEnable(GL_BLEND);
     glEnable(GL_TEXTURE_2D);
+    glEnable(GL_ANTIALIAS);        // 다각형 가장자리 하드웨어 AA: 코트 선·바닥·네트의 계단을 부드럽게
     glClearColor(0, 0, 0, 0);      // 알파 0: 3D 없는 곳은 뒤 배경(BG3)이 보인다
     glClearPolyID(63);
     glClearDepth(GL_MAX_DEPTH);
@@ -32,7 +33,7 @@ void r3_begin(void) {
     cur_alpha = -1;
 }
 
-void r3_end(void) { tex_off(); glFlush(0); }
+void r3_end(void) { tex_off(); glFlush(GL_TRANS_MANUALSORT); }   // 반투명(스프라이트 테두리)도 그린 순서대로
 
 
 
@@ -94,6 +95,21 @@ void r3_quad_g(V2 a, V2 b, V2 c, V2 d, Col ca, Col cb, Col cc, Col cd) {
 
 void r3_rect(float x, float y, float w, float h, Col col, int alpha) {
     r3_quad(v2(x, y), v2(x + w, y), v2(x + w, y + h), v2(x, y + h), col, alpha);
+}
+
+// 소프트 AA 선: 가운데 불투명 + 양옆에 반투명 띠 두 겹 (하드웨어 AA 가 없는 에뮬레이터에서도 계단이 부드럽게)
+void r3_line_aa(float x0, float y0, float x1, float y1, float w, Col col) {
+    float dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy;
+    if (l2 < 0.0001f) return;
+    float inv = 1.0f / sqrtf(l2);
+    float nx = -dy * inv, ny = dx * inv;
+    float h = w * 0.5f;
+    r3_line(x0, y0, x1, y1, w, col, 31);
+    for (int s = -1; s <= 1; s += 2) {
+        float o0 = h * s, o1 = (h + 0.8f) * s, o2 = (h + 1.6f) * s;
+        r3_quad(v2(x0 + nx * o0, y0 + ny * o0), v2(x1 + nx * o0, y1 + ny * o0), v2(x1 + nx * o1, y1 + ny * o1), v2(x0 + nx * o1, y0 + ny * o1), col, 16);
+        r3_quad(v2(x0 + nx * o1, y0 + ny * o1), v2(x1 + nx * o1, y1 + ny * o1), v2(x1 + nx * o2, y1 + ny * o2), v2(x0 + nx * o2, y0 + ny * o2), col, 6);
+    }
 }
 
 void r3_line(float x0, float y0, float x1, float y1, float w, Col col, int alpha) {
@@ -176,14 +192,14 @@ void r3_poly(const V2 *p, int n, Col col, int alpha) {
 }
 
 // VRAM B = 텍스처 슬롯 0 (512x512 4bpp = 128KB). 선수 칸 30개 + 헤어 장식
-#define MAX_SLOTS 40
+#define MAX_SLOTS SLOT_TOTAL
 static const uint8_t *pending[MAX_SLOTS];
 
-static void copy_rect(uint16_t *dst, const uint8_t *src, int u, int v, int w, int h) {
+static void copy_rect(uint16_t *dst, const uint8_t *src, int u, int v, int w, int h) {   // 8비트 텍셀, 512 폭
     const uint16_t *s16 = (const uint16_t *)src;
     for (int y = 0; y < h; y++) {
-        uint16_t *row = dst + ((v + y) * 512 + u) / 4;   // 4bpp: 한 u16 = 4픽셀
-        for (int x = 0; x < w / 4; x++) row[x] = s16[y * (w / 4) + x];
+        uint16_t *row = dst + ((v + y) * 512 + u) / 2;
+        for (int x = 0; x < w / 2; x++) row[x] = s16[y * (w / 2) + x];
     }
 }
 
@@ -192,7 +208,7 @@ void r3_tex_init(const uint8_t *hair) {
     vramSetBankD(VRAM_D_LCD);
     dmaFillHalfWords(0, VRAM_B, 128 * 1024);
     dmaFillHalfWords(0, VRAM_D, 128 * 1024);
-    copy_rect((uint16_t *)VRAM_B, hair, 0, SLOT_HAIR_V, 64, 16);
+    (void)hair;   // 머리 장식 타일은 쓰지 않는다 (그림에 머리카락 포함)
     vramSetBankB(VRAM_B_TEXTURE_SLOT0);   // 텍스처 주소 0
     vramSetBankD(VRAM_D_TEXTURE_SLOT1);   // 텍스처 주소 0x20000
 }
@@ -202,7 +218,7 @@ void r3_slot_set(int slot, const uint8_t *frame) {
 }
 
 // 수직 귀선 한 번에 보내는 칸 수 상한: 넘치면 전송이 그리기 시간까지 넘어가 그 프레임 선수가 통째로 사라졌다 (4배속에서)
-#define FLUSH_MAX 5
+#define FLUSH_MAX 4   // A3I5 칸은 두 배 크다
 void r3_stream_flush(void) {
     bool any[2] = {false, false};
     static int rr;   // 다음에 먼저 볼 칸 (밀린 칸이 굶지 않게 돌아가며)
@@ -236,15 +252,14 @@ void r3_pal_upload(const uint16_t *pals, int count) {
     vramSetBankE(VRAM_E_TEX_PALETTE);
 }
 
-#define TEX_FMT ((0u >> 3) | (6u << 20) | (6u << 23) | (3u << 26) | (1u << 29))   // 512x512, 16색, 0번 투명
+#define TEX_FMT ((6u << 20) | (5u << 23) | (1u << 26))   // 512x256, A3I5 (색 32 + 알파 8단계)
 static uint32_t tex_base;   // 텍스처 뱅크 시작 주소 (8바이트 단위)
 void r3_sprite_bank(int bank) { tex_base = bank ? (0x20000u >> 3) : 0; }
 
 void r3_sprite(const V2 q[4], float u0, float v0, float u1, float v1, int pal, int alpha) {
-    if (cur_alpha != alpha || !tex_on) {
-        glPolyFmt(POLY_ALPHA(alpha) | POLY_CULL_NONE | POLY_ID(alpha >= 31 ? 0 : 61));
-        cur_alpha = alpha;
-    }
+    static int spr_id;
+    glPolyFmt(POLY_ALPHA(alpha) | POLY_CULL_NONE | POLY_ID(1 + (spr_id++ % 62)));   // 반투명 테두리끼리 겹쳐도 그려지게 스프라이트마다 다른 ID
+    cur_alpha = -1;
     GFX_TEX_FORMAT = TEX_FMT | tex_base;
     tex_on = true;
     GFX_PAL_FORMAT = pal * 2;       // 16색 팔레트는 16바이트 단위 주소

@@ -214,6 +214,16 @@ def shade(out, rgb):
     return res
 
 
+AA = True     # 테두리 반투명(A3I5 텍스처). False 면 예전처럼 반 이상 덮인 칸만
+ALPHAS = {}   # 클립 경로 → 프레임마다 알파(0~7) 배열: 3배 해상도에서 몸이 덮은 비율 (테두리 AA)
+
+
+def coverage(idx, w, h):
+    blk = idx[:h * SS, :w * SS].reshape(h, SS, w, SS).transpose(0, 2, 1, 3).reshape(h, w, SS * SS)
+    cnt = (blk > 0).sum(axis=2)
+    return np.clip(np.round(cnt * 7.0 / (SS * SS)), 0, 7).astype(np.uint8), blk
+
+
 def shrink(idx, w, h):
     """3배 해상도 인덱스 → 목표 크기 (블록에서 가장 많은 색, 투명이 많으면 투명)"""
     H, W = idx.shape
@@ -223,7 +233,7 @@ def shrink(idx, w, h):
         for x in range(w):
             v = blk[y, x]
             nz = v[v > 0]
-            if len(nz) * 2 < len(v) - 1:
+            if len(nz) == 0 or (not AA and len(nz) * 2 < len(v) - 1):
                 continue
             res[y, x] = np.bincount(nz).argmax()
     return res
@@ -347,7 +357,7 @@ def convert_clip(path, scale=None):
         # 첫 프레임(서 있는 자세)의 키로 배율을 정한다
         _, _, y0, y1, _, _ = rows[0]
         scale = STAND_H / max(y1 - y0 + 1, 1)
-    res = []
+    res, alphas = [], []
     for rgb, fg, y0, y1, x0, x1 in rows:
         pad = 4
         ya, yb, xa, xb = max(0, y0 - pad), min(rgb.shape[0], y1 + 1 + pad), max(0, x0 - pad), min(rgb.shape[1], x1 + 1 + pad)
@@ -372,7 +382,13 @@ def convert_clip(path, scale=None):
         ys0, xs0 = max(0, -oy), max(0, -ox)
         ys1, xs1 = min(hh, FH * SS - oy), min(ww, FW * SS - ox)
         canvas[oy + ys0:oy + ys1, ox + xs0:ox + xs1] = cls[ys0:ys1, xs0:xs1]
-        res.append(outline(cleanup(shrink(canvas, FW, FH))))
+        fr = outline(cleanup(shrink(canvas, FW, FH)))
+        al, _ = coverage(canvas, FW, FH)
+        al[fr == 0] = 0
+        al[(fr != 0) & (al == 0)] = 1
+        res.append(fr)
+        alphas.append(al)
+    ALPHAS[path] = alphas
     return res
 
 
