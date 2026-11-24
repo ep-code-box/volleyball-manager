@@ -233,16 +233,22 @@ static void prepare_rally(bool teleport) {
     for (int t = 0; t < 2; t++) {
         V3 homes[MAX_ROSTER];
         formation(t, s, homes);
-        bool was[MAX_ROSTER];
+        bool was[MAX_ROSTER], stays[MAX_ROSTER] = {0};
+        for (int pos = 1; pos <= 6; pos++) stays[R.lineup[t][pos]] = true;
         for (int i = 0; i < MAX_ROSTER; i++) {
-            was[i] = ps[t][i].on;
+            was[i] = ps[t][i].on && !ps[t][i].leaving;
             bool out = false;
             for (int k = 0; k < nsubs; k++) if (subs[k].team == t && subs[k].out == i) out = true;
             if (out && was[i] && !teleport) {   // 교체 구역으로 걸어 나간다
                 ps[t][i].leaving = true;
                 ps[t][i].home = v3(t == 0 ? -1.6f : 1.6f, 0, -2.0f);
                 ps[t][i].run = false;
-            } else { ps[t][i].on = false; ps[t][i].leaving = false; }
+            } else if (was[i] && !stays[i] && !teleport) {   // 리베로와 바뀌는 선수: 사라지지 않고 사이드라인으로 걸어 나간다
+                ps[t][i].leaving = true;
+                ps[t][i].home = v3(ps[t][i].pos.x, 0, -1.7f);
+                ps[t][i].run = false;
+                ps[t][i].an = AN_NONE;
+            } else if (!stays[i]) { ps[t][i].on = false; ps[t][i].leaving = false; }
         }
         for (int pos = 1; pos <= 6; pos++) {
             int pi = R.lineup[t][pos];
@@ -781,6 +787,7 @@ static void update_players(float dt) {
             if (dist <= step || (dist < 0.03f)) {
                 st->pos = v3(target.x, 0, target.z);
                 st->cs = 0;
+                if (st->leaving && phase != PH_SUB) { st->on = false; st->leaving = false; }
                 if (st->run) { st->hold -= dt; if (st->hold <= 0) st->run = false; }
             } else { st->pos.x += dx / dist * step; st->pos.z += dz / dist * step; }
             // 같은 팀 선수끼리 너무 붙으면 살짝 밀어낸다 (동작 중·점프 중인 선수는 건드리지 않음)
@@ -885,8 +892,9 @@ static void measure_contact(const Beat *b, const Beat *nb) {
     if (st->run && ddx * ddx + ddz * ddz > 0.01f) dbg_moving++;
     snprintf(dbg_txt, sizeof(dbg_txt), "n%d dx%.2f dy%.2f max%.2f badf%d mov%d", dbg_n, dbg_dx / dbg_n, dbg_dy / dbg_n, dbg_max, dbg_badf, dbg_moving);
 }
+static uint32_t pf_t[8];   // 그리기 구간별 시간 (us): 관중, 지우기, 바닥, 그림자, 선수·공, 효과, HUD
 const char *view_debug(void) {
-    snprintf(dbg_txt, sizeof(dbg_txt), "run n%d >%.0f:%d far:%d max%.1f avg%.1f", rt_n, MAX_RUN, rt_over, rt_far, rt_max, rt_n ? rt_sum / rt_n : 0);
+    snprintf(dbg_txt, sizeof(dbg_txt), "cr%lu cl%lu fl%lu sh%lu ob%lu im%lu hud%lu", pf_t[0], pf_t[1], pf_t[2], pf_t[3], pf_t[4], pf_t[5], pf_t[6]);
     return dbg_txt;
 }
 
@@ -1083,7 +1091,7 @@ static int pick_frame(int t, int pi, PState *st, bool *flip) {
         if (!(f == FR_APPR0 && sp > 2.0f && st->jt < 0)) return f;
     }
     if (phase == PH_SETUP && t == R.serving && pi == R.server && toss_t >= 0 && bounce_frame) return FR_BOUNCE;
-    if (sp > 0.5f) {
+    if (sp > 0.22f) {
         float away = t == 0 ? -st->vx : st->vx;
         if (away > 1.0f && absf(st->vx) > absf(st->vz)) *flip = !*flip;   // 뒤로 걸어갈 땐 돌아선다
         if (absf(st->vx) >= absf(st->vz) * 0.7f) {
@@ -1541,22 +1549,27 @@ void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
         r3_end();
         return;
     }
+    uint32_t pt0 = cpuGetTiming();
+#define PF(i) do { uint32_t t_ = cpuGetTiming(); pf_t[i] = (t_ - pt0) / 34; pt0 = t_; } while (0)
     if (crowd_force) { calm_drawn = false; crowd_force = false; }
     if (cheer > 0.01f) {
         if (frame % 2 == 0) { draw_crowd(crowd); *crowd_dirty = true; }
         calm_drawn = false;
     } else if (!calm_drawn) { draw_crowd(crowd); *crowd_dirty = true; calm_drawn = true; }
+    PF(0);
     cv_clear(hud, C_CLEAR);
     r3_begin();
+    PF(1);
     if (phase == PH_CUT) draw_cut(hud);
     else {
-        draw_floor();
-        draw_shadows();
-        draw_objects();
-        draw_impact();
-        draw_hud(hud);
+        draw_floor(); PF(2);
+        draw_shadows(); PF(3);
+        draw_objects(); PF(4);
+        draw_impact(); PF(5);
+        draw_hud(hud); PF(6);
     }
     r3_end();
+#undef PF
 }
 
 // ─────────────────────────────── 무대 (스토리 장면·허브·훈련): 배경 + 인물 스프라이트 크게
