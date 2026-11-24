@@ -1012,7 +1012,7 @@ void view_update(float rdt) {
     if (hitstop > 0) { hitstop -= rdt; return; }   // 타격 순간: 모든 움직임을 잠깐 멈춘다
     float dt = rdt * speed;
     phase_t += dt;
-    for (float rem = dt; rem > 0.0001f; rem -= 0.033f) update_players(minf(rem, 0.033f));   // 배속에서도 스프링·이동이 터지지 않게 1/30초씩
+    { int n = (int)(dt / 0.034f) + 1; for (int k = 0; k < n; k++) update_players(dt / n); }   // 배속에서도 스프링·이동이 터지지 않게 1/30초 이하로 나눠서
     switch (phase) {
     case PH_SETUP: update_setup(dt); break;
     case PH_PLAY: update_play(dt); break;
@@ -1114,14 +1114,26 @@ static Col lit(Col base, float x, float z, float amb) {
 }
 static void draw_floor(void) {
     static V2 FO[9][4], FC[7][4];   // 바깥 바닥 (x -40..40 8칸, z -5..13 3칸) / 코트 (x -9..9 3m 간격, z 0..9 3m 간격)
-    for (int i = 0; i <= 8; i++)
-        for (int k = 0; k <= 3; k++) FO[i][k] = p2(v3(-40.0f + 10.0f * i, 0, -5.0f + 6.0f * k));
-    for (int i = 0; i <= 6; i++)
-        for (int k = 0; k <= 3; k++) FC[i][k] = p2(v3(-9.0f + 3.0f * i, 0, 3.0f * k));
+    // 같은 y·z 줄 위의 점은 깊이가 같아 화면 x가 월드 x에 정비례: 줄마다 양 끝 두 점만 투영하고 사이는 보간
+    for (int k = 0; k <= 3; k++) {
+        V2 a = p2(v3(-40, 0, -5.0f + 6.0f * k)), b = p2(v3(40, 0, -5.0f + 6.0f * k));
+        for (int i = 0; i <= 8; i++) FO[i][k] = v2(lerpf(a.x, b.x, i / 8.0f), a.y);
+        V2 c = p2(v3(-9, 0, 3.0f * k)), d = p2(v3(9, 0, 3.0f * k));
+        for (int i = 0; i <= 6; i++) FC[i][k] = v2(lerpf(c.x, d.x, i / 6.0f), c.y);
+    }
     Col out = col_hex(0x2a6e9c), court = col_hex(0xe88440), mid = col_hex(0xf09a58), L = col_hex(0xf4f4f4);
-    static Col CO[9][4];
-    for (int i = 0; i <= 8; i++)
-        for (int k = 0; k <= 3; k++) CO[i][k] = lit(out, -40.0f + 10.0f * i, -5.0f + 6.0f * k, 0.45f);
+    static Col CO[9][4], CC[7][4], CM[7][4];   // 조명 색은 카메라와 무관: 처음 한 번만 계산
+    static bool lit_done;
+    if (!lit_done) {
+        for (int i = 0; i <= 8; i++)
+            for (int k = 0; k <= 3; k++) CO[i][k] = lit(out, -40.0f + 10.0f * i, -5.0f + 6.0f * k, 0.45f);
+        for (int i = 0; i <= 6; i++)
+            for (int k = 0; k <= 3; k++) {
+                CC[i][k] = lit(court, -9.0f + 3.0f * i, 3.0f * k, 0.62f);
+                CM[i][k] = lit(mid, -9.0f + 3.0f * i, 3.0f * k, 0.62f);
+            }
+        lit_done = true;
+    }
     for (int i = 0; i < 8; i++)
         for (int k = 0; k < 3; k++)
             if (!offscreen4(FO[i][k], FO[i + 1][k], FO[i + 1][k + 1], FO[i][k + 1]))
@@ -1129,9 +1141,11 @@ static void draw_floor(void) {
     // 코트 끝 벽 광고판 띠: 3m 판마다 다른 색, 아래 어둡고 위 밝게 (관중석 그림의 광고판과 같은 색 계열)
     {
         static const uint32_t ADC[6] = {0xe6338c, 0x20b8d8, 0xf2c230, 0xf07a2a, 0x3a5ce0, 0x9a3ad8};
+        V2 A = p2(v3(-30, 0, 13)), B = p2(v3(30, 0, 13)), At = p2(v3(-30, 0.9f, 13)), Bt = p2(v3(30, 0.9f, 13));
         for (int i = -10; i < 10; i++) {
-            float x0 = i * 3.0f, x1 = x0 + 2.9f;
-            V2 a0 = p2(v3(x0, 0, 13)), a1 = p2(v3(x1, 0, 13)), b1 = p2(v3(x1, 0.9f, 13)), b0 = p2(v3(x0, 0.9f, 13));
+            float u0 = (i * 3.0f + 30) / 60.0f, u1 = (i * 3.0f + 32.9f) / 60.0f;
+            V2 a0 = v2(lerpf(A.x, B.x, u0), A.y), a1 = v2(lerpf(A.x, B.x, u1), A.y);
+            V2 b0 = v2(lerpf(At.x, Bt.x, u0), At.y), b1 = v2(lerpf(At.x, Bt.x, u1), At.y);
             if (offscreen4(a0, a1, b1, b0)) continue;
             Col c = col_hex(ADC[(i + 10) % 6]);
             Col dk = (Col){(uint8_t)(c.r / 2), (uint8_t)(c.g / 2), (uint8_t)(c.b / 2)};
@@ -1143,25 +1157,23 @@ static void draw_floor(void) {
         for (int k = 0; k < 3; k++)
             if (!offscreen4(FC[i][k], FC[i + 1][k], FC[i + 1][k + 1], FC[i][k + 1]))
             {
-                Col base = (i == 2 || i == 3) ? mid : court;
-                float x0 = -9.0f + 3.0f * i, x1 = x0 + 3.0f, z0 = 3.0f * k, z1 = z0 + 3.0f;
-                r3_quad_g(FC[i][k], FC[i + 1][k], FC[i + 1][k + 1], FC[i][k + 1],
-                          lit(base, x0, z0, 0.62f), lit(base, x1, z0, 0.62f), lit(base, x1, z1, 0.62f), lit(base, x0, z1, 0.62f));
+                Col (*G)[4] = (i == 2 || i == 3) ? CM : CC;
+                r3_quad_g(FC[i][k], FC[i + 1][k], FC[i + 1][k + 1], FC[i][k + 1], G[i][k], G[i + 1][k], G[i + 1][k + 1], G[i][k + 1]);
             }
-    for (int i = 0; i < 6; i++) {   // 엔드라인 (6조각: 먼 꼭짓점 왜곡 방지)
-        r3_line_aa(FC[i][0].x, FC[i][0].y, FC[i + 1][0].x, FC[i + 1][0].y, 1, L);
-        r3_line_aa(FC[i][3].x, FC[i][3].y, FC[i + 1][3].x, FC[i + 1][3].y, 1, L);
-    }
+    // 엔드라인: 원근 투영에서도 직선은 직선이라 한 줄로 (조각내면 AA 비용이 6배)
+    r3_line_aa(FC[0][0].x, FC[0][0].y, FC[6][0].x, FC[6][0].y, 1, L);
+    r3_line_aa(FC[0][3].x, FC[0][3].y, FC[6][3].x, FC[6][3].y, 1, L);
     static const int LX_[5] = {0, 6, 3, 2, 4};   // 사이드라인 둘, 센터라인, 3m 라인 둘
     static const float LW_[5] = {1, 1, 1, 0.8f, 0.8f};
     for (int j = 0; j < 5; j++) r3_line_aa(FC[LX_[j]][0].x, FC[LX_[j]][0].y, FC[LX_[j]][3].x, FC[LX_[j]][3].y, LW_[j], L);
 }
 
+static V3 foot_p[2][MAX_ROSTER];   // 그림자에서 투영한 발 위치: 땅에 있는 선수는 draw_player가 다시 쓴다 (FPU가 없어 투영이 비싸다)
 static void draw_shadows(void) {
     for (int t = 0; t < 2; t++)
         for (int pi = 0; pi < MAX_ROSTER; pi++) {
             if (!ps[t][pi].on) continue;
-            V3 f = proj(v3(ps[t][pi].pos.x, 0, ps[t][pi].pos.z));
+            V3 f = foot_p[t][pi] = proj(v3(ps[t][pi].pos.x, 0, ps[t][pi].pos.z));
             r3_ellipse(f.x, f.y, 0.36f * f.z, 0.13f * f.z, col_hex(0x000000), 10);
         }
     if (phase != PH_SETBREAK) {
@@ -1170,15 +1182,17 @@ static void draw_shadows(void) {
     }
 }
 
+static void line3_aa(V3 a, V3 b, float w, Col col) { V2 p = p2(a), q = p2(b); r3_line_aa(p.x, p.y, q.x, q.y, w, col); }
+
 static void draw_net(void) {
     float nh = 2.24f;
     Col post = col_hex(0xc9ccd6);
-    line3(v3(0, 0, -0.7f), v3(0, nh + 0.2f, -0.7f), 1.6f, post, 31);
-    line3(v3(0, 0, 9.7f), v3(0, nh + 0.2f, 9.7f), 1.6f, post, 31);
+    line3_aa(v3(0, 0, -0.7f), v3(0, nh + 0.2f, -0.7f), 1.6f, post);
+    line3_aa(v3(0, 0, 9.7f), v3(0, nh + 0.2f, 9.7f), 1.6f, post);
     quad3(v3(0, nh, 0), v3(0, nh, 9), v3(0, nh - 1, 9), v3(0, nh - 1, 0), col_hex(0x0a0c14), 15);
     for (int i = 1; i < 6; i++) line3(v3(0, nh, i * 1.5f), v3(0, nh - 1, i * 1.5f), 0.5f, col_hex(0xffffff), 6);
-    line3(v3(0, nh, -0.7f), v3(0, nh, 9.7f), 1.7f, col_hex(0xffffff), 31);
-    line3(v3(0, nh - 1, 0), v3(0, nh - 1, 9), 0.8f, col_hex(0xd8d8d8), 31);
+    line3_aa(v3(0, nh, -0.7f), v3(0, nh, 9.7f), 1.7f, col_hex(0xffffff));
+    line3_aa(v3(0, nh - 1, 0), v3(0, nh - 1, 9), 0.8f, col_hex(0xd8d8d8));
     for (int k = 0; k < 2; k++) {   // 안테나: 빨강·흰색 두 토막
         line3(v3(0, nh - 0.2f, k * 9.0f), v3(0, nh + 0.3f, k * 9.0f), 1.1f, col_hex(0xe63946), 31);
         line3(v3(0, nh + 0.3f, k * 9.0f), v3(0, nh + 0.8f, k * 9.0f), 1.1f, col_hex(0xffffff), 31);
@@ -1237,7 +1251,7 @@ static void draw_player(int t, int pi) {
     PState *st = &ps[t][pi];
     const Player *d = &M.teams[t].roster[pi];
     float jy = st->jt >= 0 ? sinf(st->jt / JUMP_DUR * 3.14159f) * st->jh : 0;
-    V3 f = proj(v3(st->pos.x, jy, st->pos.z));
+    V3 f = jy > 0 ? proj(v3(st->pos.x, jy, st->pos.z)) : foot_p[t][pi];
     float hgt = 1.72f * f.z * d->height / 180.0f;
     float s = hgt / SPR_STAND_H;
     bool flip;
@@ -1278,7 +1292,8 @@ static void draw_ball(void) {
         for (int i = 1; i < ntrail; i++) r3_circle(trail[i].x, trail[i].y, maxf(1, 2.2f - i * 0.3f), col_hex(0xfff2a0), 12 - i * 2);
     V3 f = proj(ball);
     float r = maxf(1.8f, 0.17f * f.z);
-    r3_circle(f.x, f.y, r + 0.6f, col_hex(0x3a3000), 31);
+    r3_circle(f.x, f.y, r + 1.2f, col_hex(0x3a3000), 8);    // 바깥 테두리를 반투명 두 겹으로 (계단 대신 부드럽게)
+    r3_circle(f.x, f.y, r + 0.6f, col_hex(0x3a3000), 18);
     r3_circle(f.x, f.y, r, col_hex(0xf6d743), 31);
     float sp = tm_ * 9;
     r3_circle(f.x + cosf(sp) * r * 0.45f, f.y + sinf(sp) * r * 0.45f, r * 0.38f, col_hex(0x2f6fd6), 31);

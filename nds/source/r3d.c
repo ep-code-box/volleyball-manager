@@ -1,3 +1,4 @@
+#include <string.h>
 #include <math.h>
 #include <nds.h>
 #include "r3d.h"
@@ -101,15 +102,22 @@ void r3_rect(float x, float y, float w, float h, Col col, int alpha) {
 void r3_line_aa(float x0, float y0, float x1, float y1, float w, Col col) {
     float dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy;
     if (l2 < 0.0001f) return;
-    float inv = 1.0f / sqrtf(l2);
-    float nx = -dy * inv, ny = dx * inv;
-    float h = w * 0.5f;
-    r3_line(x0, y0, x1, y1, w, col, 31);
-    for (int s = -1; s <= 1; s += 2) {
-        float o0 = h * s, o1 = (h + 0.8f) * s, o2 = (h + 1.6f) * s;
-        r3_quad(v2(x0 + nx * o0, y0 + ny * o0), v2(x1 + nx * o0, y1 + ny * o0), v2(x1 + nx * o1, y1 + ny * o1), v2(x0 + nx * o1, y0 + ny * o1), col, 16);
-        r3_quad(v2(x0 + nx * o1, y0 + ny * o1), v2(x1 + nx * o1, y1 + ny * o1), v2(x1 + nx * o2, y1 + ny * o2), v2(x0 + nx * o2, y0 + ny * o2), col, 6);
-    }
+    float k = 1.0f / sqrtf(l2);
+    float nx = -dy * k, ny = dx * k, h = w * 0.5f, g = h + 1.0f;
+    // 가운데 불투명 + 양옆 반투명 한 겹 (제곱근 한 번)
+    fmt(31);
+    v16 z = nextz();
+    glBegin(GL_QUADS);
+    glColor3b(col.r, col.g, col.b);
+    vtx(v2(x0 + nx * h, y0 + ny * h), z); vtx(v2(x1 + nx * h, y1 + ny * h), z); vtx(v2(x1 - nx * h, y1 - ny * h), z); vtx(v2(x0 - nx * h, y0 - ny * h), z);
+    glEnd();
+    fmt(12);
+    z = nextz();
+    glBegin(GL_QUADS);
+    glColor3b(col.r, col.g, col.b);
+    vtx(v2(x0 + nx * h, y0 + ny * h), z); vtx(v2(x1 + nx * h, y1 + ny * h), z); vtx(v2(x1 + nx * g, y1 + ny * g), z); vtx(v2(x0 + nx * g, y0 + ny * g), z);
+    vtx(v2(x0 - nx * h, y0 - ny * h), z); vtx(v2(x1 - nx * h, y1 - ny * h), z); vtx(v2(x1 - nx * g, y1 - ny * g), z); vtx(v2(x0 - nx * g, y0 - ny * g), z);
+    glEnd();
 }
 
 void r3_line(float x0, float y0, float x1, float y1, float w, Col col, int alpha) {
@@ -196,11 +204,8 @@ void r3_poly(const V2 *p, int n, Col col, int alpha) {
 static const uint8_t *pending[MAX_SLOTS];
 
 static void copy_rect(uint16_t *dst, const uint8_t *src, int u, int v, int w, int h) {   // 8비트 텍셀, 512 폭
-    const uint16_t *s16 = (const uint16_t *)src;
-    for (int y = 0; y < h; y++) {
-        uint16_t *row = dst + ((v + y) * 512 + u) / 2;
-        for (int x = 0; x < w / 2; x++) row[x] = s16[y * (w / 2) + x];
-    }
+    // vblank 안에 끝내야 해서 빠르게: 한 줄씩 32비트 복사 (16비트 루프는 4장에 4ms 넘게 걸렸다)
+    for (int y = 0; y < h; y++) memcpy((uint8_t *)dst + (v + y) * 512 + u, src + y * w, w);
 }
 
 void r3_tex_init(const uint8_t *hair) {

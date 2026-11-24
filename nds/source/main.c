@@ -37,6 +37,8 @@ int main(void) {
     int loops = 0, fps = 60;
     uint32_t t_ui = 0;
     while (1) {
+        static int dbg_vc, dbg_late, dbg_top, dbg_w;
+        dbg_top = REG_VCOUNT;
         scanKeys();
         uint32_t down = keysDown(), held = keysHeld();
         // 터치: 누르는 첫 프레임은 좌표가 (0,0)으로 오는 기기·에뮬이 있다.
@@ -73,7 +75,7 @@ int main(void) {
         if (in_match && (held & KEY_L) && (down & KEY_SELECT)) view_debug_cut();
         if (held & KEY_L) {   // L: 성능 표시
             char b[64];
-            snprintf(b, sizeof(b), "%d fps  upd %lu  draw %lu  ui %lu us", fps, t_upd / 34, t_draw / 34, t_ui / 34);
+            snprintf(b, sizeof(b), "%d fps u%lu d%lu ui%lu t%d e%d+%d w%d", fps, t_upd / 34, t_draw / 34, t_ui / 34, dbg_top, dbg_vc, dbg_late, dbg_w);
             cv_rect(&hud, 0, 60, 200, 13, C_HUD);
             cv_text(&hud, &FONT_COND, 2, 61, b, C_GOLD, 0);
             cv_rect(&hud, 0, 74, 200, 13, C_HUD);
@@ -90,20 +92,21 @@ int main(void) {
         view_cam(&cz, &ctx, &cty);
         if (cz < 1.0f) cz = 1.0f;
         int inv = (int)(256.0f / cz);
-        swiWaitForVBlank();
+        dbg_vc = REG_VCOUNT; dbg_late = (int)(vblanks - now);   // 프레임 작업이 끝난 줄 (192 넘거나 vblank를 넘기면 30fps)
+        { uint32_t vb0 = vblanks; swiWaitForVBlank(); dbg_w = (int)(vblanks - vb0); }
         r3_stream_flush();   // 바뀐 선수 프레임만 VRAM 칸에
         REG_BG3PA = inv; REG_BG3PB = 0; REG_BG3PC = 0; REG_BG3PD = inv;
         REG_BG3X = (int)(ctx * 256.0f);
         REG_BG3Y = (int)(cty * 256.0f);
         DC_FlushRange(buf_hud, sizeof(buf_hud));
-        dmaCopy(buf_hud, bgGetGfxPtr(bg2), sizeof(buf_hud));
+        dmaCopyWords(3, buf_hud, bgGetGfxPtr(bg2), sizeof(buf_hud));
         if (crowd_dirty) {
             DC_FlushRange(buf_crowd, sizeof(buf_crowd));
-            dmaCopy(buf_crowd, bgGetGfxPtr(bg3), sizeof(buf_crowd));
+            dmaCopyWords(3, buf_crowd, bgGetGfxPtr(bg3), sizeof(buf_crowd));
         }
         if (sub_dirty) {
             DC_FlushRange(buf_sub, sizeof(buf_sub));
-            dmaCopy(buf_sub, bgGetGfxPtr(sbg), sizeof(buf_sub));
+            dmaCopyWords(3, buf_sub, bgGetGfxPtr(sbg), sizeof(buf_sub));
         }
     }
     return 0;
