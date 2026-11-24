@@ -66,6 +66,8 @@ def bg_mask(rgb):
     r, g, b = rgb[..., 0].astype(int), rgb[..., 1].astype(int), rgb[..., 2].astype(int)
     mx, mn = np.maximum(np.maximum(r, g), b), np.minimum(np.minimum(r, g), b)
     light = (mx > 150) & (mx - mn < 38)
+    if XLMODE:   # XL 그림: 흰 신발·양말(밝은 회색)이 배경으로 지워져 발이 잘렸다 → 거의 순백만 배경
+        light = (mn > 238) & (mx - mn < 14)
     h, w = light.shape
     bg = np.zeros((h, w), bool)
     q = deque()
@@ -83,6 +85,12 @@ def bg_mask(rgb):
             ny, nx = y + dy, x + dx
             if 0 <= ny < h and 0 <= nx < w and light[ny, nx] and not bg[ny, nx]:
                 bg[ny, nx] = True; q.append((ny, nx))
+    if XLMODE:   # 밑그림 흐림에서 생긴 옅은 후광(밝은 무채색 테두리)만 세 겹 벗긴다
+        from scipy import ndimage
+        halo = (mx > 222) & (mx - mn < 22)
+        for _ in range(3):
+            edge = ndimage.binary_dilation(bg) & ~bg & halo
+            bg |= edge
     return bg
 
 
@@ -177,7 +185,7 @@ def classify(rgb, fg, body_top, body_bot):
     blue = (hue > 195) & (hue < 260) & (s > 0.3)
     navy = blue & (v < 0.45)
     shoe_blue = blue & (v >= 0.45)
-    dark = (v < 0.32) & (s < 0.5)
+    dark = (v < 0.32) & ((s < 0.5) | XLMODE)   # XL 그림 머리카락은 아주 어두운 보라(채도 높음)
     white = (s < 0.22) & (v > 0.7)
 
     out[fg] = 12                                                    # 기본: 신발 흰색
@@ -194,7 +202,11 @@ def classify(rgb, fg, body_top, body_bot):
     out[fg & dark & thick & (rel >= 0.28) & (rel < 0.86)] = 11
     if XLMODE:
         # XL 화풍 그림: 유니폼은 분홍·자홍(색상 300~360·0~8도), 반바지는 검정
-        pinkish = (((hue > 300) & (s > 0.4)) | ((hue < 8) & (s > 0.62))) & (v > 0.3)   # 붉은 피부 그늘(색상 0~8도·채도 낮음)은 빼고
+        # 피부: 붉은 기 도는 분홍빛(색상 340~360·0~40도, 채도 낮음~중간)까지 — 그늘이 회색으로 떨어지지 않게
+        skin_x = ((hue < 40) | (hue > 340)) & (s > 0.08) & (s <= 0.55) & (v > 0.45) & ~dark
+        out[fg & skin_x] = 2
+        out[fg & (rel > 0.84) & (s < 0.2) & (v > 0.6)] = 12   # 발끝의 채도 낮은 밝은 색 = 흰 신발 (피부로 잡히던 것)
+        pinkish = (((hue > 300) & (s > 0.6)) | ((hue < 8) & (s > 0.62))) & (v > 0.3)   # 유니폼은 채도가 높다
         out[fg & pinkish] = 6
         # 검은 덩어리 중 유니폼에 맞닿은 것 = 반바지(9), 떨어진 아래쪽 것 = 무릎보호대(11)로 둔다
         from scipy import ndimage
