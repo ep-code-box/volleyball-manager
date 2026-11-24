@@ -268,6 +268,73 @@ PREVIEW_PAL = [
 SRC = os.environ.get("SPRITE_SRC", "anim")      # blender: Mixamo+Blender 렌더 / sdf: 입체 도형 렌더
 
 
+def despeckle(im, al):
+    """튀는 점·작은 구멍 정리 (2026-11-24 점검: 프레임마다 외톨이 색 점 70~90개, 몸 안 작은 구멍 2~10개)
+    - 위아래좌우에 같은 색이 하나도 없는 점: 둘레 8칸 중 가장 많은 색으로 (실루엣 가장자리 점은 외곽선이라 둔다)
+    - 몸 안에 갇힌 6칸 이하 투명 구멍: 둘레 색으로 채우고 불투명하게
+    im: P 이미지(색 번호), al: 알파 0~7 배열 → (im, al) 새것"""
+    from scipy import ndimage
+    a = np.asarray(im).astype(np.int16).copy()
+    al = al.astype(np.uint8).copy()
+    H, W = a.shape
+    op = al >= 4
+    # 0) 검은 외곽선(1번) 없애기: 원본 그림에 남은 테두리가 가장자리 8~18%만 남아 '있다 없다' 해 보였다.
+    #    맞닿은 부위의 그늘색으로 바꾼다 (피부→피부 그늘, 유니폼→유니폼 그늘…) → 경계는 남고 검은 선만 사라진다
+    SHADE = {2: 3, 3: 3, 4: 5, 5: 5, 6: 7, 7: 7, 8: 13, 12: 13, 15: 13, 13: 13, 9: 10, 10: 10, 11: 11, 14: 14}
+    # 눈·눈썹은 남긴다: 머리카락 5칸 안, 피부에 둘러싸인 안쪽 검은 점
+    hair_near = ndimage.binary_dilation((a == 4) | (a == 5), iterations=5)
+    skin = (a == 2) | (a == 3)
+    inner = ndimage.binary_erosion(op)
+    keep = (a == 1) & hair_near & inner & (ndimage.binary_dilation(skin) )
+    for _ in range(6):   # 두꺼운 선은 바깥에서 안으로 몇 번에 걸쳐
+        ol = (a == 1) & op & ~keep
+        if not ol.any():
+            break
+        out = a.copy()
+        ys, xs = np.nonzero(ol)
+        for y, x in zip(ys, xs):
+            nb = [a[y + dy, x + dx] for dy in (-1, 0, 1) for dx in (-1, 0, 1)
+                  if (dy or dx) and 0 <= y + dy < H and 0 <= x + dx < W and op[y + dy, x + dx] and a[y + dy, x + dx] != 1]
+            if nb:
+                out[y, x] = SHADE.get(int(np.bincount(nb).argmax()), int(np.bincount(nb).argmax()))
+        a = out
+    a[(a == 1) & op & ~keep] = 14
+    # 1) 작은 구멍
+    lt, nt = ndimage.label(~op)
+    edge = set(np.unique(np.concatenate([lt[0], lt[-1], lt[:, 0], lt[:, -1]])).tolist())
+    for t in range(1, nt + 1):
+        if t in edge:
+            continue
+        m = lt == t
+        if m.sum() > 6:
+            continue
+        ring = ndimage.binary_dilation(m) & ~m & op
+        vals = a[ring]
+        if len(vals):
+            a[m] = np.bincount(vals).argmax()
+            al[m] = 7
+            op[m] = True
+    # 2) 외톨이 색 점 (두 번)
+    for _ in range(2):
+        out = a.copy()
+        for y in range(1, H - 1):
+            for x in range(1, W - 1):
+                if not op[y, x] or keep[y, x]:
+                    continue
+                v = a[y, x]
+                n4 = ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1))
+                if not all(op[q] for q in n4):
+                    continue   # 실루엣 가장자리: 외곽선
+                if any(a[q] == v for q in n4):
+                    continue
+                nb = [a[y + dy, x + dx] for dy in (-1, 0, 1) for dx in (-1, 0, 1) if (dy or dx) and op[y + dy, x + dx]]
+                out[y, x] = np.bincount(nb).argmax()
+        a = out
+    res = Image.new("P", im.size, 0)
+    res.putdata(a.ravel().astype(np.uint8).tolist())
+    return res, al
+
+
 def main():
     sheet = Image.new("P", (TW, TH), 0)
     table = []
@@ -306,10 +373,12 @@ def main():
         else:
             im, (hx, hy, ha, fx, nx, ny) = draw_frame(p)
         col, row = i % COLS, i // COLS
-        sheet.paste(im, (col * FW, row * FH))
         ai = an_alpha.get(name)
         if ai is None:
             ai = (np.asarray(im) > 0).astype(np.uint8) * 7
+        if os.environ.get("DESPECKLE", "1") == "1":
+            im, ai = despeckle(im, ai)
+        sheet.paste(im, (col * FW, row * FH))
         alpha_sheet[row * FH:(row + 1) * FH, col * FW:(col + 1) * FW] = ai
         table.append((name, col * FW, row * FH, hx, hy, ha, fx, nx, ny))
     assert len(FRAMES) <= COLS * ROWS

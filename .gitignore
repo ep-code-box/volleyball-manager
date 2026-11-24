@@ -17,3 +17,9 @@ __pycache__/
 *.pyc
 art/incoming/
 nds/vroid/
+
+# 레퍼런스 사진 (CC 라이선스 원본, 출처는 nds/art/refs/manifest.json): 저장소에는 목록만
+nds/art/refs/*.jpg
+nds/art/refs/*.jpeg
+nds/art/refs/*.png
+nds/gfx/audit/
