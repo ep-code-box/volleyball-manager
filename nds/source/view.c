@@ -185,8 +185,22 @@ static V3 proj(V3 p) {
     return v3(SCR_CX + (b.x - pf.x) * zoom + shake_off.x, SCR_CY + (b.y - pf.y) * zoom + shake_off.y, b.z * zoom);
 }
 
+// 하이라이트 컷신 영상 (mkcut 스토리보드): 스파이크·블로킹·디그
+typedef struct { const uint16_t *pal; const uint8_t *lz; const uint32_t *off; const int16_t (*key)[4]; int n; } CutVid;
+static const CutVid CUTV_SPIKE = {CUT_SPIKE_PAL, CUT_SPIKE_LZ, CUT_SPIKE_OFF, CUT_SPIKE_KEY, CUT_SPIKE_N};
+static const CutVid CUTV_BLOCK = {CUT_BLOCK_PAL, CUT_BLOCK_LZ, CUT_BLOCK_OFF, CUT_BLOCK_KEY, CUT_BLOCK_N};
+static const CutVid CUTV_DIG = {CUT_DIG_PAL, CUT_DIG_LZ, CUT_DIG_OFF, CUT_DIG_KEY, CUT_DIG_N};
+static const CutVid *cutv;
+
 void view_cam(float *z, float *px, float *py) {
-    if (stage_on || (phase == PH_CUT && cut_video)) { *z = 1; *px = 0; *py = 0; return; }
+    if (stage_on) { *z = 1; *px = 0; *py = 0; return; }
+    if (phase == PH_CUT && cut_video) {   // 컷신 카메라: 키의 줌·중심을 BG3 아핀으로
+        int k = (int)(cut_t * CUT_FPS);
+        if (k >= cutv->n) k = cutv->n - 1;
+        float zz = cutv->key[k][1] / 256.0f, cx = cutv->key[k][2] / 8.0f, cy = cutv->key[k][3] / 8.0f + (192 - CUT_H) / 2;
+        *z = zz; *px = cx - 128.0f / zz; *py = cy - 96.0f / zz;
+        return;
+    }
     *z = zoom;
     *px = pf.x - (SCR_CX + shake_off.x) / zoom;
     *py = pf.y - (SCR_CY + shake_off.y) / zoom + ARENA_OFF;   // 경기 배경은 60픽셀 내려 그린다 (관중석이 캔버스 위로 잘리지 않게)
@@ -521,11 +535,13 @@ static bool hl_ok(const Beat *b) {
     return since_hl >= 4 || clutch;
 }
 
+
 static void start_cut(int kind, int team, int pi) {
     cut_kind = kind; cut_team = team; cut_pi = pi; cut_t = 0;
-    cut_video = kind == HL_SPIKE;
+    cutv = kind == HL_SPIKE || kind == HL_ACE ? &CUTV_SPIKE : (kind == HL_BLOCK ? &CUTV_BLOCK : (kind == HL_DIG ? &CUTV_DIG : NULL));
+    cut_video = cutv != NULL;
     cut_video_frame = -1;
-    if (cut_video) for (int i = 0; i < CUT_NCOL; i++) BG_PALETTE[64 + i] = CUT_SPIKE_PAL[i];
+    if (cut_video) for (int i = 0; i < CUT_NCOL; i++) BG_PALETTE[64 + i] = cutv->pal[i];
     for (int i = 0; i < 34; i++) {
         lines_[i][0] = randf() * 380; lines_[i][1] = randf() * 200;
         lines_[i][2] = randf_range(24, 80); lines_[i][3] = randf_range(420, 900);
@@ -984,7 +1000,7 @@ void view_update(float rdt) {
     cheer = maxf(0, cheer - rdt * 0.6f);
     if (phase == PH_CUT) {
         cut_t += rdt;
-        float len = cut_video ? (float)CUT_SPIKE_N / CUT_FPS : CUT_DUR;
+        float len = cut_video ? (float)cutv->n / CUT_FPS : CUT_DUR;
         if (cut_t >= len) { phase = PH_PLAY; ui_hide_card(); if (cut_video) { cut_video = false; crowd_force = true; } }
         return;
     }
@@ -1626,19 +1642,26 @@ void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
     frame++;
     if (phase == PH_CUT && cut_video) {   // 애니 컷신 영상: 관중 배경 자리에 프레임을 그린다
         int k = (int)(cut_t * CUT_FPS);
-        if (k >= CUT_SPIKE_N) k = CUT_SPIKE_N - 1;
-        if (k != cut_video_frame) {
+        if (k >= cutv->n) k = cutv->n - 1;
+        static int cut_panel = -2;
+        if (cut_video_frame < 0) cut_panel = -2;
+        int pn = cutv->key[k][0];
+        if (pn != cut_panel) {   // 그림이 바뀔 때만 푼다 (줌·이동은 view_cam 이 BG3 아핀으로)
             int y0 = (192 - CUT_H) / 2;
-            if (cut_video_frame < 0) cv_clear(crowd, C_BLACK);
-            static uint8_t src[CUT_W * CUT_H] __attribute__((aligned(4)));
-            swiDecompressLZSSWram(CUT_SPIKE_LZ + CUT_SPIKE_OFF[k], src);
-            for (int y = 0; y < CUT_H; y++) {
-                uint8_t *dst = crowd->px + (y0 + y) * crowd->w;
-                for (int x = 0; x < CUT_W; x++) dst[x] = (uint8_t)(src[y * CUT_W + x] + 64);
+            if (pn < 0) cv_clear(crowd, C_WHITE);
+            else {
+                static uint8_t src[CUT_W * CUT_H] __attribute__((aligned(4)));
+                swiDecompressLZSSWram(cutv->lz + cutv->off[pn], src);
+                cv_clear(crowd, C_BLACK);
+                for (int y = 0; y < CUT_H; y++) {
+                    uint8_t *dst = crowd->px + (y0 + y) * crowd->w;
+                    for (int x = 0; x < CUT_W; x++) dst[x] = (uint8_t)(src[y * CUT_W + x] + 64);
+                }
             }
-            cut_video_frame = k;
+            cut_panel = pn;
             *crowd_dirty = true;
         }
+        cut_video_frame = k;
         cv_clear(hud, C_CLEAR);
         r3_begin();
         r3_end();

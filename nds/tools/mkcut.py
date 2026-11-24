@@ -21,7 +21,21 @@ SPIKE_BOARD = [
     "flash",
     ("art/cuts/spike2/p3.png", 12, 1.30, 1.08, (0.48, 0.62), (0.50, 0.55), 4),   # 바닥에 꽂힘: 흔들림이 잦아든다
 ]
-CUTS = [("spike", SPIKE_BOARD)]
+BLOCK_BOARD = [
+    ("art/cuts/block/p1.png", 11, 1.12, 1.30, (0.62, 0.40), (0.70, 0.35), 0),   # 도약 직전: 블로커 눈빛으로 다가간다
+    "flash",
+    ("art/cuts/block/p2.png", 12, 1.40, 1.12, (0.50, 0.30), (0.50, 0.38), 4),   # 손에 막히는 임팩트
+    "flash",
+    ("art/cuts/block/p3.png", 12, 1.25, 1.06, (0.55, 0.45), (0.55, 0.50), 2),   # 포효·하이파이브
+]
+DIG_BOARD = [
+    ("art/cuts/dig/p1.png", 11, 1.10, 1.28, (0.55, 0.55), (0.52, 0.48), 0),     # 노려보는 리베로
+    "flash",
+    ("art/cuts/dig/p2.png", 12, 1.32, 1.10, (0.45, 0.60), (0.50, 0.55), 3),     # 몸을 날려 건져 올림
+    "flash",
+    ("art/cuts/dig/p3.png", 12, 1.20, 1.05, (0.45, 0.40), (0.50, 0.45), 0),     # 떠오르는 공, 달려오는 동료
+]
+CUTS = [("spike", SPIKE_BOARD), ("block", BLOCK_BOARD), ("dig", DIG_BOARD)]
 
 
 def render_board(board):
@@ -66,35 +80,77 @@ def load(path):
     return frames
 
 
+def board_keys(board):
+    """스토리보드 → 그림 3장(256x144, 한 팔레트) + 프레임마다 카메라 키 (그림 번호, 줌, 중심 x, y). 줌·이동은 DS BG3 아핀으로"""
+    paths, keys = [], []
+    for cut in board:
+        if cut == "flash":
+            keys.append((-1, 1.0, W / 2, H / 2))
+            continue
+        path, n, z0, z1, c0, c1, shake = cut
+        if path not in paths:
+            paths.append(path)
+        pi = paths.index(path)
+        src = Image.open(os.path.join(ROOT, path))
+        base = max(W / src.width, H / src.height)
+        pw, ph = src.width * base, src.height * base
+        left, top = (pw - W) / 2, (ph - H) / 2
+        for i in range(n):
+            t = i / max(n - 1, 1)
+            e = 1 - (1 - t) ** 2
+            z = z0 + (z1 - z0) * e
+            cx = (c0[0] + (c1[0] - c0[0]) * e) * pw - left
+            cy = (c0[1] + (c1[1] - c0[1]) * e) * ph - top
+            amp = shake * (1 - t)
+            cx += ((i * 7919) % 5 - 2) * amp / 2.0 / z
+            cy += ((i * 104729) % 5 - 2) * amp / 2.0 / z
+            hw, hh = W / 2 / z, H / 2 / z
+            cx = min(max(cx, hw), W - hw); cy = min(max(cy, hh), H - hh)
+            keys.append((pi, z, cx, cy))
+    panels = []
+    for path in paths:
+        src = Image.open(os.path.join(ROOT, path)).convert("RGB")
+        base = max(W / src.width, H / src.height)
+        im = src.resize((round(src.width * base), round(src.height * base)), Image.LANCZOS)
+        l, t = (im.width - W) // 2, (im.height - H) // 2
+        panels.append(im.crop((l, t, l + W, t + H)))
+    return panels, keys
+
+
 def main():
     h = ["// 자동 생성: tools/mkcut.py", "#pragma once", "#include <stdint.h>", "",
-         f"#define CUT_W {W}", f"#define CUT_H {H}", f"#define CUT_NCOL {NC}", f"#define CUT_FPS {FPS}"]
+         f"#define CUT_W {W}", f"#define CUT_H {H}", f"#define CUT_NCOL {NC}", f"#define CUT_FPS {FPS}",
+         "// 컷신 = 그림 몇 장(LZ77) + 프레임마다 카메라 키 {그림 번호(-1 흰 번쩍임), 줌×256, 중심x×8, 중심y×8}"]
     c = ["// 자동 생성: tools/mkcut.py", '#include "cut_data.h"', ""]
-    for name, path in CUTS:
-        frames = render_board(path) if isinstance(path, list) else load(path)
-        sheet = Image.new("RGB", (W, H * len(frames)))
-        for i, f in enumerate(frames):
+    for name, board in CUTS:
+        panels, keys = board_keys(board)
+        sheet = Image.new("RGB", (W, H * len(panels)))
+        for i, f in enumerate(panels):
             sheet.paste(f, (0, i * H))
         q = sheet.quantize(colors=NC, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG)
         pal = (q.getpalette() or [])[:NC * 3]
         pal += [0] * (NC * 3 - len(pal))
         up = name.upper()
-        h += [f"#define CUT_{up}_N {len(frames)}", f"extern const uint16_t CUT_{up}_PAL[CUT_NCOL];",
-              f"extern const uint8_t CUT_{up}_LZ[];   // 프레임마다 LZ77 압축 (swiDecompressLZSSWram)",
-              f"extern const uint32_t CUT_{up}_OFF[CUT_{up}_N];"]
+        h += [f"#define CUT_{up}_N {len(keys)}", f"#define CUT_{up}_NP {len(panels)}",
+              f"extern const uint16_t CUT_{up}_PAL[CUT_NCOL];",
+              f"extern const uint8_t CUT_{up}_LZ[];",
+              f"extern const uint32_t CUT_{up}_OFF[CUT_{up}_NP];",
+              f"extern const int16_t CUT_{up}_KEY[CUT_{up}_N][4];"]
         c.append(f"const uint16_t CUT_{up}_PAL[CUT_NCOL] = {{" + ",".join(str(c15(pal[i*3], pal[i*3+1], pal[i*3+2])) for i in range(NC)) + "};")
         data = bytes(q.getdata())
         blob, offs = bytearray(), []
-        for i in range(len(frames)):
+        for i in range(len(panels)):
             offs.append(len(blob))
             blob += lz10.compress(data[i * W * H:(i + 1) * W * H])
         c.append(f"const uint8_t CUT_{up}_LZ[{len(blob)}] __attribute__((aligned(4))) = {{")
         for k in range(0, len(blob), 64):
             c.append("    " + ",".join(str(v) for v in blob[k:k + 64]) + ",")
         c.append("};")
-        c.append(f"const uint32_t CUT_{up}_OFF[CUT_{up}_N] = {{" + ",".join(map(str, offs)) + "};")
-        q.convert("RGB").crop((0, 0, W, H * min(4, len(frames)))).save(os.path.join(ROOT, f"gfx/cut_{name}_preview.png"))
-        print(f"컷신 {name}: {len(frames)}프레임, {len(frames) * W * H // 1024}KB")
+        c.append(f"const uint32_t CUT_{up}_OFF[CUT_{up}_NP] = {{" + ",".join(map(str, offs)) + "};")
+        c.append(f"const int16_t CUT_{up}_KEY[CUT_{up}_N][4] = {{" + ",".join(
+            "{%d,%d,%d,%d}" % (p, round(z * 256), round(x * 8), round(y * 8)) for p, z, x, y in keys) + "};")
+        q.convert("RGB").save(os.path.join(ROOT, f"gfx/cut_{name}_preview.png"))
+        print(f"컷신 {name}: 그림 {len(panels)}장, 프레임 {len(keys)}, 압축 {len(blob) // 1024}KB")
     open(os.path.join(ROOT, "source/cut_data.h"), "w").write("\n".join(h) + "\n")
     open(os.path.join(ROOT, "source/cut_data.c"), "w").write("\n".join(c) + "\n")
 
