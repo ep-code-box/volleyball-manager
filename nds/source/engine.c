@@ -891,11 +891,19 @@ void match_init_teams(Match *m, const Team *a, const Team *b, uint32_t seed) {
     match_setup(m);
 }
 
+#ifndef DAY_FORM
+#define DAY_FORM 9.0f   // 팀 컨디션 폭 (능력치 점수, 표준편차 약 DAY_FORM/2)
+#endif
 static void match_setup(Match *m) {
     for (int t = 0; t < 2; t++) {
         m->plan_zone[t] = -1;
         m->plan_pi[t] = -1;
         m->last_kill[t] = -1;
+    }
+    // 그날 컨디션: 팀 전체가 같이 좋거나 나쁜 날이 있다. 세트 결과가 서로 이어져 풀세트가 현실 비율(약 20%)로 준다
+    for (int t = 0; t < 2; t++) {
+        float tf = (randf() + randf() + randf() - 1.5f) * DAY_FORM;
+        for (int i = 0; i < m->teams[t].n; i++) m->teams[t].roster[i].day = tf + (randf() - 0.5f) * 2.0f;
     }
     m->set_no = 1;
     match_swap = 0;

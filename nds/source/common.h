@@ -72,6 +72,7 @@ typedef struct {
     float tend[4];             // 강타, 연타, 페인트, 블록아웃
     // 경기 중 상태
     float energy, confidence;
+    float day;   // 그날 컨디션 (능력치 가감, 경기 시작 때 팀 기세 + 개인 편차로 정한다)
     int st_kill, st_ace, st_block, st_err, st_dig, st_pts, st_att, st_rcv, st_rcv_good;
     int8_t last_serve;         // 0 없음, 1 범실, 2 에이스, 3 들어감
     int8_t last_target;

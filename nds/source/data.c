@@ -7,7 +7,14 @@
 // ─────────────────────────────── 난수
 static uint32_t rng_state = 0x12345678;
 
-void rng_seed(uint32_t s) { rng_state = s ? s : 0x9E3779B9; }
+// 시드를 섞어서 넣는다: xorshift는 비슷한 시드(1000, 1001…)에서 첫 값들이 서로 닮고 작게 치우친다
+void rng_seed(uint32_t s) {
+    s += 0x9E3779B9u;
+    s = (s ^ (s >> 16)) * 0x85EBCA6Bu;
+    s = (s ^ (s >> 13)) * 0xC2B2AE35u;
+    s ^= s >> 16;
+    rng_state = s ? s : 0x9E3779B9u;
+}
 
 static uint32_t xs(void) {
     uint32_t x = rng_state;
@@ -57,7 +64,7 @@ float player_rating(const Player *p, int attr, float pressure) {
     float v = p->a[attr];
     float f = player_fatigue(p);
     v *= is_physical(attr) ? f : lerpf(1.0f, f, 0.4f);
-    v += p->confidence * 5.0f;
+    v += p->confidence * 5.0f + p->day;
     if (pressure > 0) {
         float c = (p->a[A_COMPOSURE] - 60.0f) * 0.12f * pressure;
         if (p->traits & TR_CLUTCH) c += 4.0f * pressure;
