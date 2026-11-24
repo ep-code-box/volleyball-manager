@@ -485,7 +485,9 @@ void view_init_teams(const Team *a, const Team *b, uint32_t seed) {
     view_begin();
 }
 
+static void crowd_cache(void);
 static void view_begin(void) {
+    crowd_cache();
     float th = 38.0f * 3.14159265f / 180.0f;
     cos_t = cosf(th); sin_t = sinf(th);
     stage_on = false;
@@ -1680,6 +1682,16 @@ static void draw_impact(void) {
 }
 
 static void stage_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty);
+// 함성 관중 3장: 처음 득점 때 그리면 한 프레임에 60ms 멈칫해서, 경기 시작(화면 전환) 때 미리 그린다
+static uint8_t *crowd_cf;
+static void crowd_cache(void) {
+    if (crowd_cf || !(crowd_cf = malloc(3 * 256 * 192))) return;
+    float keep_t = tm_, keep_c = cheer;
+    cheer = 1.0f;
+    for (int k = 0; k < 3; k++) { Canvas t = {crowd_cf + k * 256 * 192, 256, 192}; tm_ = k * 0.095f; draw_arena(&t, k + 1); }
+    tm_ = keep_t; cheer = keep_c;
+}
+
 void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
     draw_frame_no++;
     if (stage_on) { stage_draw(hud, crowd, crowd_dirty); return; }
@@ -1721,13 +1733,8 @@ void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
     if (crowd_force) { calm_drawn = false; crowd_force = false; }
     if (cheer > 0.01f) {
         if (frame % 3 == 0) {   // 함성: 미리 그린 3장을 돌려 쓴다 (매번 다시 그리면 득점 장면에서 45~50fps로 떨어졌다)
-            static uint8_t *cf;
-            if (!cf && (cf = malloc(3 * 256 * 192))) {
-                float keep_t = tm_, keep_c = cheer;
-                cheer = 1.0f;
-                for (int k = 0; k < 3; k++) { Canvas t = {cf + k * 256 * 192, 256, 192}; tm_ = k * 0.095f; draw_arena(&t, k + 1); }
-                tm_ = keep_t; cheer = keep_c;
-            }
+            crowd_cache();
+            uint8_t *cf = crowd_cf;
             if (cf) { for (int i = 0; i < ARENA_N; i++) BG_PALETTE[64 + i] = ARENA_PAL[i]; memcpy(crowd->px, cf + ((frame / 3) % 3) * 256 * 192, 256 * 192); }
             else draw_crowd(crowd);
             *crowd_dirty = true;
