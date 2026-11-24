@@ -73,7 +73,17 @@ int main(void) {
         if (!in_match) story_draw_top(&hud);
         uint32_t t_draw = cpuGetTiming() - t_upd;
         loops++;
-        if (now - fps_mark >= 60) { fps = loops * 60 / (int)(now - fps_mark); loops = 0; fps_mark = now; }
+        // 1초 동안 가장 무거웠던 프레임 (L 표시용): 평균 fps가 떨어질 때 범인 찾기
+        static uint32_t mx_u, mx_d, mx_ui, sh_u, sh_d, sh_ui, sh_fl, sh_fn;
+        static int miss, sh_miss;
+        if (t_upd > mx_u) mx_u = t_upd;
+        if (t_draw > mx_d) mx_d = t_draw;
+        if (el >= 2) miss++;
+        if (now - fps_mark >= 60) {
+            fps = loops * 60 / (int)(now - fps_mark); loops = 0; fps_mark = now;
+            sh_u = mx_u; sh_d = mx_d; sh_ui = mx_ui; sh_miss = miss; mx_u = mx_d = mx_ui = 0; miss = 0;
+            extern uint32_t r3_flush_dbg[2]; sh_fl = r3_flush_dbg[0]; sh_fn = r3_flush_dbg[1]; r3_flush_dbg[0] = r3_flush_dbg[1] = 0;
+        }
         if (in_match && (held & KEY_L) && (down & KEY_SELECT)) view_debug_cut();
         if (held & KEY_L) {   // L: 성능 표시
             char b[64];
@@ -82,6 +92,7 @@ int main(void) {
             cv_text(&hud, &FONT_COND, 2, 61, b, C_GOLD, 0);
             cv_rect(&hud, 0, 74, 200, 13, C_HUD);
             cv_text(&hud, &FONT_COND, 2, 75, view_debug(), C_GOLD, 0);
+            { extern uint32_t ui_dbg[3]; char b2[64]; snprintf(b2, sizeof(b2), "max u%lu d%lu ui%lu miss%d fl%lu/%lu", sh_u / 34, sh_d / 34, sh_ui / 34, sh_miss, sh_fl, sh_fn); (void)ui_dbg; cv_rect(&hud, 0, 88, 200, 13, C_HUD); cv_text(&hud, &FONT_COND, 2, 89, b2, C_GOLD, 0); }
         }
         static bool last_match = true;
         // 하단 화면 다시 그리기(약 3.8ms = 60줄)는 이번 프레임에 남은 시간이 있을 때만. 없으면 다음 프레임으로 미룬다
@@ -96,7 +107,7 @@ int main(void) {
         bool sub_dirty = sub_pend && (room || switched || down || touched || ++sub_wait > 12 || !in_match);   // 입력 반응은 바로
         if (sub_dirty) { sub_pend = false; sub_wait = 0; }
         cpuStartTiming(0);
-        if (sub_dirty) { if (in_match) ui_draw(&sub); else story_draw_sub(&sub); t_ui = cpuEndTiming(); }
+        if (sub_dirty) { if (in_match) ui_draw(&sub); else story_draw_sub(&sub); t_ui = cpuEndTiming(); if (t_ui > mx_ui) mx_ui = t_ui; }
 
         // 관중 배경(BG3)을 카메라 줌에 맞춰 확대
         float cz, ctx, cty;

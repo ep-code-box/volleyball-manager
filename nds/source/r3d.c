@@ -205,6 +205,11 @@ static const uint8_t *pending[MAX_SLOTS];
 
 static void copy_rect(uint16_t *dst, const uint8_t *src, int u, int v, int w, int h) {   // 8비트 텍셀, 512 폭
     // vblank 안에 끝내야 해서 빠르게: 한 줄씩 32비트 복사 (16비트 루프는 4장에 4ms 넘게 걸렸다)
+    // 원본은 바뀌지 않는 ROM 데이터라 캐시 비우기 없이 DMA로 (CPU 복사는 캐시 미스로 장당 0.5ms 걸렸다)
+    if (!((uintptr_t)src & 3) && !(w & 3) && !(u & 3)) {
+        for (int y = 0; y < h; y++) dmaCopyWords(3, src + y * w, (uint8_t *)dst + (v + y) * 512 + u, w);
+        return;
+    }
     for (int y = 0; y < h; y++) memcpy((uint8_t *)dst + (v + y) * 512 + u, src + y * w, w);
 }
 
@@ -223,6 +228,7 @@ void r3_slot_set(int slot, const uint8_t *frame) {
 }
 
 // 수직 귀선 한 번에 보내는 칸 수 상한: 넘치면 전송이 그리기 시간까지 넘어가 그 프레임 선수가 통째로 사라졌다 (4배속에서)
+uint32_t r3_flush_dbg[2];
 #define FLUSH_MAX 4   // A3I5 칸은 두 배 크다
 void r3_stream_flush(void) {
     bool any[2] = {false, false};
@@ -241,11 +247,16 @@ void r3_stream_flush(void) {
     if (!any[0] && !any[1]) return;
     if (any[0]) vramSetBankB(VRAM_B_LCD);
     if (any[1]) vramSetBankD(VRAM_D_LCD);
+    extern uint32_t r3_flush_dbg[2];
+    uint32_t t0 = cpuGetTiming();
     for (int i = 0; i < MAX_SLOTS; i++)
         if (now[i]) {
             uint16_t *base = (uint16_t *)(slot_bank(i) ? VRAM_D : VRAM_B);
             copy_rect(base, now[i], (int)slot_u(i), (int)slot_v(i), SLOT_W, SLOT_H);
         }
+    uint32_t dt_ = (cpuGetTiming() - t0) / 34;
+    if (dt_ > r3_flush_dbg[0]) r3_flush_dbg[0] = dt_;
+    r3_flush_dbg[1] += cnt;
     if (any[0]) vramSetBankB(VRAM_B_TEXTURE_SLOT0);
     if (any[1]) vramSetBankD(VRAM_D_TEXTURE_SLOT1);
 }

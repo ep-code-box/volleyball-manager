@@ -884,8 +884,10 @@ static void update_players(float dt) {
                     PState *ot = &ps[t][o];
                     if (o == pi || !ot->on || ot->leaving) continue;
                     float ox = st->pos.x - ot->pos.x, oz = st->pos.z - ot->pos.z;
-                    float od = sqrtf(ox * ox + oz * oz * SEP_ZK * SEP_ZK);
-                    if (od >= SEP_R) continue;
+                    if (ox > SEP_R || ox < -SEP_R) continue;   // 대부분 여기서 걸러진다 (FPU가 없어 제곱근이 비싸다)
+                    float od2 = ox * ox + oz * oz * SEP_ZK * SEP_ZK;
+                    if (od2 >= SEP_R * SEP_R) continue;
+                    float od = sqrtf(od2);
                     if (od < 0.001f) { ox = (pi < o) ? -0.1f : 0.1f; od = 0.1f; }
                     bool busy = ot->an != AN_NONE || ot->jt >= 0;   // 상대가 동작 중이면 내가 다 비킨다
                     float push = (SEP_R - od) * (busy ? 1.0f : 0.5f) * minf(dt * 8.0f, 1.0f);
@@ -1028,7 +1030,9 @@ void view_update(float rdt) {
     if (hitstop > 0) { hitstop -= rdt; return; }   // 타격 순간: 모든 움직임을 잠깐 멈춘다
     float dt = rdt * speed;
     phase_t += dt;
-    { int n = (int)(dt / 0.034f) + 1; for (int k = 0; k < n; k++) update_players(dt / n); }   // 배속에서도 스프링·이동이 터지지 않게 1/30초 이하로 나눠서
+    // 배속에서도 스프링·이동이 터지지 않게 1/15초 이하로 나눠서 (1/30초로 나누면 프레임이 한 번 밀린 2배속에서
+    // 갱신이 두 배가 되고 → 또 밀리는 악순환으로 30fps에 갇혔다)
+    { int n = (int)(dt / 0.07f) + 1; for (int k = 0; k < n; k++) update_players(dt / n); }
     switch (phase) {
     case PH_SETUP: update_setup(dt); break;
     case PH_PLAY: update_play(dt); break;

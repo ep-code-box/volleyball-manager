@@ -446,8 +446,11 @@ void ui_update(uint32_t down, uint32_t held, int tx, int ty, bool touched) {
         }
 }
 
+uint32_t ui_dbg[3];
 void ui_draw(Canvas *c) {
+    uint32_t t0 = cpuGetTiming();
     cv_clear(c, C_PANEL);
+    ui_dbg[0] = (cpuGetTiming() - t0) / 34;
     if (dec_on) draw_decision(c);
     else if (board_on) draw_board(c);
     else {
@@ -455,6 +458,7 @@ void ui_draw(Canvas *c) {
         if (card_team >= 0) draw_player_card(c);
         else draw_log(c);
     }
+    ui_dbg[1] = (cpuGetTiming() - t0) / 34;
     if (toast_t > 0 && !dec_on) {
         int tw = text_w(&FONT_COND, toast) + 10;
         cv_rect(c, 128 - tw / 2, 150, tw, 14, C_GOLD);
