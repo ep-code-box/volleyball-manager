@@ -1012,7 +1012,7 @@ void view_update(float rdt) {
     if (hitstop > 0) { hitstop -= rdt; return; }   // 타격 순간: 모든 움직임을 잠깐 멈춘다
     float dt = rdt * speed;
     phase_t += dt;
-    update_players(dt);
+    for (float rem = dt; rem > 0.0001f; rem -= 0.033f) update_players(minf(rem, 0.033f));   // 배속에서도 스프링·이동이 터지지 않게 1/30초씩
     switch (phase) {
     case PH_SETUP: update_setup(dt); break;
     case PH_PLAY: update_play(dt); break;
@@ -1887,5 +1887,7 @@ static void stage_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
 // 시험용: 경기 중 L+SELECT 로 스파이크 컷신을 바로 재생
 void view_debug_cut(void) {
     if (stage_on || phase != PH_PLAY) return;
-    start_cut(HL_SPIKE, 0, R.lineup[0][4]);
+    static int n;
+    static const int K[3] = {HL_SPIKE, HL_BLOCK, HL_DIG};
+    start_cut(K[n++ % 3], 0, R.lineup[0][4]);   // 누를 때마다 스파이크 → 블로킹 → 디그
 }

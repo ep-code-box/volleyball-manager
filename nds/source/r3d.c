@@ -201,17 +201,29 @@ void r3_slot_set(int slot, const uint8_t *frame) {
     if (slot >= 0 && slot < MAX_SLOTS) pending[slot] = frame;
 }
 
+// 수직 귀선 한 번에 보내는 칸 수 상한: 넘치면 전송이 그리기 시간까지 넘어가 그 프레임 선수가 통째로 사라졌다 (4배속에서)
+#define FLUSH_MAX 5
 void r3_stream_flush(void) {
     bool any[2] = {false, false};
-    for (int i = 0; i < MAX_SLOTS; i++) if (pending[i]) any[slot_bank(i)] = true;
+    static int rr;   // 다음에 먼저 볼 칸 (밀린 칸이 굶지 않게 돌아가며)
+    const uint8_t *now[MAX_SLOTS] = {0};
+    int cnt = 0;
+    for (int k = 0; k < MAX_SLOTS && cnt < FLUSH_MAX; k++) {
+        int i = (rr + k) % MAX_SLOTS;
+        if (!pending[i]) continue;
+        now[i] = pending[i];
+        pending[i] = 0;
+        any[slot_bank(i)] = true;
+        cnt++;
+        if (cnt == FLUSH_MAX) rr = (i + 1) % MAX_SLOTS;
+    }
     if (!any[0] && !any[1]) return;
     if (any[0]) vramSetBankB(VRAM_B_LCD);
     if (any[1]) vramSetBankD(VRAM_D_LCD);
     for (int i = 0; i < MAX_SLOTS; i++)
-        if (pending[i]) {
+        if (now[i]) {
             uint16_t *base = (uint16_t *)(slot_bank(i) ? VRAM_D : VRAM_B);
-            copy_rect(base, pending[i], (int)slot_u(i), (int)slot_v(i), SLOT_W, SLOT_H);
-            pending[i] = 0;
+            copy_rect(base, now[i], (int)slot_u(i), (int)slot_v(i), SLOT_W, SLOT_H);
         }
     if (any[0]) vramSetBankB(VRAM_B_TEXTURE_SLOT0);
     if (any[1]) vramSetBankD(VRAM_D_TEXTURE_SLOT1);
