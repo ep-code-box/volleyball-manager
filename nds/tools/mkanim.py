@@ -21,11 +21,43 @@ SS = 3                            # 부위 판정은 3배 해상도에서, 줄�
 
 
 def load_frames(path):
+    """GIF 클립이면 프레임들, 시트 이미지(art/sheets/sheet_*.png)면 칸을 잘라 위→아래, 왼→오 순서로"""
+    if path.endswith(".png"):
+        return load_sheet(path)
     im = Image.open(path)
     out = []
     for k in range(getattr(im, "n_frames", 1)):
         im.seek(k)
         out.append(np.asarray(im.convert("RGB")).copy())
+    return out
+
+
+def load_sheet(path):
+    import cutsheet
+    rgb = np.asarray(Image.open(path).convert("RGB"))
+    h, w, _ = rgb.shape
+    bg = cutsheet.background_mask(rgb)
+    boxes = cutsheet.merge(cutsheet.components(~bg, min_px=h * w // 3000), gap=max(6, w // 100))
+    big = max(b[4] for b in boxes)
+    boxes = [b for b in boxes if b[4] > big * 0.15]
+    rows = []
+    for b in sorted(boxes, key=lambda b: (b[1] + b[3]) / 2):
+        cy = (b[1] + b[3]) / 2
+        for r in rows:
+            if abs(r[0] - cy) < (b[3] - b[1]) * 0.45:
+                r[1].append(b); break
+        else:
+            rows.append([cy, [b]])
+    order = [b for r in sorted(rows, key=lambda r: r[0]) for b in sorted(r[1], key=lambda b: b[0])]
+    mw = max(b[2] - b[0] for b in order) + 40
+    mh = max(b[3] - b[1] for b in order) + 40
+    out = []
+    for x0, y0, x1, y1, _ in order:
+        cv = np.full((mh, mw, 3), 255, np.uint8)
+        cw, ch = x1 - x0, y1 - y0
+        ox, oy = (mw - cw) // 2, mh - 20 - ch          # 발(가장 낮은 점)을 같은 높이에
+        cv[oy:oy + ch, ox:ox + cw] = rgb[y0:y1, x0:x1]
+        out.append(cv)
     return out
 
 

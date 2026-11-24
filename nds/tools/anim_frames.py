@@ -7,7 +7,6 @@ ANIM = {
     # 대기·준비
     "IDLE0": ("set", 0, "forward"), "IDLE1": ("set", 1, "forward"),
     "READY0": ("receive", 0, "forward"), "READY1": ("receive", 2, "forward"),
-    "BOUNCE": ("receive", 0, "forward"), "HUDDLE": ("receive", 3, "forward"),
     # 리시브·디그·언더 토스
     "PASS0": ("receive", 6, "forward"), "PASS1": ("receive", 15, "forward"), "PASSSIDE": ("receive", 12, "forward"),
     "UNDERSET": ("receive", 20, "forward"),
@@ -31,6 +30,19 @@ ANIM = {
     # 이동 (달리기 클립의 한 걸음 주기: 21~26). 걷기·옆걸음은 전용 클립을 받을 때까지 임시로 비슷한 프레임
     "RUN0": ("run", 21, "forward"), "RUN4": ("run", 22, "forward"), "RUN1": ("run", 23, "forward"),
     "RUN2": ("run", 24, "forward"), "RUN5": ("run", 25, "forward"), "RUN3": ("run", 26, "forward"),
-    "WALK0": ("run", 4, "forward"), "WALK1": ("run", 5, "forward"), "WALK2": ("run", 4, "forward"), "WALK3": ("run", 3, "forward"),
-    "SIDE0": ("receive", 4, "forward"), "SIDE1": ("receive", 5, "forward"), "SIDE2": ("receive", 6, "forward"), "SIDE3": ("receive", 5, "forward"),
+    # 점프 서브 (이미지 시트 art/sheets/sheet_serve_jump.png, 8칸: 준비·토스·걸음·걸음·점프·백스윙·타격·착지)
+    "STOSS": ("serve_jump", 1, "up"),
+    "SJUMPBACK": ("serve_jump", 5, "up"),
+    "SJUMPHIT": ("serve_jump", 6, "up"),
+    # 걷기·옆걸음 (이미지 시트 art/sheets/sheet_walkside.png: 윗줄 걷기 4칸, 아랫줄 사이드스텝 4칸)
+    "WALK0": ("walkside", 0, "forward"), "WALK1": ("walkside", 1, "forward"),
+    "WALK2": ("walkside", 2, "forward"), "WALK3": ("walkside", 3, "forward"),
+    "SIDE0": ("walkside", 4, "forward"), "SIDE1": ("walkside", 5, "forward"),
+    "SIDE2": ("walkside", 6, "forward"), "SIDE3": ("walkside", 7, "forward"),
+    # 환호·실망 (이미지 시트 art/sheets/sheet_cheersad.png: 윗줄 환호 4칸, 아랫줄 실망 4칸)
+    "CHEER0": ("cheersad", 1, "up"), "CHEER1": ("cheersad", 0, "forward"), "CHEER2": ("cheersad", 3, "forward"),
+    "SAD0": ("cheersad", 6, "forward"), "SAD1": ("cheersad", 4, "forward"),
+    # 플로터 서브·공 튕기기·허들 (이미지 시트 art/sheets/sheet_floatmisc.png)
+    "FTOSS": ("floatmisc", 1, "up"), "FHIT": ("floatmisc", 2, "forward"),
+    "BOUNCE": ("floatmisc", 4, "forward"), "HUDDLE": ("floatmisc", 6, "forward"),
 }

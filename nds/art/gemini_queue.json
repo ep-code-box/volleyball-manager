@@ -5,41 +5,46 @@
    "id": "serve_jump",
    "out": "anim_serve_jump.gif",
    "priority": 1,
-   "status": "pending",
+   "status": "done",
    "prompt": "옆모습 점프 서브: 공을 높이 던지고 두세 걸음 도움닫기 후 점프해 강하게 때리고 착지. 카메라 완전 고정, 전신, 흰 단색 배경, 효과·공·글자 없음, 제자리에서 시작해 제자리로 돌아와 반복 가능, 같은 인물·같은 유니폼 유지, 성인 여자 배구 선수의 날씬하고 글래머러스한 체형, 몸에 붙는 경기복",
-   "attempts": 0
+   "attempts": 0,
+   "note": "이미지 시트로 대체 (art/sheets)"
   },
   {
    "id": "walk",
    "out": "anim_walk.gif",
    "priority": 1,
-   "status": "pending",
+   "status": "done",
    "prompt": "옆모습 느긋하게 걷기 (한 걸음 주기 두 번), 팔을 자연스럽게 흔든다. 카메라 완전 고정, 전신, 흰 단색 배경, 효과·공·글자 없음, 제자리에서 시작해 제자리로 돌아와 반복 가능, 같은 인물·같은 유니폼 유지, 성인 여자 배구 선수의 날씬하고 글래머러스한 체형, 몸에 붙는 경기복",
-   "attempts": 0
+   "attempts": 0,
+   "note": "이미지 시트로 대체 (art/sheets)"
   },
   {
    "id": "sidestep",
    "out": "anim_sidestep.gif",
    "priority": 1,
-   "status": "pending",
+   "status": "done",
    "prompt": "옆모습 리시브 준비 자세에서 몸을 낮춘 채 옆으로 사이드스텝 (좌우 발이 교차하지 않게). 카메라 완전 고정, 전신, 흰 단색 배경, 효과·공·글자 없음, 제자리에서 시작해 제자리로 돌아와 반복 가능, 같은 인물·같은 유니폼 유지, 성인 여자 배구 선수의 날씬하고 글래머러스한 체형, 몸에 붙는 경기복",
-   "attempts": 0
+   "attempts": 0,
+   "note": "이미지 시트로 대체 (art/sheets)"
   },
   {
    "id": "cheer",
    "out": "anim_cheer.gif",
    "priority": 1,
-   "status": "pending",
+   "status": "done",
    "prompt": "옆모습 득점 후 환호: 두 주먹을 불끈 쥐고 점프하며 기뻐하는 동작, 밝은 표정. 카메라 완전 고정, 전신, 흰 단색 배경, 효과·공·글자 없음, 제자리에서 시작해 제자리로 돌아와 반복 가능, 같은 인물·같은 유니폼 유지, 성인 여자 배구 선수의 날씬하고 글래머러스한 체형, 몸에 붙는 경기복",
-   "attempts": 0
+   "attempts": 0,
+   "note": "이미지 시트로 대체 (art/sheets)"
   },
   {
    "id": "sad",
    "out": "anim_sad.gif",
    "priority": 1,
-   "status": "pending",
+   "status": "done",
    "prompt": "옆모습 실점 후 실망: 고개를 숙이고 어깨를 늘어뜨리며 손을 허리에 짚고 숨을 내쉰다. 카메라 완전 고정, 전신, 흰 단색 배경, 효과·공·글자 없음, 제자리에서 시작해 제자리로 돌아와 반복 가능, 같은 인물·같은 유니폼 유지, 성인 여자 배구 선수의 날씬하고 글래머러스한 체형, 몸에 붙는 경기복",
-   "attempts": 0
+   "attempts": 0,
+   "note": "이미지 시트로 대체 (art/sheets)"
   },
   {
    "id": "hifive",
@@ -53,17 +58,19 @@
    "id": "huddle",
    "out": "anim_huddle.gif",
    "priority": 2,
-   "status": "pending",
+   "status": "done",
    "prompt": "옆모습 팀 허들: 몸을 숙이고 한쪽 팔을 앞으로 뻗어 원을 만드는 자세, 구호를 외치는 입모양. 카메라 완전 고정, 전신, 흰 단색 배경, 효과·공·글자 없음, 제자리에서 시작해 제자리로 돌아와 반복 가능, 같은 인물·같은 유니폼 유지, 성인 여자 배구 선수의 날씬하고 글래머러스한 체형, 몸에 붙는 경기복",
-   "attempts": 0
+   "attempts": 0,
+   "note": "이미지 시트로 대체 (art/sheets)"
   },
   {
    "id": "serve_float",
    "out": "anim_serve_float.gif",
    "priority": 2,
-   "status": "pending",
+   "status": "done",
    "prompt": "옆모습 플로터 서브: 제자리에서 공을 가볍게 던져 손바닥으로 정확히 맞히는 동작. 카메라 완전 고정, 전신, 흰 단색 배경, 효과·공·글자 없음, 제자리에서 시작해 제자리로 돌아와 반복 가능, 같은 인물·같은 유니폼 유지, 성인 여자 배구 선수의 날씬하고 글래머러스한 체형, 몸에 붙는 경기복",
-   "attempts": 0
+   "attempts": 0,
+   "note": "이미지 시트로 대체 (art/sheets)"
   },
   {
    "id": "run_front",

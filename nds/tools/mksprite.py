@@ -278,7 +278,9 @@ def main():
         clips = {}
         for nm, (clip, idx, mode) in anim_frames.ANIM.items():
             if clip not in clips:
-                clips[clip] = mkanim.convert_clip(os.path.join(ROOT, "art/anim", f"anim_{clip}.gif"))
+                gif = os.path.join(ROOT, "art/anim", f"anim_{clip}.gif")
+                sheet_png = os.path.join(ROOT, "art/sheets", f"sheet_{clip}.png")   # Gemini 이미지 시트 (영상이 막힐 때)
+                clips[clip] = mkanim.convert_clip(gif if os.path.exists(gif) else sheet_png)
             a = clips[clip][idx]
             im = Image.new("P", (FW, FH), 0)
             im.putdata(a.ravel().tolist())
