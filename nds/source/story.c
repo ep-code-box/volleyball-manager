@@ -1000,13 +1000,22 @@ static void event_stage(void) {
     }
     dirty = true;
 }
+// 받침에 따라 조사를 고른다 (예: jo("노은비", "과", "와") → "와")
+static const char *jo(const char *name, const char *with, const char *without) {
+    const unsigned char *p = (const unsigned char *)name, *last = 0;
+    while (*p) { if ((*p & 0xC0) != 0x80) last = p; p++; }
+    if (!last || (*last & 0xF0) != 0xE0) return without;
+    int cp = ((last[0] & 0x0F) << 12) | ((last[1] & 0x3F) << 6) | (last[2] & 0x3F);
+    if (cp < 0xAC00 || cp > 0xD7A3) return without;
+    return (cp - 0xAC00) % 28 ? with : without;
+}
 static void event_text(char *b, int n) {
     const char *a = S.ours.roster[S.ev_pi].name, *c2 = S.ours.roster[S.ev_pi2].name;
     switch (S.ev_kind) {
     case EV_SCRIMMAGE: snprintf(b, n, "근처 실업팀에서 주말 연습 시합을 하자고 연락이 왔다. 실전 감각은 오르겠지만 다들 지칠 것이다."); break;
     case EV_INJURY: snprintf(b, n, "%s의 움직임이 무겁다. 이대로 몰아붙이면 다칠지도 모른다.", a); break;
-    case EV_LATE: snprintf(b, n, "훈련이 끝났는데 %s이(가) 혼자 남아 공을 치고 있다.", a); break;
-    case EV_COMBO: snprintf(b, n, "%s와(과) %s가 속공 타이밍을 맞춰 보고 싶다고 한다.", a, c2); break;
+    case EV_LATE: snprintf(b, n, "훈련이 끝났는데 %s%s 혼자 남아 공을 치고 있다.", a, jo(a, "이", "가")); break;
+    case EV_COMBO: snprintf(b, n, "%s%s %s%s 속공 타이밍을 맞춰 보고 싶다고 한다.", a, jo(a, "과", "와"), c2, jo(c2, "이", "가")); break;
     default: b[0] = 0;
     }
 }
