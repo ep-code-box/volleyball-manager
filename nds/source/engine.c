@@ -181,7 +181,7 @@ V2 match_receive_spot(const Match *m, int team, int pi) {
     int pos = 6;
     for (int p = 1; p <= 6; p++) if (m->court[team][p] == pi) pos = p;
     int role = m->teams[team].roster[pi].pos;
-    if (role == POS_S) return v2(0.9f, 2.9f);                 // 세터: 네트 바로 앞에서 토스 준비
+    if (role == POS_S) return v2(1.05f, 2.9f);                // 세터: 네트 앞에서 토스 준비
     if (pos >= 2 && pos <= 4) {
         V2 v = BASE[pos];
         if (role == POS_OH) return v2(4.3f, v.y * 0.88f + 0.5f);   // 전위 아웃사이드: 앞쪽에서 리시브

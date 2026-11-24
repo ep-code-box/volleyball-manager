@@ -568,12 +568,12 @@ static V2 role_spot(int t, int pi, bool offense) {
     int role = M.teams[t].roster[pi].pos;
     if (front) {
         float lane = role == POS_OH ? 7.6f : (role == POS_MB ? 4.5f : 1.4f);
-        if (!offense) return v2(0.7f, lane);                               // 블로킹 자리
-        if (role == POS_S) return v2(0.8f, 3.2f);                          // 토스 자리
+        if (!offense) return v2(0.95f, lane);                              // 블로킹 자리 (팔이 네트를 뚫어 보이지 않게)
+        if (role == POS_S) return v2(1.0f, 3.2f);                          // 토스 자리
         if (role == POS_MB) return v2(2.6f, 4.0f);                         // 속공 도움닫기
         return v2(4.0f, role == POS_OH ? 8.2f : 0.8f);                     // 날개 도움닫기 시작
     }
-    if (role == POS_S) return offense ? v2(0.8f, 3.2f) : v2(6.0f, 1.3f);  // 후위 세터도 공격 때는 네트로 파고든다
+    if (role == POS_S) return offense ? v2(1.0f, 3.2f) : v2(6.0f, 1.3f);  // 후위 세터도 공격 때는 네트로 파고든다
     if (role == POS_L) return offense ? v2(3.3f, 6.2f) : v2(6.2f, 7.8f);   // 리베로: 공격 커버 / 왼쪽 뒤 수비
     if (role == POS_OH) return offense ? v2(5.6f, 4.5f) : v2(7.8f, 4.5f);  // 파이프 준비 / 가운데 뒤
     return offense ? v2(5.6f, 1.6f) : v2(6.0f, 1.3f);                      // 아포짓: 백어택 준비 / 오른쪽 뒤
@@ -613,7 +613,7 @@ static void start_beat(int i) {
             for (int k = 0; k < nb->nblk; k++) {
                 int bt_ = nb->blk_team, bp_ = nb->blk[k];
                 if (!ps[bt_][bp_].on) continue;
-                float bx = side(bt_) == 0 ? -0.45f : 0.45f;
+                float bx = side(bt_) == 0 ? -0.6f : 0.6f;   // 블로킹 점프 자리: 손만 네트 위로
                 float bz = clampf(b->to.z + (k - (nb->nblk - 1) * 0.5f) * 0.8f, 0.3f, 8.7f);
                 run_to(bt_, bp_, v3(bx, 0, bz), b->dur * 0.9f);
                 ps[bt_][bp_].jd = maxf(0, b->dur - 0.22f);
@@ -908,6 +908,12 @@ static void update_players(float dt) {
                     if ((side(t) == 0 ? px > -0.4f : px < 0.4f)) nx = -nx * 0.3f;   // 네트를 넘지 않게: 뒤로
                     st->pos.x += nx / nl * push; st->pos.z = clampf(st->pos.z + nz / nl * push, -0.5f, 9.5f);
                 }
+            // 서 있는 선수는 네트에서 0.8m 안으로 들어오지 않는다 (큰 그림의 팔이 네트를 뚫어 보였다). 동작·점프 중은 그대로
+            if (st->an == AN_NONE && st->jt < 0) {
+                float lim = 0.8f;
+                if (side(t) == 0 && st->pos.x > -lim) st->pos.x = -lim;
+                if (side(t) == 1 && st->pos.x < lim) st->pos.x = lim;
+            }
             float mx = st->pos.x - before.x, mz = st->pos.z - before.z;
             if (dt > 0) { st->vx = lerpf(st->vx, mx / dt, 0.3f); st->vz = lerpf(st->vz, mz / dt, 0.3f); }
             st->dist += sqrtf(mx * mx + mz * mz);
