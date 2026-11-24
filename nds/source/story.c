@@ -4,6 +4,7 @@
 // 위 화면: 무대(배경 + 인물 스프라이트, view.c) / 아래 화면: 대사 창·선택지·메뉴
 #include <nds.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "story.h"
 #include "story_data.h"
@@ -13,7 +14,7 @@
 #include "view.h"
 #include "ui.h"
 
-enum { MODE_TITLE, MODE_SCENE, MODE_HUB, MODE_TRAIN, MODE_TRESULT, MODE_TALKPICK, MODE_ANALYSIS, MODE_MATCH, MODE_FREE, MODE_PROFILE, MODE_INDIV_WHO, MODE_INDIV_WHAT };
+enum { MODE_TITLE, MODE_SCENE, MODE_HUB, MODE_TRAIN, MODE_TRESULT, MODE_TALKPICK, MODE_ANALYSIS, MODE_MATCH, MODE_FREE, MODE_PROFILE, MODE_INDIV_WHO, MODE_INDIV_WHAT, MODE_EVENT };
 
 #define NTRAIN 7
 static const char *const TR_NAME[NTRAIN] = {"리시브·수비", "서브", "공격", "블로킹", "세트 플레이", "체력·점프", "휴식"};
@@ -58,6 +59,8 @@ static struct {
     bool hub_row_on;         // 위·아래로 줄을 고르는 중인가
     bool indiv_done;         // 이번 주 개별 지도를 했나
     int ind_pi, ind_sel;     // 개별 지도: 고른 선수 / 고른 능력치 칸
+    int ev_kind, ev_pi, ev_pi2, ev_sel;   // 훈련 뒤 이벤트 (0 없음)
+    char ev_res[96];
     int row_sel;             // 허브에서 고른 선수 줄 (위·아래, Y 로 프로필)
     uint8_t talk_seen[STORY_NCHARS];
     uint16_t known[MAX_ROSTER];
@@ -77,6 +80,9 @@ static void profile_stage(void);
 static void open_profile(int i);
 static void indiv_focus(int i);
 static void do_indiv(void);
+static void roll_event(void);
+static void event_stage(void);
+static void apply_event(int k);
 
 bool story_take_dirty(void) {
     bool d = dirty || S.toast_t > 0 || S.fx_t > 0;
@@ -383,6 +389,7 @@ static void do_training(void) {
         if (S.ntr == 0) snprintf(S.tr_lines[S.ntr++], 64, "눈에 띄는 성과는 없었다…");
     }
     S.trained = true;
+    roll_event();
     S.mode = MODE_TRESULT;
     if (S.awake_pi >= 0) {   // 재능이 깨어나면 그 선수 얼굴을 크게 보여 준다
         int pc = portrait_for_name(S.ours.roster[S.awake_pi].name);
@@ -647,6 +654,20 @@ void story_update(uint32_t down, uint32_t held, int tx, int ty, bool touched, fl
         return;
     }
     case MODE_TRESULT:
+        if ((down & (KEY_A | KEY_B)) || touched) {
+            if (S.ev_kind) { S.mode = MODE_EVENT; event_stage(); }
+            else { S.mode = MODE_HUB; hub_stage(); }
+        }
+        return;
+    case MODE_EVENT:
+        if (S.ev_res[0]) {
+            if ((down & (KEY_A | KEY_B)) || (touched && hit(tx, ty, bar_x(0, 1), BAR_Y, bar_w(1), BAR_H))) { S.ev_kind = 0; S.mode = MODE_HUB; hub_stage(); }
+            return;
+        }
+        if (down & (KEY_UP | KEY_DOWN)) S.ev_sel ^= 1;
+        if (down & KEY_A) apply_event(S.ev_sel);
+        if (touched) for (int k = 0; k < 2; k++) if (hit(tx, ty, 6, 96 + k * 32, 244, 28)) { S.ev_sel = k; apply_event(k); }
+        return;
     case MODE_ANALYSIS:
         if ((down & (KEY_A | KEY_B)) || touched) { S.mode = MODE_HUB; hub_stage(); }
         return;
@@ -945,6 +966,96 @@ static void draw_indiv_what(Canvas *c) {
     button(c, bar_x(1, 2), BAR_Y, bar_w(2), BAR_H, "지도 시작 (A)", true, false);
 }
 
+// ─────────────────────────────── 훈련 뒤 이벤트 (선택지 둘, 결과는 바로 반영)
+enum { EV_NONE, EV_SCRIMMAGE, EV_INJURY, EV_LATE, EV_COMBO, EV_COUNT };
+static const char *const EV_TITLE[EV_COUNT] = {"", "연습 시합 제안", "부상 주의", "남아서 개인 훈련", "콤비 호흡"};
+static const char *const EV_OPT[EV_COUNT][2] = {{"", ""}, {"받아들인다", "정중히 거절한다"}, {"쉬게 한다", "밀어붙인다"},
+                                                {"칭찬해 준다", "일찍 들여보낸다"}, {"함께 연습시킨다", "다음에 하자"}};
+static void roll_event(void) {
+    S.ev_kind = EV_NONE;
+    if (randf() > 0.45f) return;
+    int tired = -1;
+    for (int i = 0; i < 7; i++) if (S.ours.roster[i].fatigue > 40 && (tired < 0 || S.ours.roster[i].fatigue > S.ours.roster[tired].fatigue)) tired = i;
+    float r = randf();
+    if (tired >= 0 && r < 0.4f) { S.ev_kind = EV_INJURY; S.ev_pi = tired; }
+    else if (r < 0.6f) { S.ev_kind = EV_SCRIMMAGE; S.ev_pi = 0; }
+    else if (r < 0.8f) { S.ev_kind = EV_LATE; S.ev_pi = rand() % 7; }
+    else {
+        S.ev_kind = EV_COMBO; S.ev_pi = 0;   // 세터(노은비) + 공격수
+        S.ev_pi2 = 1 + rand() % 3;
+    }
+    S.ev_sel = 0;
+    S.ev_res[0] = 0;
+}
+static void event_stage(void) {
+    const Player *p = &S.ours.roster[S.ev_pi];
+    view_stage_bg(BG_GYM);
+    view_stage_hide(-1);
+    int pc = portrait_for_name(p->name);
+    int emo = S.ev_kind == EV_INJURY ? PE_SAD : (S.ev_kind == EV_LATE ? PE_FIERCE : PE_NEUTRAL);
+    if (pc >= 0) view_stage_portrait(0, PORTRAIT_OF[pc][emo], true);
+    if (S.ev_kind == EV_COMBO) {
+        int pc2 = portrait_for_name(S.ours.roster[S.ev_pi2].name);
+        if (pc2 >= 0) view_stage_portrait(1, PORTRAIT_OF[pc2][PE_SMILE], true);
+    }
+    dirty = true;
+}
+static void event_text(char *b, int n) {
+    const char *a = S.ours.roster[S.ev_pi].name, *c2 = S.ours.roster[S.ev_pi2].name;
+    switch (S.ev_kind) {
+    case EV_SCRIMMAGE: snprintf(b, n, "근처 실업팀에서 주말 연습 시합을 하자고 연락이 왔다. 실전 감각은 오르겠지만 다들 지칠 것이다."); break;
+    case EV_INJURY: snprintf(b, n, "%s의 움직임이 무겁다. 이대로 몰아붙이면 다칠지도 모른다.", a); break;
+    case EV_LATE: snprintf(b, n, "훈련이 끝났는데 %s이(가) 혼자 남아 공을 치고 있다.", a); break;
+    case EV_COMBO: snprintf(b, n, "%s와(과) %s가 속공 타이밍을 맞춰 보고 싶다고 한다.", a, c2); break;
+    default: b[0] = 0;
+    }
+}
+static void apply_event(int k) {
+    Player *p = &S.ours.roster[S.ev_pi], *q = &S.ours.roster[S.ev_pi2];
+    switch (S.ev_kind) {
+    case EV_SCRIMMAGE:
+        if (k == 0) { for (int i = 0; i < 7; i++) { Player *x = &S.ours.roster[i]; x->a[A_IQ] = (uint8_t)mini(95, x->a[A_IQ] + 1); x->fatigue = (int8_t)mini(80, x->fatigue + 6); }
+                      snprintf(S.ev_res, sizeof(S.ev_res), "실전 감각 ▲ 전원 판단 +1, 피로 +6"); }
+        else { for (int i = 0; i < 7; i++) S.ours.roster[i].fatigue = (int8_t)maxi(0, S.ours.roster[i].fatigue - 5);
+               snprintf(S.ev_res, sizeof(S.ev_res), "주말엔 쉬었다. 전원 피로 -5"); }
+        break;
+    case EV_INJURY:
+        if (k == 0) { p->fatigue = (int8_t)maxi(0, p->fatigue - 20); p->confidence = clampf(p->confidence - 0.05f, -1, 1);
+                      snprintf(S.ev_res, sizeof(S.ev_res), "%s 피로 -20, 자신감 조금 ▼", p->name); }
+        else if (randf() < 0.35f) { p->fatigue = (int8_t)mini(80, p->fatigue + 25); p->confidence = clampf(p->confidence - 0.2f, -1, 1);
+                                    snprintf(S.ev_res, sizeof(S.ev_res), "발목을 삐끗했다! %s 피로 +25, 자신감 ▼", p->name); }
+        else { p->a[A_STAMINA] = (uint8_t)mini(95, p->a[A_STAMINA] + 2);
+               snprintf(S.ev_res, sizeof(S.ev_res), "버텨 냈다. %s 체력 +2", p->name); }
+        break;
+    case EV_LATE:
+        if (k == 0) { p->confidence = clampf(p->confidence + 0.15f, -1, 1); p->a[A_CONSISTENCY] = (uint8_t)mini(95, p->a[A_CONSISTENCY] + 1);
+                      snprintf(S.ev_res, sizeof(S.ev_res), "%s 자신감 ▲ 안정성 +1", p->name); }
+        else { p->fatigue = (int8_t)maxi(0, p->fatigue - 10); snprintf(S.ev_res, sizeof(S.ev_res), "%s 피로 -10", p->name); }
+        break;
+    case EV_COMBO:
+        if (k == 0) { p->a[A_SETTING] = (uint8_t)mini(95, p->a[A_SETTING] + 1); q->a[A_SPIKE] = (uint8_t)mini(95, q->a[A_SPIKE] + 1);
+                      p->fatigue = (int8_t)mini(80, p->fatigue + 4); q->fatigue = (int8_t)mini(80, q->fatigue + 4);
+                      snprintf(S.ev_res, sizeof(S.ev_res), "호흡이 맞기 시작했다! %s 토스 +1, %s 공격 +1", p->name, q->name); }
+        else snprintf(S.ev_res, sizeof(S.ev_res), "다음 기회로 미뤘다.");
+        break;
+    }
+}
+static void draw_event(Canvas *c) {
+    char b[160];
+    header(c, EV_TITLE[S.ev_kind]);
+    glass(c, 4, 20, 248, 64, 2);
+    event_text(b, sizeof(b));
+    cv_text_wrap(c, &FONT_REG, 10, 25, 236, 15, 4, b, C_WHITE);
+    if (S.ev_res[0]) {
+        glass(c, 4, 92, 248, 30, 1);
+        cv_rect(c, 4, 92, 3, 30, C_GOLD);
+        cv_text_wrap(c, &FONT_COND, 12, 96, 236, 12, 2, S.ev_res, C_GOLD);
+        button(c, bar_x(0, 1), BAR_Y, bar_w(1), BAR_H, "확인 (A)", true, false);
+        return;
+    }
+    for (int k = 0; k < 2; k++) button(c, 6, 96 + k * 32, 244, 28, EV_OPT[S.ev_kind][k], k == S.ev_sel, false);
+}
+
 static void draw_hub(Canvas *c) {
     char b[96];
     snprintf(b, sizeof(b), "훈련 캠프 %d/%d주  ·  첫 경기 %s까지 %d주", S.week, S.weeks, S.opp.name, S.weeks - S.week + 1);
@@ -1069,6 +1180,7 @@ void story_draw_sub(Canvas *c) {
     case MODE_PROFILE: draw_profile(c); break;
     case MODE_INDIV_WHO: draw_indiv_who(c); break;
     case MODE_INDIV_WHAT: draw_indiv_what(c); break;
+    case MODE_EVENT: draw_event(c); break;
     case MODE_TRAIN: draw_train(c); break;
     case MODE_TRESULT: draw_tresult(c); break;
     case MODE_ANALYSIS: draw_analysis(c); break;
