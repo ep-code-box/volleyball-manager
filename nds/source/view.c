@@ -862,6 +862,14 @@ static void update_players(float dt) {
             }
             V3 target = st->run ? st->to : st->home;
             float dx = target.x - st->pos.x, dz = target.z - st->pos.z, dist = sqrtf(dx * dx + dz * dz);
+            // 공을 만진 뒤(접촉 0.12초 후) 다음 자리가 멀면 동작 자세를 풀고 걷기·달리기로 (리시브 자세로 미끄러지지 않게)
+            // 다이빙·구르기·환호 같은 몸 전체 동작과 점프 중은 끝까지
+            if (st->an && st->at > 0.12f && dist > 0.45f && st->jt < 0) {
+                int a = st->an;
+                bool whole = a == AN_DIVE || a == AN_DIVEROLL || a == AN_PANCAKE || a == AN_CHEER || a == AN_CHEER2 ||
+                             a == AN_SAD || a == AN_HUDDLE || a == AN_HIFIVE;
+                if (!whole) st->an = AN_NONE;
+            }
             // 환호·실망·하이파이브·허들 중에는 그 자리에서 (미끄러지지 않게)
             bool stay = st->an && st->at >= 0 && (st->an == AN_CHEER || st->an == AN_CHEER2 || st->an == AN_SAD ||
                                                    st->an == AN_HIFIVE || st->an == AN_HUDDLE);
@@ -913,6 +921,7 @@ static void update_players(float dt) {
         }
 }
 
+static int pick_frame(int t, int pi, PState *st, bool *flip);
 static void update_setup(float dt) {
     int s = R.serving;
     PState *srv = &ps[s][R.server];
@@ -922,10 +931,14 @@ static void update_setup(float dt) {
     float mpt = tex_m(&M.teams[s].roster[R.server]);   // 텍셀당 m
     float fwd = (bf->nx - bf->fx) * mpt * (side(s) == 0 ? 1.0f : -1.0f);
     float hand_y = (SPR_GROUND - bf->ny) * mpt;
-    if (toss_t < 0) {   // 서브 위치로 걸어가는 동안: 걷는 방향 옆구리에 들고 간다
-        float sp_ = sqrtf(srv->vx * srv->vx + srv->vz * srv->vz);
-        float side = sp_ > 0.4f ? (srv->vx >= 0 ? 0.18f : -0.18f) : fwd * 0.5f;
-        ball = v3(srv->pos.x + side, sp_ > 0.4f ? 0.85f : hand_y, srv->pos.z + (sp_ > 0.4f ? -0.12f : 0));
+    if (toss_t < 0) {   // 서브 위치로 걸어가는 동안: 바라보는 쪽 옆구리(대기 자세의 손 자리)에 끼고 간다
+        // 걷기 그림의 손은 앞뒤로 크게 흔들려 공이 튀어 보인다 → 선수 키에 맞춘 고정 자리 + 걸음에 맞춘 작은 흔들림
+        bool fl;
+        pick_frame(s, R.server, srv, &fl);
+        const SprFrame *idf = &SPR_FRAMES[FR_IDLE0];
+        float dir = fl ? -1.0f : 1.0f;
+        float bob = sinf(srv->dist / 0.35f * 3.14159f) * 0.025f;
+        ball = v3(srv->pos.x + dir * (idf->nx - idf->fx) * mpt, (SPR_GROUND - idf->ny) * mpt + bob, srv->pos.z - 0.05f);
         float dist = sqrtf((srv->pos.x - sp.x) * (srv->pos.x - sp.x) + (srv->pos.z - sp.z) * (srv->pos.z - sp.z));
         if (phase_t > 0.5f && (dist < 0.25f || phase_t > 2.6f)) { toss_t = 0; srv->pos = sp; }
         return;
