@@ -1529,6 +1529,7 @@ static void draw_hud(Canvas *c) {
     }
     // 광고판
     V2 bp = p2(v3(0, 0.62f, 13));
+    if (bp.y - 9 > 46)   // 점수판(왼쪽 위)과 겹치는 높이면 그리지 않는다
     cv_text_c(c, &FONT_COND, (int)bp.x - 70, 140, (int)bp.y - 9, "V-STAR LEAGUE · 여자부", ((int)(tm_ / 4)) % 2 ? C_T1L : C_T0L);
     // 하단 자막
     if (caption[0] && caption_t < 2.6f && phase != PH_SETBREAK && phase != PH_END) {
@@ -1858,4 +1859,10 @@ static void stage_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
         }
     }
     r3_end();
+}
+
+// 시험용: 경기 중 L+SELECT 로 스파이크 컷신을 바로 재생
+void view_debug_cut(void) {
+    if (stage_on || phase != PH_PLAY) return;
+    start_cut(HL_SPIKE, 0, R.lineup[0][4]);
 }

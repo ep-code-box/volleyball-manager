@@ -70,6 +70,7 @@ int main(void) {
         uint32_t t_draw = cpuGetTiming() - t_upd;
         loops++;
         if (now - fps_mark >= 60) { fps = loops * 60 / (int)(now - fps_mark); loops = 0; fps_mark = now; }
+        if (in_match && (held & KEY_L) && (down & KEY_SELECT)) view_debug_cut();
         if (held & KEY_L) {   // L: 성능 표시
             char b[64];
             snprintf(b, sizeof(b), "%d fps  upd %lu  draw %lu  ui %lu us", fps, t_upd / 34, t_draw / 34, t_ui / 34);

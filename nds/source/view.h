@@ -35,3 +35,4 @@ void view_stage_tick(float dt);
 bool view_cut_enabled(void);
 bool view_deciding(void);
 bool view_over(void);
+void view_debug_cut(void);   // 시험용: 스파이크 컷신 바로 재생 (L+SELECT)
