@@ -312,7 +312,9 @@ static void anim(int t, int pi, int an, float contact_in) {
 
 // 다음 비트에서 공을 만질 선수의 동작 고르기
 // 텍셀당 m (선수 키에 맞춰 스프라이트를 늘린다)
-static float tex_m(const Player *p) { return 1.72f * p->height / 180.0f / SPR_STAND_H; }
+// 그림 키 = 실제 키 (예전엔 1.72/180 배라 4.5% 작게 그려져 코트가 커 보였다)
+#define BODY_M(p) ((p)->height / 100.0f)
+static float tex_m(const Player *p) { return BODY_M(p) / SPR_STAND_H; }
 
 // 공을 만지는 순간 보이는 프레임 (접촉 시각 0 이전의 마지막 키)
 static int contact_frame(int an) {
@@ -1252,7 +1254,7 @@ static void draw_player(int t, int pi) {
     const Player *d = &M.teams[t].roster[pi];
     float jy = st->jt >= 0 ? sinf(st->jt / JUMP_DUR * 3.14159f) * st->jh : 0;
     V3 f = jy > 0 ? proj(v3(st->pos.x, jy, st->pos.z)) : foot_p[t][pi];
-    float hgt = 1.72f * f.z * d->height / 180.0f;
+    float hgt = BODY_M(d) * f.z;
     float s = hgt / SPR_STAND_H;
     bool flip;
     int fi = pick_frame(t, pi, st, &flip);
