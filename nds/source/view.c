@@ -533,6 +533,26 @@ static void start_cut(int kind, int team, int pi) {
     ui_show_card(team, pi);
 }
 
+// 팀 상황에 따른 전문 포지션 (코트 좌표: x 네트에서 깊이, y 옆 위치 — 7.5 왼쪽, 1.5 오른쪽)
+// 서브 직후 각자 자기 자리로 바꿔 들어가고, 공격 때는 도움닫기·커버, 수비 때는 블로킹·수비 대형으로 움직인다
+static V2 role_spot(int t, int pi, bool offense) {
+    int pos = 6;
+    for (int p = 1; p <= 6; p++) if (R.lineup[t][p] == pi) pos = p;
+    bool front = pos >= 2 && pos <= 4;
+    int role = M.teams[t].roster[pi].pos;
+    if (front) {
+        float lane = role == POS_OH ? 7.6f : (role == POS_MB ? 4.5f : 1.4f);
+        if (!offense) return v2(0.7f, lane);                               // 블로킹 자리
+        if (role == POS_S) return v2(0.8f, 3.2f);                          // 토스 자리
+        if (role == POS_MB) return v2(2.6f, 4.0f);                         // 속공 도움닫기
+        return v2(4.0f, role == POS_OH ? 8.2f : 0.8f);                     // 날개 도움닫기 시작
+    }
+    if (role == POS_S) return offense ? v2(0.8f, 3.2f) : v2(6.0f, 1.3f);  // 후위 세터도 공격 때는 네트로 파고든다
+    if (role == POS_L) return offense ? v2(3.3f, 6.2f) : v2(6.2f, 7.8f);   // 리베로: 공격 커버 / 왼쪽 뒤 수비
+    if (role == POS_OH) return offense ? v2(5.6f, 4.5f) : v2(7.8f, 4.5f);  // 파이프 준비 / 가운데 뒤
+    return offense ? v2(5.6f, 1.6f) : v2(6.0f, 1.3f);                      // 아포짓: 백어택 준비 / 오른쪽 뒤
+}
+
 static void start_beat(int i) {
     Beat *b = &R.beats[i];
     bt = 0;
@@ -567,7 +587,7 @@ static void start_beat(int i) {
             for (int k = 0; k < nb->nblk; k++) {
                 int bt_ = nb->blk_team, bp_ = nb->blk[k];
                 if (!ps[bt_][bp_].on) continue;
-                float bx = bt_ == 0 ? -0.45f : 0.45f;
+                float bx = side(bt_) == 0 ? -0.45f : 0.45f;
                 float bz = clampf(b->to.z + (k - (nb->nblk - 1) * 0.5f) * 0.8f, 0.3f, 8.7f);
                 run_to(bt_, bp_, v3(bx, 0, bz), b->dur * 0.9f);
                 ps[bt_][bp_].jd = maxf(0, b->dur - 0.22f);
@@ -583,6 +603,26 @@ static void start_beat(int i) {
             run_to(b->moves[k].team, b->moves[k].pi, stand_for(b->moves[k].team, b->moves[k].pi, b->moves[k].to, dv), b->dur * 1.3f);
             anim(b->moves[k].team, b->moves[k].pi, dv, b->dur);   // 못 받는 공에 몸을 날린다
         }
+    // 나머지 선수: 다음에 공을 가진 팀은 공격 대형, 상대는 수비 대형으로 (서 있지 않고 계속 자리를 잡는다)
+    if (i + 1 < R.nbeats && b->kind != BK_ATTACK) {
+        Beat *nb = &R.beats[i + 1];
+        int own = (nb->kind == BK_BLOCK || nb->pi < 0) ? -1 : nb->team;
+        for (int t = 0; t < 2; t++)
+            for (int pos = 1; pos <= 6; pos++) {
+                int pi = R.lineup[t][pos];
+                PState *st = &ps[t][pi];
+                if (!st->on || st->leaving || st->an != AN_NONE || st->jt >= 0) continue;
+                if (t == nb->team && pi == nb->pi) continue;
+                if (i + 2 < R.nbeats && t == R.beats[i + 2].team && pi == R.beats[i + 2].pi) continue;
+                V2 r = role_spot(t, pi, t == own);
+                V3 to = match_world(t, r.x, r.y, 0);
+                float dx = to.x - st->pos.x, dz = to.z - st->pos.z;
+                if (dx * dx + dz * dz < 0.09f) continue;
+                st->home = to;   // 도착 뒤에도 그 자리에 머문다 (로테이션 자리로 돌아가지 않게)
+                run_to(t, pi, to, maxf(b->dur * 1.4f, 0.6f));
+                st->hold = 0.2f;
+            }
+    }
     if (b->txt[0]) caption_set(b->txt, b->team);
     if (b->kind == BK_ATTACK && b->shot == SH_POWER && b->akind != AK_DUMP) {
         shake_amt = 2.5f;
