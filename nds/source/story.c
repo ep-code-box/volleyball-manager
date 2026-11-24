@@ -803,6 +803,29 @@ static void draw_profile_top(Canvas *c) {
     bar(c, 160, 113, 86, (p->confidence + 1) / 2, p->confidence < -0.15f ? C_RED : C_GREEN);
     cv_text(c, &FONT_COND, 128, 120, "피로", C_DIM, 0);
     bar(c, 160, 125, 86, p->fatigue / 60.0f, p->fatigue > 40 ? C_RED : C_GOLD_D);
+    // 아래 띠: 서브·습관·각성한 재능
+    cv_rect(c, 4, 142, 248, 46, C_HUD);
+    cv_frame(c, 4, 142, 248, 46, C_BTN_LINE);
+    cv_rect(c, 4, 142, 248, 2, C_GOLD_D);
+    snprintf(b, sizeof(b), "서브 %s  ·  종합 %d", serve_name(p->serve_style), player_ovr(p));
+    cv_text(c, &FONT_COND, 9, 147, b, C_WHITE, 238);
+    int x = 9, nh = 0;
+    for (int hb = 0; hb < H_COUNT; hb++) {
+        if (!(p->habits >> hb & 1)) continue;
+        int tw = text_w(&FONT_COND, HABITS[hb].name) + 6;
+        if (x + tw > 248) break;
+        cv_rect(c, x, 160, tw, 12, C_BTN);
+        cv_text(c, &FONT_COND, x + 3, 161, HABITS[hb].name, C_WHITE, 0);
+        x += tw + 3;
+        nh++;
+    }
+    if (!nh) cv_text(c, &FONT_COND, 9, 161, "알려진 습관 없음", C_DIM, 0);
+    int n = 0, len = 0;
+    char aw[96] = "";
+    for (int i = 0; i < A_COUNT; i++)
+        if ((p->awakened >> i) & 1 && n < 4) { len += snprintf(aw + len, sizeof(aw) - len, "%s%s", n ? ", " : "", ATTR_NAME[i]); n++; }
+    snprintf(b, sizeof(b), n ? "각성한 재능: %s" : "아직 드러나지 않은 재능이 있을지도…", aw);
+    cv_text(c, &FONT_COND, 9, 175, b, n ? C_GOLD : C_DIM, 238);
 }
 static void draw_profile(Canvas *c) {
     const Player *p = &S.ours.roster[S.prof_i];
@@ -974,9 +997,19 @@ static void draw_train(Canvas *c) {
 }
 
 static void draw_tresult(Canvas *c) {
-    header(c, "훈련 결과");
-    for (int i = 0; i < S.ntr; i++)
-        cv_text(c, &FONT_REG, 8, 20 + i * 16, S.tr_lines[i], S.tr_lines[i][0] == (char)0xe2 ? C_GOLD : C_WHITE, 244);
+    header(c, "이번 주 성과");
+    for (int i = 0; i < S.ntr; i++) {
+        bool star = S.tr_lines[i][0] == (char)0xe2;
+        glass(c, 4, 19 + i * 16, 248, 15, star ? 2 : (i & 1 ? 2 : 1));
+        if (star) cv_rect(c, 4, 19 + i * 16, 3, 15, C_GOLD);
+        cv_text(c, &FONT_REG, 10, 20 + i * 16, S.tr_lines[i], star ? C_GOLD : C_WHITE, 238);
+    }
+    int sum = 0;
+    for (int i = 0; i < S.ours.n; i++) sum += player_ovr(&S.ours.roster[i]);
+    char t[64];
+    snprintf(t, sizeof(t), "팀 평균 종합 %d   ·   %d주차", S.ours.n ? sum / S.ours.n : 0, S.week);
+    glass(c, 4, 148, 248, 14, 2);
+    cv_text_c(c, &FONT_COND, 4, 248, 150, t, C_WHITE);
     cv_text_c(c, &FONT_COND, 0, 256, 176, "A / 터치: 돌아가기", C_DIM);
 }
 
@@ -1012,6 +1045,9 @@ static void draw_talkpick(Canvas *c) {
         const Player *p = chr_player(ch[i]);
         snprintf(b, sizeof(b), "%s  (%s)", chr_name(ch[i]), p && p->tag[0] ? p->tag : "");
         button(c, 6, TALK_Y(i), 244, 24, b, i == S.choice_sel, false);
+        char r[24];
+        snprintf(r, sizeof(r), S.talk_seen[ch[i]] ? "면담 %d회" : "처음", S.talk_seen[ch[i]]);
+        cv_text_r(c, &FONT_COND, 244, TALK_Y(i) + 8, r, i == S.choice_sel ? C_BLACK : C_DIM);
     }
     button(c, bar_x(0, 1), BAR_Y, bar_w(1), BAR_H, "돌아가기 (B)", false, false);
 }
