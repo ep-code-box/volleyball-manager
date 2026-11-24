@@ -54,10 +54,11 @@ typedef struct {
 } Card;
 typedef struct { bool active; int8_t pi, habit; int left, hits, hit_rally; } Order;
 typedef struct { bool timeout; char title[64]; Card cards[3]; int ncards; } Decision;
-typedef struct { bool set_end, match_end; int set_winner; } PointInfo;
+typedef struct { bool set_end, match_end; int set_winner; bool side_switch; } PointInfo;   // side_switch: 5세트 8점 코트 교대
 
 typedef struct {
     Team teams[2];
+    bool switched5;            // 5세트 8점 코트 교대를 했나
     int lineup[2][6];
     int serving, first_server;
     int score[2], sets[2];
@@ -104,3 +105,4 @@ V3 match_world(int team, float d, float zf, float y);
 void match_formation_spots(const Match *m, int team, V2 out[MAX_ROSTER], bool has[MAX_ROSTER]);
 bool coach_knows(const Coach *c, int pi, int habit);
 V2 match_receive_spot(const Match *m, int team, int pi);   // 서브 리시브 대형에서 서는 자리 (코트 좌표)
+extern int match_swap;   // 코트 방향: 0 = 팀0 왼쪽, 1 = 팀0 오른쪽 (세트마다 바뀌고 5세트는 8점에서)

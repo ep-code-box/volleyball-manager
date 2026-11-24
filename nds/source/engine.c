@@ -28,8 +28,9 @@ static const ServeStyle SERVE_STYLE[3] = {
 
 // ─────────────────────────────── 기본 도구
 
+int match_swap;
 V3 match_world(int team, float d, float zf, float y) {
-    return team == 0 ? v3(-d, y, zf) : v3(d, y, 9.0f - zf);
+    return (team ^ match_swap) == 0 ? v3(-d, y, zf) : v3(d, y, 9.0f - zf);
 }
 
 static float dist2(V2 a, V2 b) { float dx = a.x - b.x, dy = a.y - b.y; return sqrtf(dx * dx + dy * dy); }
@@ -388,7 +389,7 @@ static ShotPick pick_shot(Match *m, const Player *hp, int nb, float sq, int hkin
 }
 
 static V3 attack_target(int def, V3 contact, int shot, int dir, int hkind) {
-    float sx = def == 0 ? -1.0f : 1.0f, z = contact.z;
+    float sx = (def ^ match_swap) == 0 ? -1.0f : 1.0f, z = contact.z;
     if (shot == SH_TIP) return v3(sx * randf_range(0.8f, 2.6f), 0, clampf(z + randf_range(-1.5f, 1.5f), 0.4f, 8.6f));
     if (shot == SH_ROLL) return v3(sx * randf_range(5.0f, 8.7f), 0, randf_range(0.4f, 8.6f));
     if (shot == SH_PUSH) return v3(sx * randf_range(1.5f, 5.0f), 0, clampf(9.0f - z + randf_range(-2.0f, 2.0f), 0.4f, 8.6f));
@@ -711,7 +712,7 @@ static void rally_loop(Match *m, int team, int toucher, int q, int first_kind) {
         if (focus_order) B += 12;
         if (ord(m, att, O_TEMPO) && (hkind == AK_QUICK || hkind == AK_PIPE)) A += 10;
         if (ex >= 6) p_kill += 0.1f;
-        V3 bc = v3(def == 1 ? 0.25f : -0.25f, NET_H + 0.7f, contact.z);
+        V3 bc = v3((def ^ match_swap) == 1 ? 0.25f : -0.25f, NET_H + 0.7f, contact.z);
         float adur = hkind == AK_DUMP ? 0.6f : 0.32f, apeak = hkind == AK_DUMP ? 3.0f : 0.0f;
         float roll = randf();
 #define SET_BLK(bt) do { (bt)->blk_team = def; (bt)->nblk = nb; for (int _i = 0; _i < nb; _i++) (bt)->blk[_i] = blockers[_i]; \
@@ -897,6 +898,7 @@ static void match_setup(Match *m) {
         m->last_kill[t] = -1;
     }
     m->set_no = 1;
+    match_swap = 0;
     m->winner = -1;
     m->first_server = randi_range(0, 1);
     m->serving = m->first_server;
@@ -910,7 +912,7 @@ static bool lineup_has(Match *m, int t, int pi) {
 }
 
 PointInfo match_apply_point(Match *m, int w) {
-    PointInfo info = {false, false, -1};
+    PointInfo info = {false, false, -1, false};
     m->score[w]++;
     m->run[w]++;
     m->run[1 - w] = 0;
@@ -931,6 +933,11 @@ PointInfo match_apply_point(Match *m, int w) {
         for (int i = 0; i < 5; i++) r[i] = r[i + 1];
         r[5] = first;
         m->serving = w;
+    }
+    if (m->set_no == 5 && !m->switched5 && m->score[w] == 8 && m->score[1 - w] < 8) {   // 5세트: 한 팀이 8점에 닿으면 코트 교대
+        m->switched5 = true;
+        match_swap ^= 1;
+        info.side_switch = true;
     }
     int target = m->set_no == 5 ? 15 : 25;
     if (m->score[w] >= target && m->score[w] - m->score[1 - w] >= 2) {
@@ -954,6 +961,8 @@ PointInfo match_apply_point(Match *m, int w) {
                 memset(tm->coach.opp_kills, 0, sizeof(tm->coach.opp_kills));
                 for (int i = 0; i < tm->n; i++) player_rest(&tm->roster[i], 25);
             }
+            match_swap = m->set_no == 5 ? 0 : (m->set_no - 1) % 2;   // 세트마다 코트를 바꾼다 (5세트는 처음 방향에서 시작)
+            m->switched5 = false;
             m->first_server = 1 - m->first_server;
             m->serving = m->first_server;
             start_set_lineups(m);

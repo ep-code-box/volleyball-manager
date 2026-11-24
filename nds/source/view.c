@@ -209,6 +209,8 @@ static void caption_set(const char *s, int team) {
 
 // ─────────────────────────────── 랠리 준비
 
+static int side(int t) { return t ^ match_swap; }   // 이 팀이 지금 서 있는 코트 쪽 (0 왼쪽)
+
 static void formation(int t, int s, V3 out[MAX_ROSTER]) {
     for (int pos = 1; pos <= 6; pos++) {
         int pi = R.lineup[t][pos];
@@ -242,7 +244,7 @@ static void prepare_rally(bool teleport) {
             for (int k = 0; k < nsubs; k++) if (subs[k].team == t && subs[k].out == i) out = true;
             if (out && was[i] && !teleport) {   // 교체 구역으로 걸어 나간다
                 ps[t][i].leaving = true;
-                ps[t][i].home = v3(t == 0 ? -1.6f : 1.6f, 0, -2.0f);
+                ps[t][i].home = v3(side(t) == 0 ? -1.6f : 1.6f, 0, -2.0f);
                 ps[t][i].run = false;
             } else if (was[i] && !stays[i] && !teleport) {   // 리베로와 바뀌는 선수: 사라지지 않고 사이드라인으로 걸어 나간다
                 ps[t][i].leaving = true;
@@ -258,7 +260,7 @@ static void prepare_rally(bool teleport) {
                 st->pos = homes[pi];
                 bool sub_in = false;
                 for (int k = 0; k < nsubs; k++) if (subs[k].team == t && subs[k].in == pi) sub_in = true;
-                if (sub_in && !teleport) st->pos = v3(t == 0 ? -2.2f : 2.2f, 0, -2.6f);   // 교체 구역에서 입장
+                if (sub_in && !teleport) st->pos = v3(side(t) == 0 ? -2.2f : 2.2f, 0, -2.6f);   // 교체 구역에서 입장
                 else if (!teleport) st->pos = v3(homes[pi].x, 0, -1.5f);                  // 리베로: 사이드에서
                 st->an = AN_NONE; st->leaving = false; st->vx = st->vz = 0;
             }
@@ -329,7 +331,7 @@ static float jump_for(int an, const Player *p, float ball_y) {
 }
 
 static V3 stand_for(int team, int pi, V3 ball_at, int an) {
-    float dir = team == 0 ? 1.0f : -1.0f;   // 팀0은 +x(네트 쪽)를 본다
+    float dir = side(team) == 0 ? 1.0f : -1.0f;   // 팀0은 +x(네트 쪽)를 본다
     return v3(ball_at.x - dir * reach_back(an, &M.teams[team].roster[pi]), 0, ball_at.z);
 }
 
@@ -636,7 +638,7 @@ static void to_timeout(void) {
     for (int pi = 0; pi < MAX_ROSTER; pi++) {
         if (!ps[t][pi].on) continue;
         float ang = i++ * 6.2831853f / 7.0f;
-        ps[t][pi].home = v3((t == 0 ? -6.0f : 6.0f) + cosf(ang) * 0.9f, 0, -2.6f + sinf(ang) * 0.6f);
+        ps[t][pi].home = v3((side(t) == 0 ? -6.0f : 6.0f) + cosf(ang) * 0.9f, 0, -2.6f + sinf(ang) * 0.6f);
         ps[t][pi].run = false;
         ps[t][pi].an = AN_NONE;
     }
@@ -681,7 +683,8 @@ static void finish_rally(void) {
     log_point(&done, pending);
     timeout_team = -1;
     decision_has = false;
-    if (!pending.set_end) {
+    if (pending.side_switch && !pending.set_end) handle_events();   // 5세트 코트 교대: 안내 뒤 반대편에서 시작
+    else if (!pending.set_end) {
         handle_events();
         decision_has = match_check_decision(&M, &decision);
         if (!decision_has) prepare_rally(false);   // 결정이 걸려 있으면 지시를 받은 뒤 계산
@@ -723,6 +726,12 @@ static void after_done(void) {
 static void after_rest(void) {
     if (pending_has && pending.match_end) { phase = PH_END; make_banner_end(); }
     else if (pending_has && pending.set_end) { phase = PH_SETBREAK; phase_t = 0; make_banner_set(); }
+    else if (pending_has && pending.side_switch) {
+        phase = PH_SETBREAK; phase_t = 0;
+        nbanner = 2;
+        snprintf(banner[0], 72, "코트 체인지");
+        snprintf(banner[1], 72, "5세트 %d : %d", M.score[0], M.score[1]);
+    }
     else if (decision_has) to_decide();
     else if (timeout_team >= 0) to_timeout();
     else { phase = PH_SETUP; phase_t = 0; toss_t = -1; }
@@ -806,7 +815,7 @@ static void update_players(float dt) {
             if (dt > 0) { st->vx = lerpf(st->vx, mx / dt, 0.3f); st->vz = lerpf(st->vz, mz / dt, 0.3f); }
             st->dist += sqrtf(mx * mx + mz * mz);
             // 포니테일: 달리면 뒤로 날리고, 점프 올라갈 땐 처지고 내려올 땐 떠오른다, 서 있으면 살랑
-            float facing = t == 0 ? 1.0f : -1.0f;
+            float facing = side(t) == 0 ? 1.0f : -1.0f;
             float run_v = st->vx * facing;
             float h_tgt = -clampf(run_v * 0.11f, -0.7f, 0.7f) + sinf(tm_ * 2.3f + pi) * 0.06f;
             if (st->jt >= 0) h_tgt += cosf(st->jt / JUMP_DUR * 3.14159f) > 0 ? 0.35f : -0.55f;
@@ -822,7 +831,7 @@ static void update_setup(float dt) {
     // 드리블 공은 스프라이트의 실제 손 위치에서 바닥까지 오르내린다
     const SprFrame *bf = &SPR_FRAMES[FR_BOUNCE];
     float mpt = tex_m(&M.teams[s].roster[R.server]);   // 텍셀당 m
-    float fwd = (bf->nx - bf->fx) * mpt * (s == 0 ? 1.0f : -1.0f);
+    float fwd = (bf->nx - bf->fx) * mpt * (side(s) == 0 ? 1.0f : -1.0f);
     float hand_y = (SPR_GROUND - bf->ny) * mpt;
     if (toss_t < 0) {   // 서브 위치로 걸어가는 동안: 걷는 방향 옆구리에 들고 간다
         float sp_ = sqrtf(srv->vx * srv->vx + srv->vz * srv->vz);
@@ -994,13 +1003,13 @@ void view_update(float rdt) {
         break;
     }
     case PH_SUB:
-        if (nsubs > 0) { ft = v3(subs[0].team == 0 ? -1.9f : 1.9f, 1.0f, -1.8f); zt = 2.6f; fs = 2.2f; }
+        if (nsubs > 0) { ft = v3(side(subs[0].team) == 0 ? -1.9f : 1.9f, 1.0f, -1.8f); zt = 2.6f; fs = 2.2f; }
         break;
     case PH_TIMEOUT:
     case PH_DECIDE: {
         int t = phase == PH_TIMEOUT ? timeout_team : M.human;
         if (t < 0) t = 0;
-        ft = v3(t == 0 ? -6.0f : 6.0f, 1.0f, -1.2f);
+        ft = v3(side(t) == 0 ? -6.0f : 6.0f, 1.0f, -1.2f);
         zt = 2.6f; fs = 1.8f;
         break;
     }
@@ -1082,7 +1091,7 @@ static void draw_net(void) {
 
 // 지금 보여줄 프레임: 동작 중이면 동작 표, 아니면 이동·대기
 static int pick_frame(int t, int pi, PState *st, bool *flip) {
-    *flip = t == 1;    // 기본: 네트를 본다 (팀0 오른쪽, 팀1 왼쪽)
+    *flip = side(t) == 1;    // 기본: 네트를 본다 (팀0 오른쪽, 팀1 왼쪽)
     float sp = sqrtf(st->vx * st->vx + st->vz * st->vz);
     if (st->an && st->at >= ADEF[st->an].k[0].t) {   // 첫 키프레임 전에는 아직 달려가는 중
         const AnimDef *d = &ADEF[st->an];
@@ -1093,7 +1102,7 @@ static int pick_frame(int t, int pi, PState *st, bool *flip) {
     }
     if (phase == PH_SETUP && t == R.serving && pi == R.server && toss_t >= 0 && bounce_frame) return FR_BOUNCE;
     if (sp > 0.22f) {
-        float away = t == 0 ? -st->vx : st->vx;
+        float away = side(t) == 0 ? -st->vx : st->vx;
         if (away > 1.0f && absf(st->vx) > absf(st->vz)) *flip = !*flip;   // 뒤로 걸어갈 땐 돌아선다
         if (absf(st->vx) >= absf(st->vz) * 0.7f) {
             if (sp < WALK_MAX) {   // 걷기 4장: 한 걸음 0.35m
