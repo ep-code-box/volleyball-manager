@@ -154,6 +154,9 @@ def biggest_component(fg):
     return keep
 
 
+XLMODE = False   # True: XL 화풍(분홍 유니폼·검정 반바지) 색 규칙
+
+
 def classify(rgb, fg, body_top, body_bot):
     """픽셀 → 부위 번호 (0 배경, 1 외곽선 …). rgb: HxWx3, fg: 전경 마스크"""
     h, w, _ = rgb.shape
@@ -189,6 +192,18 @@ def classify(rgb, fg, body_top, body_bot):
     thick = np.asarray(Image.fromarray(thick.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(5))) > 0
     out[fg & dark & thick & (rel < 0.28)] = 4
     out[fg & dark & thick & (rel >= 0.28) & (rel < 0.86)] = 11
+    if XLMODE:
+        # XL 화풍 그림: 유니폼은 분홍·자홍(색상 300~360·0~8도), 반바지는 검정
+        pinkish = (((hue > 300) & (s > 0.4)) | ((hue < 8) & (s > 0.62))) & (v > 0.3)   # 붉은 피부 그늘(색상 0~8도·채도 낮음)은 빼고
+        out[fg & pinkish] = 6
+        # 검은 덩어리 중 유니폼에 맞닿은 것 = 반바지(9), 떨어진 아래쪽 것 = 무릎보호대(11)로 둔다
+        from scipy import ndimage
+        lab, nl = ndimage.label(fg & dark & thick & (rel >= 0.2))
+        near = ndimage.binary_dilation(out == 6, iterations=4)
+        for i in range(1, nl + 1):
+            m = lab == i
+            if (m & near).sum() > 3:
+                out[m] = 9
     # 배경이 아닌데 위에서 걸리지 않은 어중간한 색: 가장 가까운 부위로 (오렌지 계열이면 유니폼)
     rest = fg & (out == 12) & ~white
     out[rest & (hue > 5) & (hue < 45) & (s > 0.4)] = 6
@@ -344,8 +359,18 @@ def outline(a):
     return o
 
 
-def convert_clip(path, scale=None):
-    frames = load_frames(path)
+def convert_images(rgbs, scales, key):
+    """낱장 그림들(RGB 배열)을 프레임마다 정한 배율로 변환 (XL 화풍 프레임: 원래 스프라이트 키에 맞춘다)"""
+    global XLMODE
+    XLMODE = True
+    try:
+        return convert_clip(key, scales, frames=rgbs)
+    finally:
+        XLMODE = False
+
+
+def convert_clip(path, scale=None, frames=None):
+    frames = load_frames(path) if frames is None else frames
     rows = []
     for rgb in frames:
         bg = bg_mask(rgb)
@@ -358,13 +383,14 @@ def convert_clip(path, scale=None):
         _, _, y0, y1, _, _ = rows[0]
         scale = STAND_H / max(y1 - y0 + 1, 1)
     res, alphas = [], []
-    for rgb, fg, y0, y1, x0, x1 in rows:
+    for k, (rgb, fg, y0, y1, x0, x1) in enumerate(rows):
         pad = 4
         ya, yb, xa, xb = max(0, y0 - pad), min(rgb.shape[0], y1 + 1 + pad), max(0, x0 - pad), min(rgb.shape[1], x1 + 1 + pad)
         crop = rgb[ya:yb, xa:xb]
         fgc = fg[ya:yb, xa:xb]
         # 3배 해상도(최종 크기의 3배)로 크기 변환
-        fsc = min(scale, (GROUND - 2) / crop.shape[0], (FW - 2) / crop.shape[1])   # 칸(위·옆)을 넘으면 그 프레임만 줄인다
+        sk = scale[k] if isinstance(scale, (list, tuple)) else scale
+        fsc = min(sk, (GROUND - 2) / crop.shape[0], (FW - 2) / crop.shape[1])   # 칸(위·옆)을 넘으면 그 프레임만 줄인다
         tw, th = round(crop.shape[1] * fsc * SS), round(crop.shape[0] * fsc * SS)
         im = Image.fromarray(crop).resize((max(th and tw, 1), max(th, 1)), Image.LANCZOS)
         mk = Image.fromarray((fgc * 255).astype(np.uint8)).resize(im.size, Image.LANCZOS)

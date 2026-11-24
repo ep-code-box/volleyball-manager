@@ -364,6 +364,33 @@ def main():
         import build
         bl = build.render_all()
         build.preview(bl, os.path.join(ROOT, "gfx/blender_preview.png"))
+    # XL 화풍 프레임 (art/xl/NAME.png): 원래 프레임 자세를 밑그림으로 Illustrious-XL 로 다시 그린 것 → 있으면 그것으로 바꾼다
+    # 크기는 원래 프레임의 인물 키에 맞추고, 머리·손 위치 정보는 원래 것을 쓴다 (자세가 같다)
+    XL = os.path.join(ROOT, "art/xl")
+    if os.environ.get("XL", "1") == "1" and os.path.isdir(XL):
+        import mkanim
+        names, rgbs, scales = [], [], []
+        for name, _p in FRAMES:
+            fp = os.path.join(XL, name + ".png")
+            orig = an.get(name) or (bl.get(name) if bl is not None else None)
+            if not os.path.exists(fp) or orig is None:
+                continue
+            oa = np.asarray(orig[0])
+            ys = np.nonzero(oa)[0]
+            h0 = ys.max() - ys.min() + 1                     # 원래 인물 키 (텍셀)
+            rgb = np.asarray(Image.open(fp).convert("RGB"))
+            fgm = ~mkanim.bg_mask(rgb)
+            gy = np.nonzero(mkanim.biggest_component(fgm))[0]
+            names.append(name); rgbs.append(rgb); scales.append(h0 / max(gy.max() - gy.min() + 1, 1))
+        if names:
+            out = mkanim.convert_images(rgbs, scales, "xl")
+            for name, a, al in zip(names, out, mkanim.ALPHAS["xl"]):
+                im = Image.new("P", (FW, FH), 0)
+                im.putdata(a.ravel().tolist())
+                meta = (an.get(name) or bl[name])[1]
+                an[name] = (im, meta)
+                an_alpha[name] = al
+            print(f"XL 화풍 프레임 {len(names)}개")
     alpha_sheet = np.zeros((TH, TW), np.uint8)
     for i, (name, p) in enumerate(FRAMES):
         if name in an:
