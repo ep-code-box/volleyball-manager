@@ -1786,7 +1786,7 @@ void view_stage_tick(float dt) { stage_t += dt; }
 
 // 배경 이미지(bg_data): 얼굴이 없으면 풍부(120색, 64~183), 얼굴이 있으면 간소(28색, 32~59)
 static bool stage_bg_image(Canvas *c, int bg, bool rich) {
-    int id = bg == BG_GYM ? BGI_GYM : (bg == BG_OFFICE ? BGI_OFFICE : (bg == BG_LOCKER ? BGI_LOCKER : -1));
+    int id = bg == BG_GYM ? BGI_GYM : (bg == BG_OFFICE ? BGI_OFFICE : (bg == BG_LOCKER ? BGI_LOCKER : (bg == BG_TITLE ? BGI_TITLE : -1)));
     if (id < 0) return false;
     const uint8_t *src = rich ? BGI_RICH_PIX[id] : BGI_LITE_PIX[id];
     const uint16_t *pal = rich ? BGI_RICH_PAL[id] : BGI_LITE_PAL[id];

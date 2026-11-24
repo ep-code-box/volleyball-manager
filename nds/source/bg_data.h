@@ -6,7 +6,7 @@
 #define BGI_H 192
 #define BGI_NRICH 120
 #define BGI_NLITE 28
-enum { BGI_GYM, BGI_OFFICE, BGI_LOCKER, BGI_COUNT };
+enum { BGI_GYM, BGI_OFFICE, BGI_LOCKER, BGI_TITLE, BGI_COUNT };
 extern const uint8_t BGI_RICH_PIX[BGI_COUNT][BGI_W * BGI_H];
 extern const uint16_t BGI_RICH_PAL[BGI_COUNT][BGI_NRICH];
 extern const uint8_t BGI_LITE_PIX[BGI_COUNT][BGI_W * BGI_H];

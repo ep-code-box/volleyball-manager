@@ -12,7 +12,7 @@ from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "art/src")
-NAMES = ["gym", "office", "locker"]
+NAMES = ["gym", "office", "locker", "title"]
 W, H = 256, 192
 NRICH, NLITE = 120, 28
 NUI = 56            # 하단 화면 배경: 56색 × 밝기 3단계 (원본 / 유리 1 / 유리 2) = 팔레트 64~231

@@ -20,7 +20,7 @@ void view_init_teams(const Team *a, const Team *b, uint32_t seed);
 bool view_over(void);
 
 // 무대: 스토리 장면·허브·훈련 (위 화면에 배경 + 인물을 크게)
-enum { BG_BLACK, BG_GYM, BG_OFFICE, BG_LOCKER, BG_COURT, BG_NIGHT, BG_COUNT };
+enum { BG_BLACK, BG_GYM, BG_OFFICE, BG_LOCKER, BG_COURT, BG_NIGHT, BG_TITLE, BG_COUNT };
 #define STAGE_MAX 4
 #define STAGE_COACH (-1)
 #define STAGE_STAFF (-2)

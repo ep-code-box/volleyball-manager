@@ -465,12 +465,8 @@ void story_match_done(void) {
 
 // ─────────────────────────────── 타이틀
 static void title_stage(void) {
-    stage_enter(BG_COURT);
+    stage_enter(BG_TITLE);   // 키 비주얼 한 장 (선수 스프라이트는 세우지 않는다)
     view_stage_hide(-1);
-    view_stage_actor(0, 0, 1, FR_CHEER1, -1, 46, 1.8f, false, true);
-    view_stage_actor(1, 0, 0, FR_SET1, -1, 104, 1.8f, false, true);
-    view_stage_actor(2, 0, 3, FR_HIT, -1, 160, 1.8f, true, true);
-    view_stage_actor(3, 0, 6, FR_PASS1, -1, 216, 1.8f, true, true);
 }
 
 static void go_title(void) {
@@ -1204,9 +1200,12 @@ void story_draw_sub(Canvas *c) {
 
 void story_draw_top(Canvas *hud) {
     if (S.mode == MODE_TITLE) {
-        cv_rect(hud, 0, 14, 256, 50, C_HUD);
-        cv_text_big(hud, &FONT_REG, 30, 18, "스파이크 매니저", C_GOLD, C_BLACK, 2);
-        cv_text_c(hud, &FONT_COND, 0, 256, 48, "리부트 배구단의 1년", C_WHITE);
+        // 키 비주얼 위 하늘에 로고: 검은 테두리 금색 큰 글씨 + 얇은 띠 부제
+        cv_text_big(hud, &FONT_REG, 30, 10, "스파이크 매니저", C_GOLD, C_BLACK, 2);
+        int sw = text_w(&FONT_COND, "리부트 배구단의 1년") + 16;
+        cv_rect(hud, 128 - sw / 2, 41, sw, 13, C_HUD);
+        cv_rect(hud, 128 - sw / 2, 41, sw, 1, C_GOLD);
+        cv_text_c(hud, &FONT_COND, 0, 256, 41, "리부트 배구단의 1년", C_WHITE);
         return;
     }
     if (S.mode == MODE_SCENE && !S.title_on) { draw_dialog_top(hud); return; }
