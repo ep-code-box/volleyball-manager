@@ -278,6 +278,9 @@ def cleanup(a):
 SELOUT = {2: 3, 3: 3, 6: 7, 7: 7, 12: 13, 13: 13}   # 피부·유니폼·흰색은 같은 계열 어두운 색으로 테두리 (나머지는 외곽선 색 1)
 
 
+RING = False   # True 면 실루엣 바깥에 1픽셀 어두운 테두리
+
+
 def outline(a):
     """실루엣 바깥 한 줄 테두리. 닿은 부위가 밝은 색이면 그 부위의 그늘색으로(셀아웃) → 검은 줄보다 부드럽다.
     머리끝·발끝처럼 한 픽셀만 튀어나온 테두리 계단은 지운다"""
@@ -302,6 +305,8 @@ def outline(a):
                 if edge and cnt:
                     b[y, x] = max(cnt, key=cnt.get)
         a = b
+    if not RING:
+        return a   # 바깥 테두리 없이: 도트 계단이 덜 도드라진다 (사용자 의견: 도트 느낌이 촌스럽다)
     solid = a != 0
     o = a.copy()
     for y in range(h):

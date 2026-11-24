@@ -127,7 +127,7 @@ def main():
         sheet = Image.new("RGB", (W, H * len(panels)))
         for i, f in enumerate(panels):
             sheet.paste(f, (0, i * H))
-        q = sheet.quantize(colors=NC, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG)
+        q = sheet.quantize(colors=NC, method=Image.Quantize.MEDIANCUT, kmeans=4, dither=Image.Dither.NONE)
         pal = (q.getpalette() or [])[:NC * 3]
         pal += [0] * (NC * 3 - len(pal))
         up = name.upper()

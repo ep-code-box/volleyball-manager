@@ -30,7 +30,7 @@ def convert(path):
     im = im.resize((max(PW, round(im.width * s)), max(PH, round(im.height * s))), Image.LANCZOS)
     left = (im.width - PW) // 2
     im = im.crop((left, 0, left + PW, PH))
-    q = im.quantize(colors=NC, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG)
+    q = im.quantize(colors=NC, method=Image.Quantize.MEDIANCUT, kmeans=4, dither=Image.Dither.NONE)
     pal = (q.getpalette() or [])[:NC * 3]
     pal += [0] * (NC * 3 - len(pal))
     return list(q.getdata()), [c15(pal[i * 3], pal[i * 3 + 1], pal[i * 3 + 2]) for i in range(NC)], q.convert("RGB")

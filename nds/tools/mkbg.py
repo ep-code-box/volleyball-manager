@@ -39,7 +39,7 @@ def prep(name):
 def quant(im, n, dim=1.0):
     if dim != 1.0:
         im = im.point(lambda v: int(v * dim))
-    q = im.quantize(colors=n, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG)
+    q = im.quantize(colors=n, method=Image.Quantize.MEDIANCUT, kmeans=4, dither=Image.Dither.NONE)
     pal = (q.getpalette() or [])[:n * 3]
     pal += [0] * (n * 3 - len(pal))
     return list(q.getdata()), [c15(pal[i * 3], pal[i * 3 + 1], pal[i * 3 + 2]) for i in range(n)], q.convert("RGB")
@@ -51,7 +51,7 @@ def ui_bottom():
     w, h = im.size
     mx, my = int(w * 0.045), int(h * 0.05)
     im = im.crop((mx, my, w - mx, h - my)).resize((W, H), Image.LANCZOS)
-    q = im.quantize(colors=NUI, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG)
+    q = im.quantize(colors=NUI, method=Image.Quantize.MEDIANCUT, kmeans=4, dither=Image.Dither.NONE)
     pal = (q.getpalette() or [])[:NUI * 3]
     pal += [0] * (NUI * 3 - len(pal))
     sets = []
@@ -72,7 +72,7 @@ def arena():
     im = im.resize((W, W * h // w), Image.LANCZOS)
     cv = Image.new("RGB", (W, H), (20, 40, 80))
     cv.paste(im, (0, -ARENA_SHIFT))
-    q = cv.quantize(colors=ARENA_N, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG)
+    q = cv.quantize(colors=ARENA_N, method=Image.Quantize.MEDIANCUT, kmeans=4, dither=Image.Dither.NONE)
     pal = (q.getpalette() or [])[:ARENA_N * 3]
     pal += [0] * (ARENA_N * 3 - len(pal))
     return list(q.getdata()), [c15(pal[i * 3], pal[i * 3 + 1], pal[i * 3 + 2]) for i in range(ARENA_N)], q.convert("RGB")
