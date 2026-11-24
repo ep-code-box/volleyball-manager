@@ -313,7 +313,10 @@ static void anim(int t, int pi, int an, float contact_in) {
 // 다음 비트에서 공을 만질 선수의 동작 고르기
 // 텍셀당 m (선수 키에 맞춰 스프라이트를 늘린다)
 // 그림 키 = 실제 키 (예전엔 1.72/180 배라 4.5% 작게 그려져 코트가 커 보였다)
-#define BODY_M(p) ((p)->height / 100.0f)
+// 중계 화면 과장: 코트가 넓어 보여 선수를 실제보다 12% 크게 그린다 (손·공 높이 계산도 같은 값이라 공이 손에 맞는다.
+// 엔진의 타점·블로킹 계산은 실제 키 그대로)
+#define BODY_SCALE 1.12f
+#define BODY_M(p) ((p)->height / 100.0f * BODY_SCALE)
 static float tex_m(const Player *p) { return BODY_M(p) / SPR_STAND_H; }
 
 // 공을 만지는 순간 보이는 프레임 (접촉 시각 0 이전의 마지막 키)
@@ -554,7 +557,7 @@ static void start_cut(int kind, int team, int pi) {
     ui_show_card(team, pi);
 }
 
-#define SEP_R 1.05f    // 같은 팀 선수 사이 최소 거리 (z는 SEP_ZK 배로 줄여 잰다)
+#define SEP_R 1.15f    // 같은 팀 선수 사이 최소 거리 (z는 SEP_ZK 배로 줄여 잰다)
 #define SEP_ZK 0.5f
 // 팀 상황에 따른 전문 포지션 (코트 좌표: x 네트에서 깊이, y 옆 위치 — 7.5 왼쪽, 1.5 오른쪽)
 // 서브 직후 각자 자기 자리로 바꿔 들어가고, 공격 때는 도움닫기·커버, 수비 때는 블로킹·수비 대형으로 움직인다
