@@ -109,8 +109,10 @@ def remove_pockets(rgb, fg):
                             seen[ny, nx] = True; q.append((ny, nx))
                 cy = sum(c[0] for c in cells) / len(cells)
                 rel = (cy - top) / max(bot - top, 1)
-                if rel > 0.80 or len(cells) < 10:
-                    continue                                     # 발 근처 흰색 / 점 같은 하이라이트
+                rel_top = (min(c[0] for c in cells) - top) / max(bot - top, 1)
+                if (rel > 0.80 and rel_top > 0.84) or len(cells) < 10:
+                    continue                                     # 발 근처 흰색(양말·신발) / 점 같은 하이라이트
+                # (가운데가 발 근처라도 위로 길게 뻗은 흰 틈 = 다리 사이 배경 → 지운다)
                 ring = 0; orange = 0
                 for (y, x) in cells[::3]:
                     for dy, dx in ((2, 0), (-2, 0), (0, 2), (0, -2)):
@@ -189,7 +191,12 @@ def classify(rgb, fg, body_top, body_bot):
     out[fg & dark & thick & (rel >= 0.28) & (rel < 0.86)] = 11
     # 배경이 아닌데 위에서 걸리지 않은 어중간한 색: 가장 가까운 부위로 (오렌지 계열이면 유니폼)
     rest = fg & (out == 12) & ~white
-    out[rest & (hue > 5) & (hue < 45)] = 6
+    out[rest & (hue > 5) & (hue < 45) & (s > 0.4)] = 6
+    # 그 밖의 어중간한 색(외곽선 둘레의 중간 회색 등)은 흰색이 아니라 밝기에 따라 외곽선/회색으로
+    # (기본값 흰색으로 떨어지면 다리 사이·팔 사이에 흰 줄이 생겼다)
+    rest = fg & (out == 12) & ~white
+    out[rest & (v < 0.62)] = 1
+    out[rest & (v >= 0.62)] = 13
     return out
 
 
