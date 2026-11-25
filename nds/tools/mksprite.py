@@ -366,7 +366,9 @@ def main():
         build.preview(bl, os.path.join(ROOT, "gfx/blender_preview.png"))
     # XL 화풍 프레임 (art/xl/NAME.png): 원래 프레임 자세를 밑그림으로 Illustrious-XL 로 다시 그린 것 → 있으면 그것으로 바꾼다
     # 크기는 원래 프레임의 인물 키에 맞추고, 머리·손 위치 정보는 원래 것을 쓴다 (자세가 같다)
-    XL = os.path.join(ROOT, "art/xl")
+    # 그림 폴더: art/gpt (ChatGPT 메인 화풍, 2026-11-26 기본) / art/xl (예전 로컬 XL). SPRITE_ART=xl 로 되돌린다
+    ART = os.environ.get("SPRITE_ART", "gpt")
+    XL = os.path.join(ROOT, "art", ART)
     if os.environ.get("XL", "1") == "1" and os.path.isdir(XL):
         import mkanim, anim_frames
         # 새 프레임: FRAMES 에 없는 이름의 그림 — 방향 그림(<프레임>_<방향>) 또는 대체 중인 자세(anim_frames.FALLBACK)
@@ -412,7 +414,11 @@ def main():
                 print(f"몸 크기 맞춤 {len(have)}/{len(names)} 프레임")
         if names:
             res = {}
-            for grp, key in (([i for i, n in enumerate(names) if n not in style2], "xl"), ([i for i, n in enumerate(names) if n in style2], "u2")):
+            if ART == "gpt":   # ChatGPT 메인 화풍: 이 화풍의 실제 색으로 부위 분류 (mkanim STYLE3)
+                groups = (([*range(len(names))], "gpt"),)
+            else:
+                groups = (([i for i, n in enumerate(names) if n not in style2], "xl"), ([i for i, n in enumerate(names) if n in style2], "u2"))
+            for grp, key in groups:
                 if not grp: continue
                 o = mkanim.convert_images([rgbs[i] for i in grp], [scales[i] for i in grp], key)
                 for i, a, al in zip(grp, o, mkanim.ALPHAS[key]): res[i] = (a, al)
