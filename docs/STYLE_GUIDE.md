@@ -1,5 +1,11 @@
 # 화풍 연동 가이드 (캐릭터 화풍 → UI·타이틀·배경)
 
+> ## 메인 이미지 (2026-11-25 사용자 확정 — 모든 그림의 기준은 이것 하나)
+> **화풍: `~/Code/sd15-test/style_ok_sheet.png` (사본 `nds/art/ref/style_ok_sheet.png`)** — Illustrious-XL v2.0 + 배구 유니폼 LoRA 0.8 + Sprite sheet generator 2 0.4, `sheet_test.py` 시드 11. 굵은 선, 진한 평면 색, 아주 긴 다리.
+> 복장만 정리: 검정 스판 하의(남색 반바지 아님), 흰 배경. 이 화풍의 설정화(정면·옆·뒤)를 만들어 `nds/art/ref/main_sheet.png` 로 고정한다 (`~/Code/sd15-test/main_sheet.py`).
+> 쓰지 않는 기준: `ref_character.png`(빨강 하의·근육질), `ref_character2.png`(Gemini GIF 기준), `nds/art/ref/model_sheet.png`(엉뚱한 기준으로 받은 Gemini 설정화)
+> 스프라이트·초상·UI·키 비주얼은 모두 메인 이미지에 맞춘다. 다른 그림을 기준으로 쓰기 전에 사용자에게 묻는다.
+
 > 캐릭터(선수 스프라이트·초상) 화풍이 정해지거나 바뀌면, 이 문서 순서대로 **UI 틀·로고·타이틀·배경을 같이** 맞춘다.
 > 그림 규격은 `SPRITE_SPEC.md`, UI 배치·팔레트는 `UI_DESIGN.md`, 도구는 `ART_PIPELINE.md`.
 
