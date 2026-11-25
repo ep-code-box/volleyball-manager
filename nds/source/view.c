@@ -1293,6 +1293,28 @@ static int slot_for(int key) {
     return best;
 }
 
+// 프레임 풀기: 롬에는 LZ 압축(5배). 푼 프레임은 최근에 쓴 48장까지 기억해 둔다 (여러 선수가 같은 자세 프레임을 같이 쓴다)
+// 칸 전송(수직 귀선 때)이 기다리는 프레임은 이번에 쓴 것이라 가장 최근 → 48장 안에서 지워지지 않는다
+#define SPR_CACHE 48
+static uint8_t spr_cache[SPR_CACHE][SPR_BYTES] __attribute__((aligned(32)));
+static int16_t spr_cache_fi[SPR_CACHE] = {[0 ... SPR_CACHE - 1] = -1};
+static uint32_t spr_cache_t[SPR_CACHE], spr_clock;
+uint32_t spr_unpacks;   // 성능 확인용: 실제로 푼 횟수
+static const uint8_t *spr_unpack(int slot, int fi) {
+    (void)slot;
+    int old = 0;
+    for (int i = 0; i < SPR_CACHE; i++) {
+        if (spr_cache_fi[i] == fi) { spr_cache_t[i] = ++spr_clock; return spr_cache[i]; }
+        if (spr_cache_t[i] < spr_cache_t[old]) old = i;
+    }
+    swiDecompressLZSSWram(SPR_LZ + SPR_LZ_OFF[fi], spr_cache[old]);
+    DC_FlushRange(spr_cache[old], SPR_BYTES);   // DMA 는 캐시가 아닌 메모리를 읽는다
+    spr_cache_fi[old] = (int16_t)fi;
+    spr_cache_t[old] = ++spr_clock;
+    spr_unpacks++;
+    return spr_cache[old];
+}
+
 static void draw_player(int t, int pi) {
     PState *st = &ps[t][pi];
     const Player *d = &M.teams[t].roster[pi];
@@ -1308,7 +1330,7 @@ static void draw_player(int t, int pi) {
     if (fi == FR_READY0 || fi == FR_IDLE0) { Quirk qk = quirk_of(d); top += sinf(tm_ * qk.bob_hz + pi * 1.7f + qk.sway) * qk.bob_amp * (s > 0.5f ? 1.0f : 0.5f); }   // 숨쉬기
     V2 q[4] = {v2(left, top), v2(left + SPR_W * s, top), v2(left + SPR_W * s, top + SPR_H * s), v2(left, top + SPR_H * s)};
     int slot = slot_for(t * 12 + pi);
-    if (slot_frame[slot] != fi) { r3_slot_set(slot, SPR_LIB + fi * SPR_BYTES); slot_frame[slot] = fi; }
+    if (slot_frame[slot] != fi) { r3_slot_set(slot, spr_unpack(slot, fi)); slot_frame[slot] = fi; }
     float u0 = slot_u(slot), u1 = u0 + SPR_W, v0 = slot_v(slot);
     if (flip) { float k = u0; u0 = u1; u1 = k; }
     int pal = t * 12 + pi;
@@ -1949,7 +1971,7 @@ static void stage_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
         float left = a->x - fx * s, top = 182 - SPR_GROUND * s + breathe;
         V2 q[4] = {v2(left, top), v2(left + SPR_W * s, top), v2(left + SPR_W * s, top + SPR_H * s), v2(left, top + SPR_H * s)};
         int slot = slot_for(100 + i);
-        if (slot_frame[slot] != fi) { r3_slot_set(slot, SPR_LIB + fi * SPR_BYTES); slot_frame[slot] = fi; }
+        if (slot_frame[slot] != fi) { r3_slot_set(slot, spr_unpack(slot, fi)); slot_frame[slot] = fi; }
         float u0 = slot_u(slot), u1 = u0 + SPR_W, v0 = slot_v(slot);
         if (a->flip) { float k = u0; u0 = u1; u1 = k; }
         int pal = a->lit ? actor_pal(a) : 26 + i;

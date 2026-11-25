@@ -450,15 +450,22 @@ def main():
             for x in range(x0, x0 + w):
                 out.append(((int(alpha_sheet[y, x]) & 7) << 5) | (px[x, y] & 31))
         return out
-    lib = bytearray()
+    # 프레임마다 LZ77(BIOS 0x10)로 압축해 이어 붙인다 (200~250프레임이면 비압축 2.7MB라 4MB RAM에 안 들어간다)
+    import lz10
+    lib, offs, raw_n = bytearray(), [], 0
     for name, u, v, *_ in table:
-        lib += pack8(u, v, FW, FH)
+        raw = bytes(pack8(u, v, FW, FH))
+        raw_n += len(raw)
+        offs.append(len(lib))
+        lib += lz10.compress(raw)
+        while len(lib) % 4: lib.append(0)   # BIOS 풀기는 4바이트 정렬 주소에서
     hair = pack(0, HAIR_V, 64, 16)
     rows = [y for y in range(FH) for x in range(FW) if px[x, y] not in (0, 1)]   # IDLE0 = 시트 첫 칸
     stand_h = GROUND - min(rows) + 1
     h = ["// 자동 생성: tools/mksprite.py", "#pragma once", "#include <stdint.h>", "",
          "typedef struct { int8_t hx, hy; int16_t ha; int8_t fx; int8_t nx, ny; } SprFrame;   // 머리 중심, 고개 각도(도), 발 x, 가까운 손",
-         "extern const uint8_t SPR_LIB[];      // 프레임마다 SPR_W*SPR_H 바이트 (A3I5)",
+         "extern const uint8_t SPR_LZ[];       // 프레임마다 LZ77 압축 (풀면 SPR_W*SPR_H 바이트 A3I5)",
+         "extern const uint32_t SPR_LZ_OFF[];  // 프레임 → SPR_LZ 안 시작 위치",
          "extern const uint8_t SPR_HAIR[];     // 64x16 (헤어 장식 4종)",
          "extern const SprFrame SPR_FRAMES[];",
          f"#define SPR_W {FW}", f"#define SPR_H {FH}", f"#define SPR_GROUND {GROUND}",
@@ -473,14 +480,15 @@ def main():
         for k in range(0, len(data), 32):
             c.append("    " + ",".join(str(x) for x in data[k:k + 32]) + ",")
         c.append("};")
-    arr("SPR_LIB", lib)
+    arr("SPR_LZ", lib)
+    c.append("const uint32_t SPR_LZ_OFF[] = {" + ",".join(map(str, offs)) + "};")
     arr("SPR_HAIR", hair)
     c.append("const SprFrame SPR_FRAMES[] = {")
     for name, u, v, hx, hy, ha, fx, nx, ny in table:
         c.append(f"    {{{round(hx)}, {round(hy)}, {round(ha)}, {fx}, {round(nx)}, {round(ny)}}},   // {name}")
     c.append("};")
     open(os.path.join(ROOT, "source/sprite_data.c"), "w").write("\n".join(c) + "\n")
-    print(f"프레임 {len(table)}개, 라이브러리 {len(lib)}바이트 (VRAM은 선수 칸만 사용)")
+    print(f"프레임 {len(table)}개, 압축 {len(lib)}바이트 (원래 {raw_n}, {raw_n / max(1, len(lib)):.1f}배) — VRAM은 선수 칸만 사용")
 
 
 if __name__ == "__main__":
