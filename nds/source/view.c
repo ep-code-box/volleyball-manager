@@ -1578,38 +1578,44 @@ static void draw_cut(Canvas *hud) {
 // ─────────────────────────────── 그리기: HUD
 
 static void draw_hud(Canvas *c) {
-    // 스코어 버그 (TV 중계식): [팀 색 띠 | 팀 이름 | 세트 | 점수], 앞서는 팀 점수는 팀 색으로 밝게
-    const int X = 4, Y = 4, RH = 13;
+    // 스코어 버그 (TV 중계식, 비스듬한 판): [팀 색 띠 / 팀 이름 / 세트 / 점수], 앞서는 팀 점수는 팀 색으로 밝게
+    const int X = 4, Y = 3, RH = 13;
+    cv_para(c, X - 1, Y - 1, 104, 2 * RH + 3, 1, C_BLACK);                 // 바깥 그림자 판
     for (int t = 0; t < 2; t++) {
         int yy = Y + t * (RH + 1);
-        uint8_t tc = t == 0 ? C_T0 : C_T1, td = t == 0 ? C_T0D : C_T1D;
+        uint8_t tc = t == 0 ? C_T0 : C_T1, tl = t == 0 ? C_T0L : C_T1L, td = t == 0 ? C_T0D : C_T1D;
         bool lead = M.score[t] > M.score[1 - t];
-        cv_rect(c, X, yy, 4, RH, tc);                                  // 팀 색 띠
-        cv_rect(c, X + 4, yy, 52, RH, C_HUD);                          // 이름
-        cv_text(c, &FONT_REG, X + 8, yy, M.teams[t].short_name, C_WHITE, 40);
-        if (M.serving == t && phase != PH_END) { cv_circle(c, X + 50, yy + 6, 2, C_BALL); cv_dot(c, X + 49, yy + 5, C_WHITE); }
-        cv_rect(c, X + 56, yy, 14, RH, C_PANEL);                       // 세트
+        int sh = t == 0 ? 7 : 0;                                         // 윗줄은 더 오른쪽 (판 전체가 하나의 평행사변형)
+        cv_para(c, X + sh, yy, 5, RH, 1, tc);                            // 팀 색 띠
+        cv_para(c, X + sh + 5, yy, 52, RH, 1, C_HUD);                    // 이름
+        cv_rect(c, X + sh + 12, yy, 46, 1, C_NAVY_L);                    // 윗줄 빛
+        cv_text(c, &FONT_REG, X + sh + 11, yy, M.teams[t].short_name, C_WHITE, 34);
+        if (M.serving == t && phase != PH_END) { cv_circle(c, X + sh + 50, yy + 6, 2, C_BALL); cv_dot(c, X + sh + 49, yy + 5, C_WHITE); }
+        cv_para(c, X + sh + 57, yy, 14, RH, 1, C_ORN_D);                 // 세트
         char buf[8];
         snprintf(buf, sizeof(buf), "%d", M.sets[t]);
-        cv_text_c(c, &FONT_REG, X + 56, 14, yy, buf, C_GOLD);
-        cv_rect(c, X + 70, yy, 26, RH, lead ? tc : td);                // 점수
+        cv_text_c(c, &FONT_REG, X + sh + 60, 14, yy, buf, C_ORN_L);
+        cv_para(c, X + sh + 71, yy, 26, RH, 1, lead ? tc : td);          // 점수
+        cv_rect(c, X + sh + 78, yy, 25, 1, lead ? tl : tc);
         snprintf(buf, sizeof(buf), "%d", M.score[t]);
-        cv_text_c(c, &FONT_REG, X + 70, 26, yy, buf, C_WHITE);
+        cv_text_o(c, &FONT_REG, X + sh + 74 + (26 - text_w(&FONT_REG, buf)) / 2, yy, buf, C_WHITE, C_BLACK);
     }
-    cv_rect(c, X, Y + 2 * RH + 1, 96, 1, C_GOLD);                       // 금색 밑줄
+    cv_para(c, X, Y + 2 * RH + 1, 104, 2, 0, C_ORN);                     // 금색 밑줄
+    cv_rect(c, X, Y + 2 * RH + 1, 104, 1, C_ORN_L);
     char sl[24];
     if (M.finished) snprintf(sl, sizeof(sl), "경기 종료");
     else snprintf(sl, sizeof(sl), "%d세트", M.set_no);
-    int sw = text_w(&FONT_COND, sl) + 10;
-    cv_rect(c, X, Y + 2 * RH + 2, sw, 11, C_WHITE);                     // 세트 탭
-    cv_text_c(c, &FONT_COND, X, sw, Y + 2 * RH + 1, sl, C_BLACK);
+    int sw = text_w(&FONT_COND, sl) + 12;
+    cv_para(c, X, Y + 2 * RH + 3, sw, 11, 1, C_ORN);                     // 세트 탭
+    cv_rect(c, X + 5, Y + 2 * RH + 3, sw - 5, 1, C_ORN_L);
+    cv_text_c(c, &FONT_COND, X + 2, sw, Y + 2 * RH + 2, sl, C_BLACK);
     if (point_tag[0] && point_tag_team >= 0 && (phase == PH_SETUP || phase == PH_PLAY)) {
         char buf[32];
         snprintf(buf, sizeof(buf), "%s %s", M.teams[point_tag_team].short_name, point_tag);
-        int pw = text_w(&FONT_COND, buf) + 10;
+        int pw = text_w(&FONT_COND, buf) + 12;
         bool blink = ((int)(tm_ * 3)) % 2 == 0;
-        cv_rect(c, X + sw + 2, Y + 2 * RH + 2, pw, 11, blink ? C_GOLD : (point_tag_team == 0 ? C_T0 : C_T1));
-        cv_text_c(c, &FONT_COND, X + sw + 2, pw, Y + 2 * RH + 1, buf, blink ? C_BLACK : C_WHITE);
+        cv_para(c, X + sw + 1, Y + 2 * RH + 3, pw, 11, 1, blink ? C_GOLD : (point_tag_team == 0 ? C_T0 : C_T1));
+        cv_text_c(c, &FONT_COND, X + sw + 3, pw, Y + 2 * RH + 2, buf, blink ? C_BLACK : C_WHITE);
     }
     // LIVE 배지
     cv_rect(c, 214, 4, 38, 12, C_LIVE);

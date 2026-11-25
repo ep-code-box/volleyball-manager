@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "story.h"
+#include "logo_data.h"
 #include "story_data.h"
 #include "sprite_data.h"
 #include "portrait_data.h"
@@ -1222,12 +1223,15 @@ void story_draw_sub(Canvas *c) {
 
 void story_draw_top(Canvas *hud) {
     if (S.mode == MODE_TITLE) {
-        // 키 비주얼 위 하늘에 로고: 검은 테두리 금색 큰 글씨 + 얇은 띠 부제
-        cv_text_big(hud, &FONT_REG, 30, 10, "스파이크 매니저", C_GOLD, C_BLACK, 2);
-        int sw = text_w(&FONT_COND, "리부트 배구단의 1년") + 16;
-        cv_rect(hud, 128 - sw / 2, 41, sw, 13, C_HUD);
-        cv_rect(hud, 128 - sw / 2, 41, sw, 1, C_GOLD);
-        cv_text_c(hud, &FONT_COND, 0, 256, 41, "리부트 배구단의 1년", C_WHITE);
+        // 키 비주얼 위 하늘에 도트 로고 (tools/mklogo.py: 부제 리본 포함)
+        for (int i = 0; i < LOGO_N; i++) BG_PALETTE[LOGO_PAL0 + i] = LOGO_PAL[i];
+        int lx = (256 - LOGO_W) / 2, ly = 3;
+        cv_mark(hud, ly, ly + LOGO_H);
+        for (int y = 0; y < LOGO_H; y++)
+            for (int x = 0; x < LOGO_W; x++) {
+                uint8_t v = LOGO_PIX[y * LOGO_W + x];
+                if (v) hud->px[(ly + y) * hud->w + lx + x] = (uint8_t)(LOGO_PAL0 + v - 1);
+            }
         return;
     }
     if (S.mode == MODE_SCENE && !S.title_on) { draw_dialog_top(hud); return; }

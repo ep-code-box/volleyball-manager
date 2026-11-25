@@ -21,6 +21,7 @@ enum {
     C_RED, C_GREEN, C_CAT_ATK, C_CAT_DEF, C_CAT_SRV, C_CAT_MEN,
     C_CARD, C_BTN, C_BTN_LINE, C_GOLD_D, C_LIVE, C_BALL, C_BALL2, C_FLOOR, C_COURT, C_COURT2, C_LINE, C_GRAY,
     C_CROWD0 = 40,   // 40~55 관중 색
+    C_ORN_L = 60, C_ORN, C_ORN_D, C_NAVY_L,   // 60~63 장식: 밝은 금·금·짙은 금·밝은 남색 (두 화면 모두 비어 있는 칸)
 };
 
 void pal_init(uint16_t *pal, const uint8_t t0[3], const uint8_t t1[3]);
@@ -35,6 +36,10 @@ void cv_button(Canvas *c, int x, int y, int w, int h, uint8_t fill);   // 높이
 void cv_line(Canvas *c, int x0, int y0, int x1, int y1, uint8_t col);
 void cv_circle(Canvas *c, int cx, int cy, int r, uint8_t col);
 void cv_dot(Canvas *c, int x, int y, uint8_t col);
+// 평행사변형 (TV 중계 그래픽): 윗줄이 오른쪽으로 slant 만큼 밀린다 (아래로 갈수록 왼쪽, 2줄에 1픽셀)
+void cv_para(Canvas *c, int x, int y, int w, int h, int slant, uint8_t col);
+// 금색 입체 테두리 (초상·패널): 바깥 검정 1 + 금 2 (위·왼쪽 밝게) + 모서리 장식. lit=false 면 회색
+void cv_bevel(Canvas *c, int x, int y, int w, int h, bool lit);
 
 int text_w(const Font *f, const char *s);
 // y = 줄 위쪽. maxw > 0 이면 넘치는 글자는 자른다. 반환: 그린 폭

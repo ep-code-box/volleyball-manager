@@ -346,27 +346,34 @@ static void draw_player_card(Canvas *c) {
 // ─────────────────────────────── 기본 화면
 
 static void draw_table(Canvas *c) {
-    int cx = 74;
-    cv_text(c, &FONT_COND, 4, 0, "SET", C_DIM, 0);
+    // 세트 점수표: 남색 머리줄 + 팀 줄(팀 색 비스듬 띠), 지금 세트 칸은 금색 바탕
+    int cx = 74, cur = M.finished ? -1 : M.set_no - 1;
+    cv_rect(c, 2, 0, 252, 11, C_HUD);
+    cv_rect(c, 2, 10, 252, 1, C_ORN_D);
+    cv_text(c, &FONT_COND, 6, 0, "SET", C_ORN, 0);
     char buf[16];
-    for (int i = 0; i < 5; i++) { snprintf(buf, sizeof(buf), "%d", i + 1); cv_text_c(c, &FONT_COND, cx + i * 24, 22, 0, buf, C_DIM); }
-    cv_text_c(c, &FONT_COND, cx + 120, 40, 0, "세트", C_DIM);
+    if (cur >= 0 && cur < 5) cv_rect(c, cx + cur * 24 + 1, 0, 20, 38, C_ORN_D);
+    for (int i = 0; i < 5; i++) { snprintf(buf, sizeof(buf), "%d", i + 1); cv_text_c(c, &FONT_COND, cx + i * 24, 22, 0, buf, i == cur ? C_ORN_L : C_DIM); }
+    cv_text_c(c, &FONT_COND, cx + 120, 40, 0, "세트", C_ORN);
     for (int t = 0; t < 2; t++) {
         int y = 12 + t * 13;
-        cv_rect(c, 2, y, 252, 12, C_ROW);
-        cv_rect(c, 2, y, 3, 12, t == 0 ? C_T0 : C_T1);
-        cv_text(c, &FONT_COND, 8, y, M.teams[t].name, C_WHITE, 62);
-        if (M.serving == t && !M.finished) cv_circle(c, cx - 4, y + 6, 1, C_GOLD);
+        uint8_t tc = t == 0 ? C_T0 : C_T1;
+        cv_rect(c, 2, y, cx - 2, 12, C_ROW);
+        cv_rect(c, 2, y, cx - 2, 1, C_NAVY_L);
+        cv_para(c, 2, y, 6, 12, 1, tc);
+        cv_text(c, &FONT_COND, 11, y, M.teams[t].name, C_WHITE, cx - 18);
+        if (M.serving == t && !M.finished) { cv_circle(c, cx - 5, y + 6, 2, C_BALL); cv_dot(c, cx - 6, y + 5, C_WHITE); }
         for (int i = 0; i < 5; i++) {
+            if (i != cur) cv_rect(c, cx + i * 24 + 1, y, 20, 12, C_PANEL);
             buf[0] = 0;
             uint8_t col = C_DIM;
             if (i < M.nsets) { snprintf(buf, sizeof(buf), "%d", M.set_scores[i][t]); col = M.set_scores[i][t] > M.set_scores[i][1 - t] ? C_WHITE : C_DIM; }
-            else if (i == M.set_no - 1 && !M.finished) { snprintf(buf, sizeof(buf), "%d", M.score[t]); col = C_GOLD; }
+            else if (i == cur) { snprintf(buf, sizeof(buf), "%d", M.score[t]); col = C_ORN_L; }
             if (buf[0]) cv_text_c(c, &FONT_REG, cx + i * 24, 22, y - 1, buf, col);
         }
+        cv_para(c, cx + 122, y, 34, 12, 1, t == 0 ? C_T0D : C_T1D);
         snprintf(buf, sizeof(buf), "%d", M.sets[t]);
-        cv_text_c(c, &FONT_REG, cx + 120, 40, y - 1, buf, C_GOLD);
-        // 지시 중 표시
+        cv_text_o(c, &FONT_REG, cx + 122 + (40 - text_w(&FONT_REG, buf)) / 2, y - 1, buf, C_ORN_L, C_BLACK);
     }
 }
 

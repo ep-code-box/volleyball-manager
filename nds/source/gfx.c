@@ -24,6 +24,7 @@ void pal_init(uint16_t *pal, const uint8_t t0[3], const uint8_t t1[3]) {
     pal[C_T1] = rgb3(t1, 1.0f); pal[C_T1L] = rgb3(t1, 1.3f); pal[C_T1D] = rgb3(t1, 0.45f);
     if (pal == (uint16_t *)0x05000400)   // BG_PALETTE_SUB: UI 틀 색은 아래 화면에만 (위 화면 232~ 는 얼굴이 쓴다)
         for (int i = 0; i < SKIN_NPAL; i++) pal[SKIN_PAL0 + i] = SKIN_PAL[i];
+    pal[C_ORN_L] = rgb(0xffe9a3); pal[C_ORN] = rgb(0xdba545); pal[C_ORN_D] = rgb(0x7c4a16); pal[C_NAVY_L] = rgb(0x3a4c82);
     pal[C_RED] = rgb(0xff6b6b);
     pal[C_GREEN] = rgb(0x6fd08c);
     pal[C_CAT_ATK] = rgb(0xc94a5a);
@@ -275,4 +276,25 @@ void cv_skin(Canvas *c, const Skin *sk, int x, int y, int w, int h, uint8_t fill
 
 void cv_button(Canvas *c, int x, int y, int w, int h, uint8_t fill) {
     cv_skin(c, h >= 2 * SKIN_BTN.k + 1 ? &SKIN_BTN : &SKIN_SLOT, x, y, w, h, fill);
+}
+
+void cv_para(Canvas *c, int x, int y, int w, int h, int slant, uint8_t col) {
+    for (int j = 0; j < h; j++) cv_rect(c, x + (slant ? (h - 1 - j) / 2 : 0), y + j, w, 1, col);
+}
+
+void cv_bevel(Canvas *c, int x, int y, int w, int h, bool lit) {
+    uint8_t hi = lit ? C_ORN_L : C_DIM, mid = lit ? C_ORN : C_GRAY, lo = lit ? C_ORN_D : C_ROW;
+    cv_frame(c, x, y, w, h, C_BLACK);
+    cv_rect(c, x + 1, y + 1, w - 2, 1, hi); cv_rect(c, x + 1, y + 1, 1, h - 2, hi);           // 위·왼쪽 밝게
+    cv_rect(c, x + 1, y + h - 2, w - 2, 1, lo); cv_rect(c, x + w - 2, y + 1, 1, h - 2, lo);   // 아래·오른쪽 어둡게
+    cv_frame(c, x + 2, y + 2, w - 4, h - 4, mid);
+    // 모서리 장식: 5x5 마름모
+    static const int8_t D[5] = {0, 1, 2, 1, 0};
+    const int cx[4] = {x + 2, x + w - 3, x + 2, x + w - 3}, cy[4] = {y + 2, y + 2, y + h - 3, y + h - 3};
+    for (int k = 0; k < 4; k++)
+        for (int j = 0; j < 5; j++) {
+            cv_rect(c, cx[k] - D[j], cy[k] - 2 + j, 2 * D[j] + 1, 1, j == 2 ? hi : mid);
+            cv_dot(c, cx[k] - D[j] - 1, cy[k] - 2 + j, C_BLACK); cv_dot(c, cx[k] + D[j] + 1, cy[k] - 2 + j, C_BLACK);
+        }
+    for (int k = 0; k < 4; k++) { cv_dot(c, cx[k], cy[k] - 3, C_BLACK); cv_dot(c, cx[k], cy[k] + 3, C_BLACK); cv_dot(c, cx[k], cy[k], C_WHITE); }
 }

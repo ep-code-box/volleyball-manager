@@ -21,5 +21,5 @@ void portrait_blit(Canvas *c, int id, int x, int y, int base, bool lit) {
         uint8_t *dst = c->px + yy * c->w + x;
         for (int i = 0; i < PT_W; i++) dst[i] = (uint8_t)(src[j * PT_W + i] + base);
     }
-    cv_frame(c, x - 1, y - 1, PT_W + 2, PT_H + 2, lit ? C_GOLD_D : C_GRAY);
+    cv_bevel(c, x - 3, y - 3, PT_W + 6, PT_H + 6, lit);
 }
