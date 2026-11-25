@@ -83,11 +83,10 @@ enum {
     FR_RUN5,
     FR_SIDE2,
     FR_SIDE3,
-    FR_RCVLOW,
-    FR_SET1_S,
     FR_COUNT
 };
 // 대체 프레임: 그림이 생기면 FRAMES 에 들어와 이 줄이 사라진다
+#define FR_RCVLOW FR_DIGLOW
 #define FR_RCVCHEST FR_PASS1
 #define FR_BACK0 FR_WALK3
 #define FR_BACK1 FR_WALK2
