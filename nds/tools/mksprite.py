@@ -382,6 +382,18 @@ def main():
             fgm = ~mkanim.bg_mask(rgb)
             gy = np.nonzero(mkanim.biggest_component(fgm))[0]
             names.append(name); rgbs.append(rgb); scales.append(h0 / max(gy.max() - gy.min() + 1, 1))
+        # 몸 크기 맞춤 (art/xl/body_size.json): 인물 키(팔·자세 따라 달라진다) 대신
+        # OpenPose 뼈 길이(몸통·허벅지·정강이·위팔, tools/bodylen.py)로 잰 몸 크기를 모든 프레임에서 같게 한다 — 자세마다 선수가 커졌다 작아졌다 했다
+        bs_path = os.path.join(XL, "body_size.json")
+        if names and os.path.exists(bs_path) and os.environ.get("BODYFIT", "1") == "1":
+            import json
+            size = json.load(open(bs_path, encoding="utf-8"))["size"]
+            have = [i for i, n in enumerate(names) if n in size]
+            if have:
+                c = float(np.median([scales[i] * size[names[i]] for i in have]))   # 전체 평균 크기는 지금과 같게
+                for i in have:
+                    scales[i] = c / size[names[i]]
+                print(f"몸 크기 맞춤 {len(have)}/{len(names)} 프레임")
         if names:
             out = mkanim.convert_images(rgbs, scales, "xl")
             for name, a, al in zip(names, out, mkanim.ALPHAS["xl"]):

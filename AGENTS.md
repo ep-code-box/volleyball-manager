@@ -9,6 +9,7 @@ PC 판: `native/`(libnds 대역 `shim/nds.h`, 소프트웨어 3D `r3d_host.c`, �
 - `docs/GAME_DESIGN.md` — 게임 방향, 루프, 스토리 모드 설계, 진행 상황
 - `docs/STORY_SPEC.md` — **스토리 모드 개발 규격** (대본 문법, 화면 한계, 이름 규칙, 데이터 규격, 확인 절차)
 - `docs/ART_PIPELINE.md` — 선수 스프라이트(Mixamo + Blender 렌더), 팔레트 번호 규칙
+- `docs/SPRITE_SPEC.md` — **선수 스프라이트 설계서**: 규격(몸 크기는 뼈 길이로 통일)·제약·검사·작업 분담
 - `docs/POSE_CATALOG.md` — **엔진이 부르는 자세 × 방향 목록** (스프라이트를 새로 뽑기 전 기준)
 - `nds/README.md` — 빌드·조작·소스 구조
 - 이 파일(`AGENTS.md`)은 Codex 등 다른 에이전트도 읽는다. 규칙을 바꾸면 여기를 고친다
