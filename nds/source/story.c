@@ -701,10 +701,19 @@ static void glass(Canvas *c, int x, int y, int w, int h, int level) {   // level
             c->px[yy * c->w + xx] = (uint8_t)(UIBG_PIX[yy * BGI_W + xx] + 64 + UIBG_N * level);
 }
 
+// 한 묶음(선택지 목록 등)의 버튼이 같은 글꼴을 쓰게: 그리기 전에 row_font(라벨들) 로 정하고, 끝나면 NULL
+static const Font *btn_font;
+static const Font *row_font(const char *const *labels, int n, int w) {
+    for (int i = 0; i < n; i++) if (text_w(&FONT_REG, labels[i]) > w - 12) return &FONT_COND;
+    return &FONT_REG;
+}
+
 static void button(Canvas *c, int x, int y, int w, int h, const char *label, bool lit, bool done) {
     if (!lit) glass(c, x + 2, y + 2, w - 4, h - 4, 2);
     cv_button(c, x, y, w, h, lit ? C_GOLD : 0);
-    const Font *f = text_w(&FONT_REG, label) > w - 6 ? &FONT_COND : &FONT_REG;   // 길면 좁은 글꼴
+    // 글꼴 규칙: 넓은 선택지 버튼(150px 이상)은 보통 글씨, 아래 막대 버튼은 모두 좁은 글씨 — 한 줄 안에서 글씨가 섞이지 않게
+    const Font *f = w >= 150 && text_w(&FONT_REG, label) <= w - 12 ? &FONT_REG : &FONT_COND;
+    if (btn_font) f = btn_font;
     cv_text_c(c, f, x, w, y + (h - 12) / 2, label, lit ? C_BLACK : (done ? C_DIM : C_WHITE));
 }
 
@@ -769,10 +778,14 @@ static void draw_scene(Canvas *c) {
         return;
     }
     if (S.choice_on) {
+        const char *lb[8];
+        for (int i = 0; i < S.choice_n && i < 8; i++) lb[i] = STORY_OPS[S.choice_first + i].s;
+        btn_font = row_font(lb, S.choice_n < 8 ? S.choice_n : 8, 244);
         for (int i = 0; i < S.choice_n; i++) {
             const SOp *o = &STORY_OPS[S.choice_first + i];
             button(c, 6, OPT_Y(i), 244, 27, o->s, i == S.choice_sel, false);
         }
+        btn_font = NULL;
         draw_history(c, 112, 166);
     } else {
         draw_history(c, 18, 164);
@@ -1058,7 +1071,9 @@ static void draw_event(Canvas *c) {
         button(c, bar_x(0, 1), BAR_Y, bar_w(1), BAR_H, "확인 (A)", true, false);
         return;
     }
+    btn_font = row_font(EV_OPT[S.ev_kind], 2, 244);
     for (int k = 0; k < 2; k++) button(c, 6, 96 + k * 32, 244, 28, EV_OPT[S.ev_kind][k], k == S.ev_sel, false);
+    btn_font = NULL;
 }
 
 static void draw_hub(Canvas *c) {
@@ -1156,15 +1171,22 @@ static void draw_analysis(Canvas *c) {
 static void draw_talkpick(Canvas *c) {
     header(c, "누구와 이야기할까?  (한 주에 한 명)");
     int ch[8], op[8], n = talk_avail(ch, op, 8);
+    static char bb[8][64];
+    const char *lb[8];
     for (int i = 0; i < n; i++) {
-        char b[64];
         const Player *p = chr_player(ch[i]);
-        snprintf(b, sizeof(b), "%s  (%s)", chr_name(ch[i]), p && p->tag[0] ? p->tag : "");
+        snprintf(bb[i], sizeof(bb[i]), "%s  (%s)", chr_name(ch[i]), p && p->tag[0] ? p->tag : "");
+        lb[i] = bb[i];
+    }
+    btn_font = row_font(lb, n, 244);
+    for (int i = 0; i < n; i++) {
+        const char *b = bb[i];
         button(c, 6, TALK_Y(i), 244, 24, b, i == S.choice_sel, false);
         char r[24];
         snprintf(r, sizeof(r), S.talk_seen[ch[i]] ? "면담 %d회" : "처음", S.talk_seen[ch[i]]);
         cv_text_r(c, &FONT_COND, 244, TALK_Y(i) + 8, r, i == S.choice_sel ? C_BLACK : C_DIM);
     }
+    btn_font = NULL;
     button(c, bar_x(0, 1), BAR_Y, bar_w(1), BAR_H, "돌아가기 (B)", false, false);
 }
 

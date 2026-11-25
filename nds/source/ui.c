@@ -57,7 +57,7 @@ static const Btn BTN[4] = {{2, 56}, {61, 62}, {126, 66}, {195, 59}};
 
 static void btn_draw(Canvas *c, int i, const char *label, bool lit) {
     cv_button(c, BTN[i].x, BTN_Y, BTN[i].w, BTN_H, lit ? C_GOLD : C_BTN);
-    cv_text_c(c, &FONT_REG, BTN[i].x, BTN[i].w, BTN_Y + 5, label, lit ? C_BLACK : C_WHITE);
+    cv_text_c(c, &FONT_COND, BTN[i].x, BTN[i].w, BTN_Y + 5, label, lit ? C_BLACK : C_WHITE);   // 버튼 막대는 좁은 글씨 (스토리 화면과 같게)
 }
 
 static void cycle_speed(void) {
