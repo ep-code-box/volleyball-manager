@@ -46,3 +46,15 @@ ANIM = {
     "FTOSS": ("floatmisc", 1, "up"), "FHIT": ("floatmisc", 2, "forward"),
     "BOUNCE": ("floatmisc", 4, "forward"), "HUDDLE": ("floatmisc", 4, "forward"),
 }
+
+# ── 엔진이 부르는 자세 중 아직 그림이 없는 것 → 대신 쓸 프레임 (docs/POSE_CATALOG.md)
+# mksprite.py 가 sprite_data.h 에 `#define FR_새이름 FR_대신` 으로 낸다. 그림이 생겨 FRAMES 에 들어오면 대체가 자동으로 빠진다
+FALLBACK = {
+    "RCVLOW": "DIGLOW",      # 무릎 아래 리시브 (공 < 0.6m)
+    "RCVCHEST": "PASS1",     # 가슴 리시브 (1.1~1.6m)
+    "BACK0": "WALK3", "BACK1": "WALK2", "BACK2": "WALK1", "BACK3": "WALK0",   # 뒷걸음 (네트를 본 채 뒤로): 걷기를 거꾸로
+    "JOG0": "RUN0", "JOG1": "RUN4", "JOG2": "RUN1", "JOG3": "RUN2", "JOG4": "RUN5", "JOG5": "RUN3",  # 가볍게 뛰기
+    "SHUF0": "SIDE0", "SHUF1": "SIDE2", "SHUF2": "SIDE1", "SHUF3": "SIDE3",   # 블로킹 옆 이동 (크로스 스텝)
+}
+# 방향 그림 이름: <프레임>_<방향> (예: PASS1_SE). 그리는 방향 NE·N·SE·S (E 가 기본, W 계열은 좌우 반전)
+DRAW_DIRS = ("NE", "N", "SE", "S")

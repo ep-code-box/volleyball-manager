@@ -43,6 +43,7 @@ typedef struct {
     float vx, vz;
     bool leaving;      // 교체돼 나가는 중 (교체 장면 동안만 그린다)
     float hair_a, hair_w;   // 포니테일 흔들림 (스프링)
+    uint8_t facing;    // 공을 다룰 때 보는 방향 0~7: 0 E(네트 쪽) 1 NE 2 N(등) 3 NW 4 W 5 SW 6 S(카메라) 7 SE (docs/POSE_CATALOG.md 1절)
 } PState;
 
 // 선수마다 다른 쿠세: 이름에서 정해지는 버릇 + 능력치(스피드)에서 정해지는 달리기 속력
@@ -66,7 +67,7 @@ enum {
     AN_NONE, AN_PASS, AN_PASSSIDE, AN_OVERPASS, AN_DIG, AN_DIVE, AN_SET, AN_BACKSET, AN_JUMPSET, AN_UNDERSET,
     AN_SPIKE, AN_QUICK, AN_TIP, AN_ROLL, AN_PUSH, AN_DUMP_TIP, AN_DUMP_PUSH, AN_BLOCK, AN_SOFTBLOCK,
     AN_SERVE_SPIKE, AN_SERVE_JF, AN_SERVE_FLOAT, AN_CHEER, AN_CHEER2, AN_SAD, AN_HUDDLE,
-    AN_DIGKNEE, AN_DIGLOW, AN_DIGSIDE, AN_DIGHIGH, AN_DIVEROLL, AN_PANCAKE, AN_HIFIVE, AN_COUNT
+    AN_DIGKNEE, AN_DIGLOW, AN_DIGSIDE, AN_DIGHIGH, AN_DIVEROLL, AN_PANCAKE, AN_HIFIVE, AN_PASSLOW, AN_PASSCHEST, AN_COUNT
 };
 #define K(...) (const KF[]){__VA_ARGS__}
 #define AD(arr, end) {arr, sizeof(arr) / sizeof(KF), end}
@@ -108,6 +109,8 @@ static const KF k_dighigh[] = {{-0.3f, FR_DIGHIGH0}, {0.0f, FR_DIGHIGH1}};
 static const KF k_diveroll[] = {{-0.35f, FR_DIVE0}, {-0.08f, FR_DIVE1}, {0.3f, FR_ROLL0}, {0.48f, FR_ROLL1}, {0.66f, FR_READY0}};
 static const KF k_pancake[] = {{-0.3f, FR_DIVE0}, {-0.05f, FR_PANCAKE}, {0.45f, FR_DIVE2}};
 static const KF k_hifive[] = {{0.0f, FR_CHEER1}, {0.35f, FR_IDLE0}};
+static const KF k_passlow[] = {{-0.3f, FR_PASS0}, {-0.05f, FR_RCVLOW}};      // 무릎 아래 리시브 (그림이 없으면 낮은 디그로 대신)
+static const KF k_passchest[] = {{-0.3f, FR_PASS0}, {0.0f, FR_RCVCHEST}};   // 가슴 높이 리시브
 static const AnimDef ADEF[AN_COUNT] = {
     {0, 0, 0}, AD(k_pass, 0.35f), AD(k_passside, 0.35f), AD(k_overpass, 0.25f), AD(k_dig, 0.75f), AD(k_dive, 1.1f),
     AD(k_set, 0.3f), AD(k_backset, 0.3f), AD(k_jumpset, 0.5f), AD(k_underset, 0.3f),
@@ -116,7 +119,7 @@ static const AnimDef ADEF[AN_COUNT] = {
     AD(k_serve_spike, 0.55f), AD(k_serve_jf, 0.45f), AD(k_serve_float, 0.35f),
     AD(k_cheer, 1.25f), AD(k_cheer2, 1.25f), AD(k_sad, 1.3f), AD(k_huddle, 99.0f),
     AD(k_digknee, 0.75f), AD(k_diglow, 0.75f), AD(k_digside, 0.7f), AD(k_dighigh, 0.55f),
-    AD(k_diveroll, 1.05f), AD(k_pancake, 1.0f), AD(k_hifive, 0.6f),
+    AD(k_diveroll, 1.05f), AD(k_pancake, 1.0f), AD(k_hifive, 0.6f), AD(k_passlow, 0.4f), AD(k_passchest, 0.35f),
 };
 
 Match M;
@@ -308,6 +311,7 @@ static void anim(int t, int pi, int an, float contact_in) {
     if (t < 0 || pi < 0 || !ps[t][pi].on) return;
     ps[t][pi].an = an;
     ps[t][pi].at = -contact_in;
+    ps[t][pi].facing = 0;   // 기본은 네트 쪽 (공을 받는 동작은 부른 쪽이 다시 정한다)
 }
 
 // 다음 비트에서 공을 만질 선수의 동작 고르기
@@ -350,16 +354,31 @@ static float jump_for(int an, const Player *p, float ball_y) {
     return clampf(ball_y - (SPR_GROUND - fr->ny) * tex_m(p), 0.2f, 1.15f);
 }
 
-static V3 stand_for(int team, int pi, V3 ball_at, int an) {
+static V3 stand_for_f(int team, int pi, V3 ball_at, int an, int facing) {
     float dir = side(team) == 0 ? 1.0f : -1.0f;   // 팀0은 +x(네트 쪽)를 본다
+    if (facing >= 3 && facing <= 5) dir = -dir;    // 뒤(W 쪽)를 보면 그림이 반전돼 손이 반대편
     return v3(ball_at.x - dir * reach_back(an, &M.teams[team].roster[pi]), 0, ball_at.z);
+}
+static V3 stand_for(int team, int pi, V3 ball_at, int an) { return stand_for_f(team, pi, ball_at, an, 0); }
+
+// 선수 → 목표 방향을 8방향으로 (네트 쪽 = E, 코트 안쪽(카메라 반대) = N)
+static uint8_t facing_to(int team, V3 from, V3 to) {
+    float rx = (to.x - from.x) * (side(team) == 0 ? 1.0f : -1.0f), rz = to.z - from.z;
+    if (rx * rx + rz * rz < 0.04f) return 0;
+    float a = atan2f(rz, rx);   // -pi~pi, 0 = 네트 쪽
+    int o = (int)floorf(a / 0.785398f + 0.5f);
+    return (uint8_t)((o + 8) & 7);
 }
 
 static int action_for(const Beat *cur, const Beat *nb, const PState *st) {
     float dx = cur->to.x - st->pos.x, dz = cur->to.z - st->pos.z, d = sqrtf(dx * dx + dz * dz);
     const Player *p = &M.teams[nb->team].roster[nb->pi];
     switch (nb->kind) {
-    case BK_PASS: return cur->to.y > 1.6f ? AN_OVERPASS : (d > 2.0f ? AN_PASSSIDE : AN_PASS);
+    case BK_PASS:   // 공 높이 4단계 (POSE_CATALOG): < 0.6 무릎 아래, 0.6~1.1 허리, 1.1~1.6 가슴, > 1.6 오버핸드
+        if (cur->to.y > 1.6f) return AN_OVERPASS;
+        if (d > 2.0f) return AN_PASSSIDE;
+        if (cur->to.y < 0.6f) return AN_PASSLOW;
+        return cur->to.y > 1.1f ? AN_PASSCHEST : AN_PASS;
     case BK_DIG:   // 공 높이·거리에 따라
         if (cur->to.y > 1.2f) return AN_DIGHIGH;
         if (d > 3.0f) { float r = randf(); return r < 0.3f ? AN_PANCAKE : (r < 0.65f ? AN_DIVEROLL : AN_DIVE); }
@@ -588,8 +607,11 @@ static void start_beat(int i) {
         Beat *nb = &R.beats[i + 1];
         if (nb->pi >= 0 && nb->kind != BK_BLOCK && nb->kind != BK_TOUCH && ps[nb->team][nb->pi].on) {
             int an = action_for(b, nb, &ps[nb->team][nb->pi]);
-            run_to(nb->team, nb->pi, stand_for(nb->team, nb->pi, b->to, an), maxf(b->dur - arrive_lead(an), 0.15f));
             PState *np = &ps[nb->team][nb->pi];
+            // 보는 방향: 받는 공은 공이 오는 쪽, 토스는 공격수 쪽 (백토스는 그림 자체가 뒤로 보낸다 → 네트 쪽 그대로)
+            uint8_t fc = nb->kind == BK_SET ? (an == AN_BACKSET ? 0 : facing_to(nb->team, b->to, nb->to)) : facing_to(nb->team, b->to, ball_from);
+            if ((fc == 3 || fc == 4 || fc == 5) && (an == AN_SET || an == AN_JUMPSET)) fc = fc == 5 ? 6 : 2;   // 뒤를 보는 토스 그림이 생기기 전엔 옆으로
+            run_to(nb->team, nb->pi, stand_for_f(nb->team, nb->pi, b->to, an, fc), maxf(b->dur - arrive_lead(an), 0.15f));
             const Player *npl = &M.teams[nb->team].roster[nb->pi];
             float jump = 0;
             if (nb->kind == BK_ATTACK && b->to.y > 2.0f) { np->jd = maxf(0, b->dur - 0.34f); jump = np->jh = jump_for(an, npl, b->to.y); }
@@ -599,6 +621,7 @@ static void start_beat(int i) {
             if (jump > 0) jump *= sinf(0.34f / JUMP_DUR * 3.14159f);
             b->to.y = jump + (SPR_GROUND - cf->ny) * tex_m(npl);
             anim(nb->team, nb->pi, an, b->dur);
+            np->facing = fc;
         }
         // 두 번 앞을 읽는다: 다다음에 공을 만질 선수는 지금부터 그 자리로 움직이기 시작한다 (순간이동처럼 달리지 않게)
         if (i + 2 < R.nbeats) {
@@ -1246,6 +1269,20 @@ static void draw_net(void) {
 }
 
 // 지금 보여줄 프레임: 동작 중이면 동작 표, 아니면 이동·대기
+// 방향 그림 고르기: E·NE·N·SE·S 는 그 그림(없으면 원래 프레임), W·NW·SW 는 E·NE·SE 를 좌우 반전 (sprite_data SPR_DIR)
+static int dir_frame(int f, int facing, bool *flip) {
+    switch (facing & 7) {
+    case 1: return SPR_DIR[f][0];
+    case 2: return SPR_DIR[f][1];
+    case 3: *flip = !*flip; return SPR_DIR[f][0];
+    case 4: *flip = !*flip; return f;
+    case 5: *flip = !*flip; return SPR_DIR[f][2];
+    case 6: return SPR_DIR[f][3];
+    case 7: return SPR_DIR[f][2];
+    }
+    return f;
+}
+
 static int pick_frame(int t, int pi, PState *st, bool *flip) {
     *flip = side(t) == 1;    // 기본: 네트를 본다 (팀0 오른쪽, 팀1 왼쪽)
     float sp = sqrtf(st->vx * st->vx + st->vz * st->vz);
@@ -1254,19 +1291,32 @@ static int pick_frame(int t, int pi, PState *st, bool *flip) {
         int f = d->k[0].f;
         for (int i = 0; i < d->n; i++) if (st->at >= d->k[i].t) f = d->k[i].f;
         // 도움닫기 첫 자세에서 아직 달리고 있으면 달리기 동작을 이어 간다
-        if (!(f == FR_APPR0 && sp > 2.0f && st->jt < 0)) return f;
+        if (!(f == FR_APPR0 && sp > 2.0f && st->jt < 0)) return dir_frame(f, st->facing, flip);
     }
     if (phase == PH_SETUP && t == R.serving && pi == R.server && toss_t >= 0 && bounce_frame) return FR_BOUNCE;
     if (sp > 0.22f) {
         float away = side(t) == 0 ? -st->vx : st->vx;
-        if (away > 1.0f && absf(st->vx) > absf(st->vz)) *flip = !*flip;   // 뒤로 걸어갈 땐 돌아선다
+        bool in_play = phase == PH_PLAY;   // 경기 중 이동은 게걸음·가볍게·질주, 걷기는 랠리 사이만 (POSE_CATALOG)
         if (absf(st->vx) >= absf(st->vz) * 0.7f) {
-            if (sp < WALK_MAX) {   // 걷기 4장: 한 걸음 0.35m
-                static const int WALK[4] = {FR_WALK0, FR_WALK1, FR_WALK2, FR_WALK3};
+            if (in_play && away > 0.3f && sp < 4.5f) {   // 짧게 뒤로: 네트를 본 채 뒷걸음
+                static const int BACK[4] = {FR_BACK0, FR_BACK1, FR_BACK2, FR_BACK3};
+                return BACK[(int)(st->dist / 0.3f) & 3];
+            }
+            if (away > 1.0f) *flip = !*flip;   // 멀리 뒤로 가거나 랠리 사이엔 돌아서서
+            if (sp < WALK_MAX) {
+                if (in_play) {   // 가볍게 뛰기: 달리기 그림을 보폭 길게
+                    static const int JOG[6] = {FR_JOG0, FR_JOG1, FR_JOG2, FR_JOG3, FR_JOG4, FR_JOG5};
+                    return JOG[(int)(st->dist / 0.3f) % 6];
+                }
+                static const int WALK[4] = {FR_WALK0, FR_WALK1, FR_WALK2, FR_WALK3};   // 걷기 4장: 한 걸음 0.35m
                 return WALK[(int)(st->dist / 0.35f) & 3];
             }
             static const int RUN[6] = {FR_RUN0, FR_RUN4, FR_RUN1, FR_RUN2, FR_RUN5, FR_RUN3};
             return RUN[(int)(st->dist / 0.38f) % 6];
+        }
+        if (in_play && absf(st->pos.x) < 1.6f) {   // 네트 앞 블로커가 네트를 따라: 블로킹 옆 이동
+            static const int SHUF[4] = {FR_SHUF0, FR_SHUF1, FR_SHUF2, FR_SHUF3};
+            return SHUF[(int)(st->dist / 0.32f) & 3];
         }
         static const int SIDE[4] = {FR_SIDE0, FR_SIDE2, FR_SIDE1, FR_SIDE3};
         return SIDE[(int)(st->dist / 0.28f) & 3];

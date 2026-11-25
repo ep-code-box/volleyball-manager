@@ -473,6 +473,15 @@ def main():
     for name, *_ in table:
         h.append(f"    FR_{name},")
     h += ["    FR_COUNT", "};"]
+    # 아직 그림이 없는 자세는 비슷한 프레임으로 대신 (anim_frames.FALLBACK) / 방향 그림 표 (anim_frames.DRAW_DIRS)
+    import anim_frames as _af
+    have = {name for name, *_ in table}
+    h.append("// 대체 프레임: 그림이 생기면 FRAMES 에 들어와 이 줄이 사라진다")
+    for new_, old_ in _af.FALLBACK.items():
+        if new_ not in have:
+            h.append(f"#define FR_{new_} FR_{old_}")
+    h += ["// 방향별 프레임: SPR_DIR[프레임][0 NE, 1 N, 2 SE, 3 S] (그림이 없으면 그 프레임 그대로)",
+          "extern const uint8_t SPR_DIR[][4];"]
     open(os.path.join(ROOT, "source/sprite_data.h"), "w").write("\n".join(h) + "\n")
     c = ["// 자동 생성: tools/mksprite.py", '#include "sprite_data.h"', ""]
     def arr(name, data):
@@ -483,6 +492,12 @@ def main():
     arr("SPR_LZ", lib)
     c.append("const uint32_t SPR_LZ_OFF[] = {" + ",".join(map(str, offs)) + "};")
     arr("SPR_HAIR", hair)
+    import anim_frames as _af
+    idx = {name: i for i, (name, *_) in enumerate(table)}
+    c.append("const uint8_t SPR_DIR[][4] = {")
+    for name, *_ in table:
+        c.append("    {" + ", ".join(str(idx.get(f"{name}_{d}", idx[name])) for d in _af.DRAW_DIRS) + f"}},   // {name}")
+    c.append("};")
     c.append("const SprFrame SPR_FRAMES[] = {")
     for name, u, v, hx, hy, ha, fx, nx, ny in table:
         c.append(f"    {{{round(hx)}, {round(hy)}, {round(ha)}, {fx}, {round(nx)}, {round(ny)}}},   // {name}")

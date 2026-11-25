@@ -85,3 +85,22 @@ enum {
     FR_SIDE3,
     FR_COUNT
 };
+// 대체 프레임: 그림이 생기면 FRAMES 에 들어와 이 줄이 사라진다
+#define FR_RCVLOW FR_DIGLOW
+#define FR_RCVCHEST FR_PASS1
+#define FR_BACK0 FR_WALK3
+#define FR_BACK1 FR_WALK2
+#define FR_BACK2 FR_WALK1
+#define FR_BACK3 FR_WALK0
+#define FR_JOG0 FR_RUN0
+#define FR_JOG1 FR_RUN4
+#define FR_JOG2 FR_RUN1
+#define FR_JOG3 FR_RUN2
+#define FR_JOG4 FR_RUN5
+#define FR_JOG5 FR_RUN3
+#define FR_SHUF0 FR_SIDE0
+#define FR_SHUF1 FR_SIDE2
+#define FR_SHUF2 FR_SIDE1
+#define FR_SHUF3 FR_SIDE3
+// 방향별 프레임: SPR_DIR[프레임][0 NE, 1 N, 2 SE, 3 S] (그림이 없으면 그 프레임 그대로)
+extern const uint8_t SPR_DIR[][4];
