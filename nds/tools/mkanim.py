@@ -163,6 +163,7 @@ def biggest_component(fg):
 
 
 XLMODE = False   # True: XL 화풍(분홍 유니폼·검정 반바지) 색 규칙
+STYLE2 = False   # True: 통일 화풍(2026-11-25, 빨강·검정 투톤 상의·광택 머리) 추가 규칙 — convert_images(key 가 "u" 로 시작)
 
 
 def classify(rgb, fg, body_top, body_bot):
@@ -216,6 +217,14 @@ def classify(rgb, fg, body_top, body_bot):
             m = lab == i
             if (m & near).sum() > 3:
                 out[m] = 9
+    if XLMODE and STYLE2:
+        # 빨간 상의: 밝은 부분은 채도가 낮아져(0.3~) 회색·피부로 잘못 잡혔다. 피부는 주황빛(색상 6~40도), 상의는 330~360·0~6도
+        red = (((hue > 330) | (hue <= 6)) & (s > 0.28) & (v > 0.25)) & ~dark
+        out[fg & red] = 6
+        # 상의의 검정 옆판(상의에 둘러싸인 검정)은 상의 그늘색으로 — 하의·외곽선과 구분
+        from scipy import ndimage
+        jersey = ndimage.binary_closing(out == 6, iterations=6)
+        out[fg & jersey & (out != 6) & (out != 2) & (rel < 0.55)] = 7
     # 배경이 아닌데 위에서 걸리지 않은 어중간한 색: 가장 가까운 부위로 (오렌지 계열이면 유니폼)
     rest = fg & (out == 12) & ~white
     out[rest & (hue > 5) & (hue < 45) & (s > 0.4)] = 6
@@ -224,6 +233,20 @@ def classify(rgb, fg, body_top, body_bot):
     rest = fg & (out == 12) & ~white
     out[rest & (v < 0.62)] = 1
     out[rest & (v >= 0.62)] = 13
+    if XLMODE and STYLE2:
+        # 남은 회색·흰색·선(발끝 신발 제외)은 둘레에서 가장 많은 부위로 흡수: 머리카락 광택·상의 밝은 곳의 회색 얼룩
+        from scipy import ndimage
+        grey = fg & np.isin(out, (1, 12, 13)) & (rel < 0.8)
+        for _ in range(6):
+            if not grey.any(): break
+            best, bestc = np.zeros_like(out), np.zeros(out.shape, np.float32)
+            for lab_ in (2, 4, 6, 7, 9):
+                c = ndimage.uniform_filter((out == lab_).astype(np.float32), 5)
+                upd = c > bestc
+                best[upd] = lab_; bestc[upd] = c[upd]
+            take = grey & (bestc > 0.15)
+            out[take] = best[take]
+            grey &= ~take
     return out
 
 
@@ -373,12 +396,14 @@ def outline(a):
 
 def convert_images(rgbs, scales, key):
     """낱장 그림들(RGB 배열)을 프레임마다 정한 배율로 변환 (XL 화풍 프레임: 원래 스프라이트 키에 맞춘다)"""
-    global XLMODE
+    global XLMODE, STYLE2
     XLMODE = True
+    STYLE2 = str(key).startswith("u")
     try:
         return convert_clip(key, scales, frames=rgbs)
     finally:
         XLMODE = False
+        STYLE2 = False
 
 
 def convert_clip(path, scale=None, frames=None):
