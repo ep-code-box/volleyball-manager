@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "ui.h"
+#include "ui_skin.h"
 #include "view.h"
 #include "story.h"
 
@@ -55,8 +56,7 @@ static const Btn BTN[4] = {{2, 56}, {61, 62}, {126, 66}, {195, 59}};
 #define BTN_H 23
 
 static void btn_draw(Canvas *c, int i, const char *label, bool lit) {
-    cv_rect(c, BTN[i].x, BTN_Y, BTN[i].w, BTN_H, lit ? C_GOLD : C_BTN);
-    cv_frame(c, BTN[i].x, BTN_Y, BTN[i].w, BTN_H, lit ? C_GOLD_D : C_BTN_LINE);
+    cv_button(c, BTN[i].x, BTN_Y, BTN[i].w, BTN_H, lit ? C_GOLD : C_BTN);
     cv_text_c(c, &FONT_REG, BTN[i].x, BTN[i].w, BTN_Y + 5, label, lit ? C_BLACK : C_WHITE);
 }
 
@@ -104,7 +104,7 @@ static void seg(Canvas *c, int x, int y, const char *label, const char *const *o
     int w = 132 / n;
     for (int i = 0; i < n; i++) {
         int bx = x + i * w;
-        cv_rect(c, bx, y + 12, w - 2, 13, i == cur ? C_GOLD : C_BTN);
+        cv_button(c, bx, y + 11, w - 2, 15, i == cur ? C_GOLD : C_BTN);
         cv_text_c(c, &FONT_COND, bx, w - 2, y + 13, opts[i], i == cur ? C_BLACK : C_WHITE);
         reg(bx, y + 12, w - 2, 13, kind, i);
     }
@@ -177,11 +177,11 @@ static void draw_board(Canvas *c) {
     seg(c, x, y, "블로킹", B2, 2, co->block_commit ? 1 : 0, RG_BLOCK); y += 28;
     cv_text(c, &FONT_COND, x, y, "집중 마크", C_DIM, 0);
     const char *mk = co->focus_manual && co->focus >= 0 ? M.teams[o].roster[co->focus].name : "자동 (분석)";
-    cv_rect(c, x, y + 12, 86, 13, co->focus_manual ? C_GOLD : C_BTN);
+    cv_button(c, x, y + 11, 86, 15, co->focus_manual ? C_GOLD : C_BTN);
     cv_text_c(c, &FONT_COND, x, 86, y + 13, mk, co->focus_manual ? C_BLACK : C_WHITE);
     reg(x, y + 12, 86, 13, RG_MARK, 0);
     bool seam = M.plan_zone[h] == Z_SEAM;
-    cv_rect(c, x + 88, y + 12, 44, 13, seam ? C_GOLD : C_BTN);
+    cv_button(c, x + 88, y + 11, 44, 15, seam ? C_GOLD : C_BTN);
     cv_text_c(c, &FONT_COND, x + 88, 44, y + 13, "사이로", seam ? C_BLACK : C_WHITE);
     reg(x + 88, y + 12, 44, 13, RG_ZONE, Z_SEAM);
     cv_text(c, &FONT_COND, 118, 156, "십자키·A 선택 · B 닫기", C_DIM, 0);
@@ -267,24 +267,23 @@ static void draw_decision(Canvas *c) {
         Card *cd = &dec.cards[i];
         int x = card_x(i), y = 19 + (int)(maxf(0, 1 - (dec_t - i * 5) / 10.0f) * 30), w = 82, hh = 145;
         uint8_t cat = !strcmp(cd->cat, "공격") ? C_CAT_ATK : !strcmp(cd->cat, "수비") ? C_CAT_DEF : !strcmp(cd->cat, "서브") ? C_CAT_SRV : C_CAT_MEN;
-        cv_rect(c, x, y, w, hh, C_CARD);
-        cv_rect(c, x, y, w, 14, cat);
+        cv_skin(c, &SKIN_PANEL, x, y, w, hh, C_CARD);
+        cv_rect(c, x + 3, y + 2, w - 6, 13, cat);
         snprintf(buf, sizeof(buf), "%d %s", i + 1, cd->cat);
-        cv_text(c, &FONT_COND, x + 3, y + 1, buf, C_WHITE, 0);
+        cv_text(c, &FONT_COND, x + 5, y + 2, buf, C_WHITE, 0);
         if (cd->dur == 0) snprintf(buf, sizeof(buf), "즉시");
         else if (cd->dur >= 99) snprintf(buf, sizeof(buf), "세트 끝");
         else snprintf(buf, sizeof(buf), "%d랠리", cd->dur);
-        cv_text_r(c, &FONT_COND, x + w - 3, y + 1, buf, C_WHITE);
+        cv_text_r(c, &FONT_COND, x + w - 5, y + 2, buf, C_WHITE);
         int ty = y + 17;
-        ty += 13 * cv_text_wrap(c, &FONT_REG, x + 3, ty, w - 6, 13, 3, cd->title, C_WHITE) + 3;
+        ty += 13 * cv_text_wrap(c, &FONT_REG, x + 5, ty, w - 10, 13, 3, cd->title, C_WHITE) + 3;
         int room = (y + hh - 41 - ty) / 12;   // 제목이 길면 설명 줄 수를 줄인다
-        if (room > 0) cv_text_wrap(c, &FONT_COND, x + 3, ty, w - 6, 12, room, cd->desc, C_DIM);
-        cv_rect(c, x + 3, y + hh - 39, w - 6, 1, C_BTN_LINE);
+        if (room > 0) cv_text_wrap(c, &FONT_COND, x + 5, ty, w - 10, 12, room, cd->desc, C_DIM);
+        cv_rect(c, x + 5, y + hh - 39, w - 10, 1, C_BTN_LINE);
         char risk[90];
         snprintf(risk, sizeof(risk), "대신 %s", cd->risk);
-        cv_text_wrap(c, &FONT_COND, x + 3, y + hh - 36, w - 6, 12, 3, risk, C_RED);
-        cv_frame(c, x, y, w, hh, i == dec_sel ? C_GOLD : cat);
-        if (i == dec_sel) cv_frame(c, x + 1, y + 1, w - 2, hh - 2, C_GOLD);
+        cv_text_wrap(c, &FONT_COND, x + 5, y + hh - 36, w - 10, 12, 3, risk, C_RED);
+        if (i == dec_sel) { cv_frame(c, x, y, w, hh, C_GOLD); cv_frame(c, x + 1, y + 1, w - 2, hh - 2, C_GOLD); }
     }
 }
 
@@ -294,8 +293,8 @@ static void draw_player_card(Canvas *c) {
     const Team *tm = &M.teams[card_team];
     const Player *p = &tm->roster[card_pi];
     uint8_t tc = card_team == 0 ? C_T0 : C_T1;
-    cv_rect(c, 2, 38, 252, 126, C_CARD);
-    cv_rect(c, 2, 38, 3, 126, tc);
+    cv_skin(c, &SKIN_PANEL, 2, 38, 252, 126, C_CARD);
+    cv_rect(c, 5, 42, 3, 118, tc);
     char buf[96];
     snprintf(buf, sizeof(buf), "#%d", p->num);
     cv_text(c, &FONT_REG, 9, 41, buf, card_team == 0 ? C_T0L : C_T1L, 0);

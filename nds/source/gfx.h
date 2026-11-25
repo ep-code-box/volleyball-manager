@@ -28,6 +28,10 @@ void pal_init(uint16_t *pal, const uint8_t t0[3], const uint8_t t1[3]);
 void cv_clear(Canvas *c, uint8_t col);
 void cv_rect(Canvas *c, int x, int y, int w, int h, uint8_t col);
 void cv_frame(Canvas *c, int x, int y, int w, int h, uint8_t col);
+// 9분할 UI 틀 (tools/mkui.py). fill: 안쪽 채울 색, 0 이면 안쪽은 그리지 않는다 (아래 유리·배경이 보인다)
+struct Skin;
+void cv_skin(Canvas *c, const struct Skin *sk, int x, int y, int w, int h, uint8_t fill);
+void cv_button(Canvas *c, int x, int y, int w, int h, uint8_t fill);   // 높이에 맞는 버튼 틀 (낮으면 작은 칸 틀)
 void cv_line(Canvas *c, int x0, int y0, int x1, int y1, uint8_t col);
 void cv_circle(Canvas *c, int cx, int cy, int r, uint8_t col);
 void cv_dot(Canvas *c, int x, int y, uint8_t col);

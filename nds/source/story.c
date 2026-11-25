@@ -702,8 +702,8 @@ static void glass(Canvas *c, int x, int y, int w, int h, int level) {   // level
 }
 
 static void button(Canvas *c, int x, int y, int w, int h, const char *label, bool lit, bool done) {
-    if (lit) cv_rect(c, x, y, w, h, C_GOLD); else glass(c, x, y, w, h, 2);
-    cv_frame(c, x, y, w, h, lit ? C_GOLD_D : C_BTN_LINE);
+    if (!lit) glass(c, x + 2, y + 2, w - 4, h - 4, 2);
+    cv_button(c, x, y, w, h, lit ? C_GOLD : 0);
     const Font *f = text_w(&FONT_REG, label) > w - 6 ? &FONT_COND : &FONT_REG;   // 길면 좁은 글꼴
     cv_text_c(c, f, x, w, y + (h - 12) / 2, label, lit ? C_BLACK : (done ? C_DIM : C_WHITE));
 }

@@ -1,5 +1,6 @@
 #include <string.h>
 #include "gfx.h"
+#include "ui_skin.h"
 
 #define RGB15C(r, g, b) ((uint16_t)(((r) >> 3) | (((g) >> 3) << 5) | (((b) >> 3) << 10)))
 
@@ -21,6 +22,8 @@ void pal_init(uint16_t *pal, const uint8_t t0[3], const uint8_t t1[3]) {
     pal[C_BLACK] = rgb(0x07080d);
     pal[C_T0] = rgb3(t0, 1.0f); pal[C_T0L] = rgb3(t0, 1.3f); pal[C_T0D] = rgb3(t0, 0.45f);
     pal[C_T1] = rgb3(t1, 1.0f); pal[C_T1L] = rgb3(t1, 1.3f); pal[C_T1D] = rgb3(t1, 0.45f);
+    if (pal == (uint16_t *)0x05000400)   // BG_PALETTE_SUB: UI 틀 색은 아래 화면에만 (위 화면 232~ 는 얼굴이 쓴다)
+        for (int i = 0; i < SKIN_NPAL; i++) pal[SKIN_PAL0 + i] = SKIN_PAL[i];
     pal[C_RED] = rgb(0xff6b6b);
     pal[C_GREEN] = rgb(0x6fd08c);
     pal[C_CAT_ATK] = rgb(0xc94a5a);
@@ -242,4 +245,34 @@ int cv_text_wrap(Canvas *c, const Font *f, int x, int y, int w, int line_h, int 
     }
     if (line[0] && n < max_lines) { cv_text(c, f, x, y + n * line_h, line, col, w); n++; }
     return n;
+}
+
+void cv_skin(Canvas *c, const Skin *sk, int x, int y, int w, int h, uint8_t fill) {
+    int k = sk->k, n = 2 * k + 1;
+    if (w < n) w = n;
+    if (h < n) h = n;
+    int y0 = y < 0 ? 0 : y, y1 = y + h > c->h ? c->h : y + h;
+    int x0 = x < 0 ? 0 : x, x1 = x + w > c->w ? c->w : x + w;
+    if (y0 >= y1 || x0 >= x1) return;
+    cv_mark(c, y0, y1);
+    for (int yy = y0; yy < y1; yy++) {
+        int r = yy - y, sy = r < k ? r : (r >= h - k ? n - (h - r) : k);
+        const uint8_t *row = sk->px + sy * n;
+        uint8_t *d = c->px + yy * c->w;
+        if (sy == k && fill) {   // 가운데 줄: 양 끝 모서리 열만 그리고 가운데는 한 번에 채운다
+            int a = x + k > x0 ? x + k : x0, b = x + w - k < x1 ? x + w - k : x1;
+            if (b > a) memset(d + a, fill, b - a);
+        }
+        for (int xx = x0; xx < x1; xx++) {
+            int q = xx - x, sx = q < k ? q : (q >= w - k ? n - (w - q) : k);
+            if (sy == k && sx == k) { xx = x + w - k - 1; continue; }
+            uint8_t v = row[sx];
+            if (v == 1) { if (fill) d[xx] = fill; }
+            else if (v) d[xx] = (uint8_t)(SKIN_PAL0 + v - 2);
+        }
+    }
+}
+
+void cv_button(Canvas *c, int x, int y, int w, int h, uint8_t fill) {
+    cv_skin(c, h >= 2 * SKIN_BTN.k + 1 ? &SKIN_BTN : &SKIN_SLOT, x, y, w, h, fill);
 }
