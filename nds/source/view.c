@@ -160,7 +160,7 @@ static float lines_[34][4];
 // ─────────────────────────────── 투영
 
 // ── 카메라: 원근 투영(팬) 뒤에 초점 기준 2D 줌. 관중 배경(BG3)도 같은 줌으로 맞춘다.
-#define ZOOM_K 1.35f
+#define ZOOM_K 1.15f   // 카메라 줌 배율: 1.35 는 선수가 화면을 꽉 채웠고, 1.0 은 관중 배경 끝이 보인다
 static float zoom = 1.0f, shake_amt;
 static V3 ball_prev, ball_v;   // 카메라가 공 진행 방향을 미리 본다
 static float hitstop, impact_t;   // 타격 순간 정지(히트스톱)·임팩트 효과 남은 시간
