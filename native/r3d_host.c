@@ -1,0 +1,197 @@
+// PC(Godot) 판 r3d: NDS 3D 하드웨어 대신 소프트웨어로 그린다 (nds/source/r3d.h 와 같은 API)
+// 화면 좌표 256x192 를 R3_SCALE 배로 키운 RGBA 버퍼에 그린 순서대로 알파 섞기.
+// 스프라이트는 A3I5 텍스처(색 번호 5비트 + 알파 3비트)를 쌍선형으로 읽어 NDS 보다 매끈하게.
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+#include "r3d.h"
+
+int r3_scale = 3;
+static int FW, FH;
+static float *fb;                       // RGBA float (0~1), 미리 곱한 알파
+static uint8_t bank[2][512 * 256];      // 텍스처 뱅크 (A3I5)
+static uint16_t tpal[64 * 16];          // 텍스처 팔레트 (16색 단위)
+static int cur_bank;
+uint32_t r3_flush_dbg[2];
+
+float *r3_host_fb(int *w, int *h) { *w = FW; *h = FH; return fb; }
+
+void r3_init(void) {
+    FW = 256 * r3_scale; FH = 192 * r3_scale;
+    free(fb);
+    fb = calloc((size_t)FW * FH * 4, sizeof(float));
+}
+
+void r3_begin(void) { memset(fb, 0, (size_t)FW * FH * 4 * sizeof(float)); }
+void r3_end(void) {}
+
+static inline float c15f(uint16_t c, int sh) { return ((c >> sh) & 31) / 31.0f; }
+
+// 삼각형 채우기: 꼭짓점 색(rgb)·알파, 텍스처 좌표 (tex 가 있으면)
+typedef struct { float x, y, r, g, b, u, v; } Vx;
+
+static void sample(float u, float v, int pal, float out[4]) {   // 쌍선형, 미리 곱한 알파
+    float fu = u - 0.5f, fv = v - 0.5f;
+    int x0 = (int)floorf(fu), y0 = (int)floorf(fv);
+    float tx = fu - x0, ty = fv - y0;
+    float acc[4] = {0, 0, 0, 0};
+    for (int k = 0; k < 4; k++) {
+        int x = x0 + (k & 1), y = y0 + (k >> 1);
+        float w = ((k & 1) ? tx : 1 - tx) * ((k >> 1) ? ty : 1 - ty);
+        if (x < 0 || y < 0 || x >= 512 || y >= 256) continue;
+        uint8_t t = bank[cur_bank][y * 512 + x];
+        int a3 = t >> 5;
+        if (!a3) continue;
+        float a = a3 / 7.0f;
+        uint16_t c = tpal[(pal * 16 + (t & 31)) & (64 * 16 - 1)];
+        acc[0] += c15f(c, 0) * a * w; acc[1] += c15f(c, 5) * a * w; acc[2] += c15f(c, 10) * a * w; acc[3] += a * w;
+    }
+    memcpy(out, acc, sizeof(acc));
+}
+
+static void tri(Vx a, Vx b, Vx c, float alpha, bool tex, int pal) {
+    float S = (float)r3_scale;
+    a.x *= S; a.y *= S; b.x *= S; b.y *= S; c.x *= S; c.y *= S;
+    float area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    if (fabsf(area) < 1e-6f) return;
+    int x0 = (int)floorf(fminf(a.x, fminf(b.x, c.x))), x1 = (int)ceilf(fmaxf(a.x, fmaxf(b.x, c.x)));
+    int y0 = (int)floorf(fminf(a.y, fminf(b.y, c.y))), y1 = (int)ceilf(fmaxf(a.y, fmaxf(b.y, c.y)));
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > FW) x1 = FW;
+    if (y1 > FH) y1 = FH;
+    float ia = 1.0f / area;
+    for (int y = y0; y < y1; y++) {
+        float py = y + 0.5f;
+        for (int x = x0; x < x1; x++) {
+            float px = x + 0.5f;
+            float w0 = ((b.x - px) * (c.y - py) - (b.y - py) * (c.x - px)) * ia;
+            float w1 = ((c.x - px) * (a.y - py) - (c.y - py) * (a.x - px)) * ia;
+            float w2 = 1 - w0 - w1;
+            if (w0 < -1e-5f || w1 < -1e-5f || w2 < -1e-5f) continue;
+            float s[4];
+            if (tex) {
+                sample(a.u * w0 + b.u * w1 + c.u * w2, a.v * w0 + b.v * w1 + c.v * w2, pal, s);
+                for (int k = 0; k < 4; k++) s[k] *= alpha;
+            } else {
+                s[3] = alpha;
+                s[0] = (a.r * w0 + b.r * w1 + c.r * w2) * alpha;
+                s[1] = (a.g * w0 + b.g * w1 + c.g * w2) * alpha;
+                s[2] = (a.b * w0 + b.b * w1 + c.b * w2) * alpha;
+            }
+            if (s[3] <= 0.0f) continue;
+            float *d = fb + ((size_t)y * FW + x) * 4, k = 1 - s[3];
+            d[0] = s[0] + d[0] * k; d[1] = s[1] + d[1] * k; d[2] = s[2] + d[2] * k; d[3] = s[3] + d[3] * k;
+        }
+    }
+}
+
+static inline Vx vx(V2 p, Col c) { Vx o = {p.x, p.y, c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, 0, 0}; return o; }
+static inline float al(int alpha) { return (alpha >= 31 ? 31 : (alpha < 1 ? 1 : alpha)) / 31.0f; }
+
+void r3_tri(V2 a, V2 b, V2 c, Col col, int alpha) { tri(vx(a, col), vx(b, col), vx(c, col), al(alpha), false, 0); }
+
+void r3_quad(V2 a, V2 b, V2 c, V2 d, Col col, int alpha) {
+    // 한 다각형처럼: 두 삼각형이 맞닿는 대각선이 반투명에서 두 번 섞이지 않도록 (경계는 한쪽만 채운다: 근사)
+    tri(vx(a, col), vx(b, col), vx(c, col), al(alpha), false, 0);
+    tri(vx(a, col), vx(c, col), vx(d, col), al(alpha), false, 0);
+}
+
+void r3_quad_g(V2 a, V2 b, V2 c, V2 d, Col ca, Col cb, Col cc, Col cd) {
+    tri(vx(a, ca), vx(b, cb), vx(c, cc), 1, false, 0);
+    tri(vx(a, ca), vx(c, cc), vx(d, cd), 1, false, 0);
+}
+
+void r3_rect(float x, float y, float w, float h, Col col, int alpha) {
+    r3_quad(v2(x, y), v2(x + w, y), v2(x + w, y + h), v2(x, y + h), col, alpha);
+}
+
+void r3_line(float x0, float y0, float x1, float y1, float w, Col col, int alpha) {
+    float dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy;
+    if (l2 < 0.0001f) return;
+    float k = w * 0.5f / sqrtf(l2), nx = -dy * k, ny = dx * k;
+    r3_quad(v2(x0 + nx, y0 + ny), v2(x1 + nx, y1 + ny), v2(x1 - nx, y1 - ny), v2(x0 - nx, y0 - ny), col, alpha);
+}
+
+void r3_line_aa(float x0, float y0, float x1, float y1, float w, Col col) {
+    float dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy;
+    if (l2 < 0.0001f) return;
+    float k = 1.0f / sqrtf(l2), nx = -dy * k, ny = dx * k, h = w * 0.5f, g = h + 1.0f;
+    r3_quad(v2(x0 + nx * h, y0 + ny * h), v2(x1 + nx * h, y1 + ny * h), v2(x1 - nx * h, y1 - ny * h), v2(x0 - nx * h, y0 - ny * h), col, 31);
+    r3_quad(v2(x0 + nx * h, y0 + ny * h), v2(x1 + nx * h, y1 + ny * h), v2(x1 + nx * g, y1 + ny * g), v2(x0 + nx * g, y0 + ny * g), col, 12);
+    r3_quad(v2(x0 - nx * h, y0 - ny * h), v2(x1 - nx * h, y1 - ny * h), v2(x1 - nx * g, y1 - ny * g), v2(x0 - nx * g, y0 - ny * g), col, 12);
+}
+
+void r3_ellipse(float cx, float cy, float rx, float ry, Col col, int alpha) {
+    if (rx < 0.3f) return;
+    int seg = rx > 6 ? 24 : 16;   // PC 는 넉넉하게 (NDS 12/8)
+    V2 c = v2(cx, cy);
+    for (int i = 0; i < seg; i++) {
+        float a0 = 6.2831853f * i / seg, a1 = 6.2831853f * (i + 1) / seg;
+        r3_tri(c, v2(cx + cosf(a0) * rx, cy + sinf(a0) * ry), v2(cx + cosf(a1) * rx, cy + sinf(a1) * ry), col, alpha);
+    }
+}
+
+void r3_circle(float cx, float cy, float r, Col col, int alpha) { r3_ellipse(cx, cy, r, r, col, alpha); }
+
+static float cross2(V2 o, V2 a, V2 b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x); }
+static bool in_tri(V2 p, V2 a, V2 b, V2 c) {
+    float d1 = cross2(a, b, p), d2 = cross2(b, c, p), d3 = cross2(c, a, p);
+    bool neg = d1 < 0 || d2 < 0 || d3 < 0, pos = d1 > 0 || d2 > 0 || d3 > 0;
+    return !(neg && pos);
+}
+
+void r3_poly(const V2 *p, int n, Col col, int alpha) {   // 귀 자르기 (NDS 판과 같은 방식)
+    if (n < 3 || n > 24) return;
+    int idx[24], m = n;
+    float area = 0;
+    for (int i = 0; i < n; i++) { idx[i] = i; area += p[i].x * p[(i + 1) % n].y - p[(i + 1) % n].x * p[i].y; }
+    float sgn = area > 0 ? 1.0f : -1.0f;
+    int guard = 0;
+    while (m > 3 && guard++ < 200) {
+        bool cut = false;
+        for (int i = 0; i < m; i++) {
+            V2 a = p[idx[(i + m - 1) % m]], b = p[idx[i]], c = p[idx[(i + 1) % m]];
+            if (cross2(a, b, c) * sgn <= 0) continue;
+            bool inside = false;
+            for (int k = 0; k < m && !inside; k++) {
+                int v = idx[k];
+                if (v == idx[(i + m - 1) % m] || v == idx[i] || v == idx[(i + 1) % m]) continue;
+                inside = in_tri(p[v], a, b, c);
+            }
+            if (inside) continue;
+            r3_tri(a, b, c, col, alpha);
+            for (int k = i; k < m - 1; k++) idx[k] = idx[k + 1];
+            m--;
+            cut = true;
+            break;
+        }
+        if (!cut) break;
+    }
+    if (m >= 3) r3_tri(p[idx[0]], p[idx[1]], p[idx[2]], col, alpha);
+}
+
+void r3_tex_init(const uint8_t *hair) { (void)hair; memset(bank, 0, sizeof(bank)); }
+
+void r3_slot_set(int slot, const uint8_t *frame) {   // PC 는 바로 칸에 복사 (수직 귀선 기다릴 필요 없음)
+    if (slot < 0 || slot >= SLOT_TOTAL || !frame) return;
+    uint8_t *b = bank[slot_bank(slot)];
+    int u = (int)slot_u(slot), v = (int)slot_v(slot);
+    for (int y = 0; y < SLOT_H; y++) memcpy(b + (v + y) * 512 + u, frame + y * SLOT_W, SLOT_W);
+}
+
+void r3_stream_flush(void) {}
+
+void r3_pal_upload(const uint16_t *pals, int count) {
+    if (count > 64) count = 64;
+    memcpy(tpal, pals, (size_t)count * 16 * 2);
+}
+
+void r3_sprite_bank(int b) { cur_bank = b ? 1 : 0; }
+
+void r3_sprite(const V2 q[4], float u0, float v0, float u1, float v1, int pal, int alpha) {
+    Vx a = {q[0].x, q[0].y, 1, 1, 1, u0, v0}, b = {q[1].x, q[1].y, 1, 1, 1, u1, v0};
+    Vx c = {q[2].x, q[2].y, 1, 1, 1, u1, v1}, d = {q[3].x, q[3].y, 1, 1, 1, u0, v1};
+    tri(a, b, c, al(alpha), true, pal);
+    tri(a, c, d, al(alpha), true, pal);
+}

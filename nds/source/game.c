@@ -1,0 +1,51 @@
+// 한 프레임의 게임 흐름: 입력 → 스토리/경기 갱신 → 위 화면 그리기 → 아래 화면 (필요할 때만)
+// NDS(main.c)와 Godot 판(native/host.c)이 같이 쓴다 — 하드웨어 일은 각자 바깥에서
+#include <nds.h>
+#include "game.h"
+#include "ui.h"
+#include "view.h"
+#include "story.h"
+
+uint32_t game_t_upd, game_t_draw, game_t_ui;
+static int loops;
+
+void game_init(uint32_t seed) {
+    ui_init();
+    rng_seed(seed);
+    story_init();   // 타이틀 화면부터
+}
+
+GameFrame game_frame(Canvas *hud, Canvas *crowd, Canvas *sub, uint32_t down, uint32_t held, int tx, int ty, bool touched, int el) {
+    GameFrame f = {0};
+    // 경기 화면이면 중계 + 감독 태블릿, 아니면 스토리(장면·허브·훈련)
+    bool was_match = story_match_mode();
+    if (was_match && !hud->track) for (int i = 0; i < 6; i++) hud->dr[i] = 0xFFFFFFFFu;   // 추적을 켜는 첫 프레임은 전체를 지운다
+    hud->track = was_match;   // 경기 중에만 HUD 줄 추적 (스토리 화면은 매번 전체)
+    story_update(down, held, tx, ty, touched, el / 60.0f);
+    bool in_match = story_match_mode();
+    if (in_match && was_match) ui_update(down, held, tx, ty, touched);
+    cpuStartTiming(0);
+    if (in_match) view_update(el / 60.0f);
+    else view_stage_tick(el / 60.0f);
+    game_t_upd = cpuGetTiming();
+    view_draw(hud, crowd, &f.crowd_dirty);
+    if (!in_match) story_draw_top(hud);
+    game_t_draw = cpuGetTiming() - game_t_upd;
+    loops++;
+    // 하단 화면 다시 그리기(약 3.8ms = 60줄)는 이번 프레임에 남은 시간이 있을 때만. 없으면 다음 프레임으로 미룬다
+    // (매초 한 번 다시 그리던 게 매번 프레임을 하나씩 떨어뜨렸다). 너무 오래 밀리면 그냥 그린다
+    static bool last_match = true, sub_pend;
+    static int sub_wait;
+    bool switched = last_match != in_match;
+    sub_pend |= (in_match ? ui_take_dirty() : story_take_dirty()) || (loops % 60) == 0 || switched;
+    last_match = in_match;
+    f.sub_dirty = sub_pend && (plat_sub_room() || switched || down || touched || ++sub_wait > 12 || !in_match);   // 입력 반응은 바로
+    if (f.sub_dirty) {
+        sub_pend = false; sub_wait = 0;
+        cpuStartTiming(0);
+        if (in_match) ui_draw(sub); else story_draw_sub(sub);
+        game_t_ui = cpuEndTiming();
+    }
+    f.in_match = in_match;
+    return f;
+}

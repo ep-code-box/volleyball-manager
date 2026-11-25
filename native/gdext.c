@@ -1,0 +1,152 @@
+// Godot GDExtension (순수 C): 클래스 SpikeCore (RefCounted)
+//   init(scale:int, seed:int) -> int
+//   frame(down:int, held:int, tx:int, ty:int, touching:int) -> int   (비트0 경기, 비트1 아래 화면 새로 그림)
+//   read_top(buf:PackedByteArray) -> int     buf 크기 = 256*S * 192*S * 4 (미리 resize)
+//   read_bottom(buf:PackedByteArray) -> int  buf 크기 = 256 * 192 * 4
+//   scale() -> int
+// 게임 상태는 C 전역이라 인스턴스는 하나만 의미가 있다.
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include "gdextension_interface.h"
+#include "host.h"
+
+static GDExtensionClassLibraryPtr lib;
+static GDExtensionInterfaceGetProcAddress gp;
+static GDExtensionInterfaceClassdbConstructObject2 construct_object;
+static GDExtensionInterfaceObjectSetInstance set_instance;
+static GDExtensionInterfaceStringNameNewWithLatin1Chars sn_new;
+static GDExtensionInterfaceStringNewWithUtf8Chars s_new;
+static GDExtensionInterfacePackedByteArrayOperatorIndex pba_index;
+static GDExtensionVariantGetInternalPtrFunc pba_from_variant;
+static GDExtensionTypeFromVariantConstructorFunc int_from_variant;
+static GDExtensionVariantFromTypeConstructorFunc variant_from_int;
+
+typedef struct { uint8_t opaque[16]; } Opaque;   // StringName·String 자리 (포인터 하나면 충분하지만 넉넉히)
+static Opaque SN_CLASS, SN_PARENT, SN_EMPTY;
+static Opaque S_EMPTY;
+static int dummy_instance;
+
+static GDExtensionStringNamePtr sn(Opaque *o, const char *s) { sn_new(o, s, 1); return o; }
+
+static GDExtensionObjectPtr create(void *ud, GDExtensionBool post) {
+    (void)ud; (void)post;
+    GDExtensionObjectPtr obj = construct_object(&SN_PARENT);
+    set_instance(obj, &SN_CLASS, &dummy_instance);
+    return obj;
+}
+static void destroy(void *ud, GDExtensionClassInstancePtr inst) { (void)ud; (void)inst; }
+
+// ── 메서드: 인자는 int 또는 PackedByteArray, 반환은 int
+enum { M_INIT, M_FRAME, M_TOP, M_BOTTOM, M_SCALE };
+static int64_t run(int m, const int64_t *iv, uint8_t *buf, int64_t bufsize) {
+    switch (m) {
+    case M_INIT: host_init((int)iv[0], (uint32_t)iv[1]); return host_scale();
+    case M_FRAME: return host_frame((uint32_t)iv[0], (uint32_t)iv[1], (int)iv[2], (int)iv[3], iv[4] != 0);
+    case M_TOP: {
+        int s = host_scale();
+        if (!buf || bufsize < (int64_t)256 * s * 192 * s * 4) return 0;
+        host_top(buf);
+        return 1;
+    }
+    case M_BOTTOM:
+        if (!buf || bufsize < 256 * 192 * 4) return 0;
+        host_bottom(buf);
+        return 1;
+    case M_SCALE: return host_scale();
+    }
+    return 0;
+}
+static const int NARGS[] = {2, 5, 1, 1, 0};
+static const int IS_BUF[] = {0, 0, 1, 1, 0};
+
+static void call_v(void *ud, GDExtensionClassInstancePtr inst, const GDExtensionConstVariantPtr *args, GDExtensionInt argc, GDExtensionVariantPtr ret, GDExtensionCallError *err) {
+    (void)inst;
+    int m = (int)(intptr_t)ud;
+    if (argc < NARGS[m]) { err->error = GDEXTENSION_CALL_ERROR_TOO_FEW_ARGUMENTS; err->expected = NARGS[m]; return; }
+    int64_t iv[5] = {0};
+    uint8_t *buf = NULL;
+    int64_t bs = 0;
+    if (IS_BUF[m]) {
+        void *pba = pba_from_variant((GDExtensionVariantPtr)args[0]);
+        buf = pba_index(pba, 0);   // 크기는 GDScript 쪽이 맞춰 둔다 (scale() 로 계산)
+        bs = INT64_MAX;
+    } else for (int i = 0; i < NARGS[m]; i++) int_from_variant(&iv[i], (GDExtensionVariantPtr)args[i]);
+    int64_t r = run(m, iv, buf, bs);
+    variant_from_int(ret, &r);
+    err->error = GDEXTENSION_CALL_OK;
+}
+
+static void call_p(void *ud, GDExtensionClassInstancePtr inst, const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret) {
+    (void)inst;
+    int m = (int)(intptr_t)ud;
+    int64_t iv[5] = {0};
+    uint8_t *buf = NULL;
+    int64_t bs = 0;
+    if (IS_BUF[m]) {
+        void *pba = (void *)args[0];
+        buf = pba_index(pba, 0);
+        bs = INT64_MAX;
+    } else for (int i = 0; i < NARGS[m]; i++) iv[i] = *(const int64_t *)args[i];
+    *(int64_t *)ret = run(m, iv, buf, bs);
+}
+
+static void reg_method(const char *name, int m) {
+    static Opaque names[8], argn[8][5];
+    static GDExtensionPropertyInfo ainfo[8][5];
+    static GDExtensionClassMethodArgumentMetadata ameta[8][5];
+    static GDExtensionPropertyInfo rinfo;
+    rinfo = (GDExtensionPropertyInfo){GDEXTENSION_VARIANT_TYPE_INT, &SN_EMPTY, &SN_EMPTY, 0, &S_EMPTY, 6};
+    for (int i = 0; i < NARGS[m]; i++) {
+        char an[8] = {'a', (char)('0' + i), 0};
+        ainfo[m][i] = (GDExtensionPropertyInfo){IS_BUF[m] ? GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY : GDEXTENSION_VARIANT_TYPE_INT,
+                                                 sn(&argn[m][i], an), &SN_EMPTY, 0, &S_EMPTY, 6};
+        ameta[m][i] = IS_BUF[m] ? GDEXTENSION_METHOD_ARGUMENT_METADATA_NONE : GDEXTENSION_METHOD_ARGUMENT_METADATA_INT_IS_INT64;
+    }
+    GDExtensionClassMethodInfo mi = {
+        .name = sn(&names[m], name), .method_userdata = (void *)(intptr_t)m,
+        .call_func = call_v, .ptrcall_func = call_p, .method_flags = GDEXTENSION_METHOD_FLAGS_DEFAULT,
+        .has_return_value = 1, .return_value_info = &rinfo, .return_value_metadata = GDEXTENSION_METHOD_ARGUMENT_METADATA_INT_IS_INT64,
+        .argument_count = (uint32_t)NARGS[m], .arguments_info = ainfo[m], .arguments_metadata = ameta[m],
+    };
+    ((GDExtensionInterfaceClassdbRegisterExtensionClassMethod)gp("classdb_register_extension_class_method"))(lib, &SN_CLASS, &mi);
+}
+
+static void initialize(void *ud, GDExtensionInitializationLevel lv) {
+    (void)ud;
+    if (lv != GDEXTENSION_INITIALIZATION_SCENE) return;
+    construct_object = (GDExtensionInterfaceClassdbConstructObject2)gp("classdb_construct_object2");
+    set_instance = (GDExtensionInterfaceObjectSetInstance)gp("object_set_instance");
+    sn_new = (GDExtensionInterfaceStringNameNewWithLatin1Chars)gp("string_name_new_with_latin1_chars");
+    s_new = (GDExtensionInterfaceStringNewWithUtf8Chars)gp("string_new_with_utf8_chars");
+    pba_index = (GDExtensionInterfacePackedByteArrayOperatorIndex)gp("packed_byte_array_operator_index");
+    pba_from_variant = ((GDExtensionInterfaceGetVariantGetInternalPtrFunc)gp("variant_get_ptr_internal_getter"))(GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY);
+    int_from_variant = ((GDExtensionInterfaceGetVariantToTypeConstructor)gp("get_variant_to_type_constructor"))(GDEXTENSION_VARIANT_TYPE_INT);
+    variant_from_int = ((GDExtensionInterfaceGetVariantFromTypeConstructor)gp("get_variant_from_type_constructor"))(GDEXTENSION_VARIANT_TYPE_INT);
+    sn(&SN_CLASS, "SpikeCore");
+    sn(&SN_PARENT, "RefCounted");
+    sn(&SN_EMPTY, "");
+    s_new(&S_EMPTY, "");
+    GDExtensionClassCreationInfo4 ci = {0};
+    ci.is_exposed = 1;
+    ci.create_instance_func = create;
+    ci.free_instance_func = destroy;
+    ((GDExtensionInterfaceClassdbRegisterExtensionClass4)gp("classdb_register_extension_class4"))(lib, &SN_CLASS, &SN_PARENT, &ci);
+    reg_method("init", M_INIT);
+    reg_method("frame", M_FRAME);
+    reg_method("read_top", M_TOP);
+    reg_method("read_bottom", M_BOTTOM);
+    reg_method("scale", M_SCALE);
+}
+static void deinitialize(void *ud, GDExtensionInitializationLevel lv) { (void)ud; (void)lv; }
+
+__attribute__((visibility("default")))
+GDExtensionBool spike_init(GDExtensionInterfaceGetProcAddress p_gp, GDExtensionClassLibraryPtr p_lib, GDExtensionInitialization *r) {
+    gp = p_gp;
+    lib = p_lib;
+    r->initialize = initialize;
+    r->deinitialize = deinitialize;
+    r->userdata = NULL;
+    r->minimum_initialization_level = GDEXTENSION_INITIALIZATION_SCENE;
+    return 1;
+}

@@ -23,3 +23,6 @@ nds/art/refs/*.jpg
 nds/art/refs/*.jpeg
 nds/art/refs/*.png
 nds/gfx/audit/
+
+# PC 판 빌드 결과 (make -C native)
+bin/

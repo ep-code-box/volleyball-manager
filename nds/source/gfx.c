@@ -1,6 +1,12 @@
 #include <string.h>
 #include "gfx.h"
 #include "ui_skin.h"
+#ifdef SPIKE_HOST   // PC(Godot) 판: 팔레트는 일반 배열
+extern uint16_t host_pal_sub[256];
+#define PAL_SUB host_pal_sub
+#else
+#define PAL_SUB ((uint16_t *)0x05000400)   // BG_PALETTE_SUB (libnds 를 넣으면 rgb 가 겹쳐서 주소로)
+#endif
 
 #define RGB15C(r, g, b) ((uint16_t)(((r) >> 3) | (((g) >> 3) << 5) | (((b) >> 3) << 10)))
 
@@ -22,7 +28,7 @@ void pal_init(uint16_t *pal, const uint8_t t0[3], const uint8_t t1[3]) {
     pal[C_BLACK] = rgb(0x07080d);
     pal[C_T0] = rgb3(t0, 1.0f); pal[C_T0L] = rgb3(t0, 1.3f); pal[C_T0D] = rgb3(t0, 0.45f);
     pal[C_T1] = rgb3(t1, 1.0f); pal[C_T1L] = rgb3(t1, 1.3f); pal[C_T1D] = rgb3(t1, 0.45f);
-    if (pal == (uint16_t *)0x05000400)   // BG_PALETTE_SUB: UI 틀 색은 아래 화면에만 (위 화면 232~ 는 얼굴이 쓴다)
+    if (pal == PAL_SUB)   // UI 틀 색은 아래 화면에만 (위 화면 232~ 는 얼굴이 쓴다)
         for (int i = 0; i < SKIN_NPAL; i++) pal[SKIN_PAL0 + i] = SKIN_PAL[i];
     pal[C_ORN_L] = rgb(0xffe9a3); pal[C_ORN] = rgb(0xdba545); pal[C_ORN_D] = rgb(0x7c4a16); pal[C_NAVY_L] = rgb(0x3a4c82);
     pal[C_RED] = rgb(0xff6b6b);

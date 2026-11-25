@@ -4,15 +4,13 @@ config_version=5
 [application]
 
 config/name="Spike Manager (가제)"
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/spike.tscn"
 config/features=PackedStringArray("4.5")
 
 [display]
 
-window/size/viewport_width=256
-window/size/viewport_height=384
-window/size/window_width_override=512
-window/size/window_height_override=768
+window/size/viewport_width=512
+window/size/viewport_height=768
 window/stretch/mode="canvas_items"
 window/stretch/aspect="keep"
 

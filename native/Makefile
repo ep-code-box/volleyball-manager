@@ -1,0 +1,13 @@
+# PC(Godot) 판 본체: NDS 게임 코드(nds/source)를 그대로 macOS 동적 라이브러리로
+#   make  →  ../bin/libspike.dylib  (Godot 이 spike.gdextension 으로 불러온다)
+NDS := ../nds/source
+SRC := $(filter-out $(NDS)/main.c $(NDS)/r3d.c,$(wildcard $(NDS)/*.c)) r3d_host.c host.c gdext.c
+OUT := ../bin/libspike.dylib
+CFLAGS := -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -fPIC -fvisibility=hidden -arch arm64 -w
+
+$(OUT): $(SRC) $(wildcard $(NDS)/*.h) shim/nds.h host.h
+	@mkdir -p ../bin
+	cc $(CFLAGS) -shared -o $@ $(SRC) -lm
+
+clean:
+	rm -f $(OUT)

@@ -3,16 +3,24 @@
 여자배구 팀 경영 게임. 경기는 TV 중계 화면으로 시뮬레이션되고, 멋진 장면은 유사 라이브2D 컷신으로 연출된다.
 선수 카드 뽑기로 로스터를 꾸린다.
 
-- 엔진: Godot 4.5 (gl_compatibility)
-- 화면: NDS 레이아웃 — 위 256×192 TV 중계, 아래 256×192 정보·조작 (창은 2배 512×768)
+- **게임 코드는 하나**: `nds/source/` (C). NDS 롬과 PC(Godot) 판이 같은 코드를 쓴다
+- PC 판: Godot 4.5 가 GDExtension(`bin/libspike.dylib`, 소스 `native/`)으로 그 C 코드를 그대로 돌리고, 화면 두 장과 입력만 맡는다
+- 화면: NDS 레이아웃 — 위 256×192 TV 중계, 아래 256×192 정보·조작 (PC 창 512×768, 위 화면 3D는 3배 해상도로 그려 매끈하게)
 
-## 실행
+## 실행 (PC 판)
 
 ```bash
+make -C native          # nds/source 를 바꿨으면 다시 (bin/libspike.dylib)
 /Applications/Godot.app/Contents/MacOS/Godot --path /Users/lastep/Code/volleyball-manager
 ```
 
-인자 (`--` 뒤): `--speed=4` 시작 배속, `--auto-order` 결정 순간에 첫 카드 자동 선택(테스트용), `--demo-cut=SPIKE|ACE|BLOCK|DIG` 컷신 바로 보기, `--seed=123` 고정 시드
+조작: 방향키 · Z=A · X=B · S=X · A=Y · Q=L · W=R · Enter=START · Shift=SELECT · 아래 화면 클릭=터치
+인자 (`--` 뒤): `--scale=3` 위 화면 3D 배수(1~4), `--seed=123`
+창 없이 화면 찍기: `Godot --headless --path . -s tools/core_shot.gd -- --out=/tmp/x --frames=700 --keys=DOWN@10,A@20`
+
+## 예전 GDScript 프로토타입
+
+`scenes/main.tscn` + `scripts/` 의 GDScript 엔진은 NDS 포팅 전 첫 프로토타입이다. 지금 게임은 `nds/source/` 가 기준이고 이 코드는 더 고치지 않는다 (밸런스 실험 도구만 남김).
 
 밸런스 점검 (200경기 시뮬) / 감독 교체 실험:
 
