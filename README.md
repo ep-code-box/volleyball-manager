@@ -18,32 +18,24 @@ make -C native          # nds/source 를 바꿨으면 다시 (bin/libspike.dylib
 인자 (`--` 뒤): `--scale=3` 위 화면 3D 배수(1~4), `--seed=123`
 창 없이 화면 찍기: `Godot --headless --path . -s tools/core_shot.gd -- --out=/tmp/x --frames=700 --keys=DOWN@10,A@20`
 
-## 예전 GDScript 프로토타입
-
-`scenes/main.tscn` + `scripts/` 의 GDScript 엔진은 NDS 포팅 전 첫 프로토타입이다. 지금 게임은 `nds/source/` 가 기준이고 이 코드는 더 고치지 않는다 (밸런스 실험 도구만 남김).
-
-밸런스 점검 (200경기 시뮬) / 감독 교체 실험:
-
-```bash
-/Applications/Godot.app/Contents/MacOS/Godot --headless --path /Users/lastep/Code/volleyball-manager -s tools/sim_test.gd
-/Applications/Godot.app/Contents/MacOS/Godot --headless --path /Users/lastep/Code/volleyball-manager -s tools/coach_swap.gd
-```
+밸런스 점검 (같은 C 엔진으로 300경기): `make -C native sim`
 
 ## 구조
 
-| 파일 | 역할 |
+| 위치 | 역할 |
 |---|---|
-| `scripts/model/player.gd` | 선수(VBPlayer): 기술·신체·멘탈 능력치, 특성, 공격 성향, 체력·자신감. `rating()`이 상황 보정을 한 번에 처리 |
-| `scripts/model/coach.gd` | 감독·코치(VBCoach): 서브 전략, 템포, 에이스 의존, 블로킹 전술, 작전타임·교체 기준, 상대 분석 |
-| `scripts/model/team.gd` | 팀(VBTeam): 12인 로스터, 주전·리베로, 코치진 보너스, 작전타임·교체 횟수 |
-| `scripts/sim/match_engine.gd` | 랠리 시뮬레이터. 서브→리시브→토스→공격→블로킹→디그 확률 판정, 5-1 로테이션, 리베로 교체, 25점/15점 세트. 화면과 분리된 순수 로직이라 NDS(C) 포팅 기준 |
-| `scripts/data/team_db.gd` | 팀·선수 데이터 (실존 선수 모티브의 가상 선수) |
-| `scripts/view/broadcast_view.gd` | 사이드 하이 앵글 중계 카메라, 공 추적 팬, 스코어 버그·자막·세트 종료 패널 |
-| `scripts/view/cutscene.gd` | 하이라이트 컷인. 레이어(뒷팔/포니테일/몸/머리/앞머리/앞팔)별 피벗 회전 + 호흡·흔들림 |
-| `scripts/ui/bottom_panel.gd` | 세트 스코어표, 문자중계, 컷신 중 선수 카드, 배속·세트 스킵·컷신 토글 |
+| `nds/source/engine.c`·`data.c` | 랠리 시뮬레이터, 선수·감독·팀 데이터 |
+| `nds/source/story.c` (+ `nds/story/*.txt` 대본) | 스토리 모드: 대사, 허브, 면담, 훈련 |
+| `nds/source/view.c` | 위 화면 TV 중계 (카메라, 선수 스프라이트, 컷신) |
+| `nds/source/ui.c`·`gfx.c` | 아래 화면 감독 태블릿, 그리기 함수 |
+| `nds/source/game.c` | 한 프레임 흐름 (두 판 공용) |
+| `nds/source/main.c`·`r3d.c` | NDS 하드웨어 (화면·3D·입력) |
+| `native/` | PC 하드웨어 대역: `shim/nds.h`, 소프트웨어 3D `r3d_host.c`, `host.c`, Godot 연결 `gdext.c` |
+| `scenes/spike.tscn`·`scripts/spike_main.gd` | Godot: 화면 두 장 표시 + 키보드·마우스 입력 |
+| `nds/tools/` | 그림·글꼴·대본 → C 데이터 변환기 |
 
 선수마다 **서브 시그니처**(스파이크 서브 / 점프 플로터 / 스탠딩 플로터, 무회전 변화량, 서브 위치, 선호 구역 1·5·6·짧은 서브·리시버 사이, 루틴 횟수)와
-**행동 습관**(`VBPlayer.HABITS`, 조건 → 행동)이 있다. 습관이 나올 때마다 상대 감독에게 근거가 쌓이고, 분석력에 따라 간파되면
+**행동 습관**(`HABITS`, 조건 → 행동)이 있다. 습관이 나올 때마다 상대 감독에게 근거가 쌓이고, 분석력에 따라 간파되면
 수비 위치·블로킹·서브 목표로 역이용당한다. 공격은 크로스/직선 방향까지 정해져 낙하 지점과 수비수가 달라진다.
 
 ### 경기 중 개입 (감독 지시 카드)
@@ -60,16 +52,9 @@ make -C native          # nds/source 를 바꿨으면 다시 (bin/libspike.dylib
 | 서브 | 목적타: ○○ / 강서브 / 넣고 보자 | 리시브 흔들기 · 에이스↑ 범실↑ · 범실 크게 ↓ 에이스 ↓ |
 | 멘탈 | 괜찮아, 하나씩 가자 | 자신감 즉시 회복 (작전타임 전용) |
 
-효과 측정: `tools/card_value.gd` (같은 시드·같은 순간에서 쓴 경우 vs 안 쓴 경우), `tools/order_test.gd` (정책별 승률)
 
 엔진은 랠리를 '비트' 목록(공이 한 번 날아가는 구간)으로 만들고, 화면은 그걸 재생만 한다.
 하이라이트 후보는 엔진이 중요도를 매기고, 화면이 세트·매치 포인트 가중치와 쿨다운으로 재생 여부를 정한다.
-
-## 컷신 아트 교체
-
-지금 캐릭터는 도형으로 그린 임시 레이어다. ComfyUI로 레이어별 PNG를 뽑아
-`cutscene.layer_tex["head"] = load(...)` 처럼 넣으면 같은 피벗·애니메이션으로 그려진다.
-레이어 이름: `arm_back`, `ponytail`, `body`, `head`, `bangs`, `arm_front`
 
 ## 다음 단계
 

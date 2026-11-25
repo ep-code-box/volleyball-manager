@@ -11,3 +11,8 @@ $(OUT): $(SRC) $(wildcard $(NDS)/*.h) shim/nds.h host.h
 
 clean:
 	rm -f $(OUT)
+
+# 밸런스 점검 (같은 C 엔진으로 300경기): make -C native sim
+sim:
+	cc -O2 -I$(NDS) ../nds/tools/host_test.c $(NDS)/engine.c $(NDS)/data.c -lm -o /tmp/spike_sim && /tmp/spike_sim
+.PHONY: clean sim
