@@ -5,14 +5,18 @@
 여자배구 감독 시뮬레이션. 게임 코드는 `nds/source/`(C) 하나이고 **NDS 롬과 PC(Godot) 판이 같은 코드**를 쓴다. 실기 확인은 NDS 롬으로 한다.
 PC 판: `native/`(libnds 대역 `shim/nds.h`, 소프트웨어 3D `r3d_host.c`, 본체 `host.c`, Godot 연결 `gdext.c`)을 `make -C native` 하면 `bin/libspike.dylib` → Godot `scenes/spike.tscn` 이 불러 돌린다. `scenes/main.tscn`·`scripts/` 의 GDScript 엔진은 예전 프로토타입(고치지 않음).
 
-## 먼저 읽을 문서
-- `docs/GAME_DESIGN.md` — 게임 방향, 루프, 스토리 모드 설계, 진행 상황
-- `docs/STORY_SPEC.md` — **스토리 모드 개발 규격** (대본 문법, 화면 한계, 이름 규칙, 데이터 규격, 확인 절차)
-- `docs/ART_PIPELINE.md` — 선수 스프라이트(Mixamo + Blender 렌더), 팔레트 번호 규칙
-- `docs/SPRITE_SPEC.md` — **선수 스프라이트 설계서**: 규격(몸 크기는 뼈 길이로 통일)·제약·검사·작업 분담
-- `docs/STYLE_GUIDE.md` — **화풍 연동 가이드**: 캐릭터 화풍이 바뀌면 UI 틀·로고·타이틀·배경을 같이 맞추는 순서와 색 토큰
-- `docs/POSE_CATALOG.md` — **엔진이 부르는 자세 × 방향 목록** (스프라이트를 새로 뽑기 전 기준)
-- `nds/README.md` — 빌드·조작·소스 구조
+## 먼저 읽을 문서 (한 가지 사실은 한 문서에만 — 겹치면 아래 표의 담당 문서가 기준)
+| 문서 | 맡는 것 |
+|---|---|
+| `docs/GAME_DESIGN.md` | 게임 방향, 루프, 스토리 모드 설계 |
+| `docs/STORY_SPEC.md` | 스토리 대본 문법·화면 한계·이름 규칙·데이터 규격 |
+| `docs/POSE_CATALOG.md` | 엔진이 부르는 자세 × 방향 목록 |
+| `docs/SPRITE_SPEC.md` | **선수 스프라이트 규격·제약·검사·작업 분담** (몸 크기는 뼈 길이로, 색 번호표, 수위) |
+| `docs/STYLE_GUIDE.md` | **화풍 연동**: 캐릭터 화풍이 바뀌면 UI 틀·로고·타이틀·배경 같이 맞추기, 색 토큰 |
+| `docs/UI_DESIGN.md` | 화면 배치·UX 컴포넌트·**팔레트 칸 배정** |
+| `docs/ART_PIPELINE.md` | 그림 도구와 만드는 법 (생성 → 변환 명령), 지나온 방법 기록 |
+| `docs/VOLLEYBALL_RESEARCH.md`·`IMPROVEMENTS.md` | 조사 메모·개선 후보 |
+| `README.md` / `nds/README.md` | 실행·빌드·조작·코드 구조 |
 - 이 파일(`AGENTS.md`)은 Codex 등 다른 에이전트도 읽는다. 규칙을 바꾸면 여기를 고친다
 
 ## 규칙
