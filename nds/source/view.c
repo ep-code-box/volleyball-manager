@@ -1010,6 +1010,10 @@ static void measure_contact(const Beat *b, const Beat *nb) {
     if (st->run && ddx * ddx + ddz * ddz > 0.01f) dbg_moving++;
     snprintf(dbg_txt, sizeof(dbg_txt), "n%d dx%.2f dy%.2f max%.2f badf%d mov%d", dbg_n, dbg_dx / dbg_n, dbg_dy / dbg_n, dbg_max, dbg_badf, dbg_moving);
 }
+// 접촉 순간 손-공 거리 통계 (m): PC 판 검사 도구 native/contact_test.c 가 읽는다
+void view_contact_stats(int *n, float *dx, float *dy, float *mx, int *badf) {
+    *n = dbg_n; *dx = dbg_n ? dbg_dx / dbg_n : 0; *dy = dbg_n ? dbg_dy / dbg_n : 0; *mx = dbg_max; *badf = dbg_badf;
+}
 static uint32_t pf_t[8];   // 그리기 구간별 시간 (us): 관중, 지우기, 바닥, 그림자, 선수·공, 효과, HUD
 const char *view_debug(void) {
     snprintf(dbg_txt, sizeof(dbg_txt), "cr%lu cl%lu fl%lu sh%lu ob%lu im%lu hud%lu", pf_t[0], pf_t[1], pf_t[2], pf_t[3], pf_t[4], pf_t[5], pf_t[6]);

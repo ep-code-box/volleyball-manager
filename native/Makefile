@@ -16,3 +16,8 @@ clean:
 sim:
 	cc -O2 -I$(NDS) ../nds/tools/host_test.c $(NDS)/engine.c $(NDS)/data.c -lm -o /tmp/spike_sim && /tmp/spike_sim
 .PHONY: clean sim
+
+# 공이 손에 붙는지 (접촉 순간 손-공 거리): make -C native contact
+contact:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -arch arm64 -o /tmp/spike_contact $(filter-out gdext.c,$(SRC)) contact_test.c -lm && /tmp/spike_contact
+.PHONY: contact
