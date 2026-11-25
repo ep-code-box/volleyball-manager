@@ -12,7 +12,7 @@ extern const SprFrame SPR_FRAMES[];
 #define SPR_GROUND 108
 #define SPR_BYTES 10752   // A3I5 8비트: 테두리 반투명
 #define SPR_BUILTIN_HAIR 1   // 그림에 머리카락이 들어 있다: 머리 장식 타일을 얹지 않는다
-#define SPR_STAND_H 84.0f   // IDLE0 서 있는 키(텍셀)
+#define SPR_STAND_H 85.0f   // IDLE0 서 있는 키(텍셀)
 
 enum {
     FR_IDLE0,
@@ -83,10 +83,11 @@ enum {
     FR_RUN5,
     FR_SIDE2,
     FR_SIDE3,
+    FR_RCVLOW,
+    FR_SET1_S,
     FR_COUNT
 };
 // 대체 프레임: 그림이 생기면 FRAMES 에 들어와 이 줄이 사라진다
-#define FR_RCVLOW FR_DIGLOW
 #define FR_RCVCHEST FR_PASS1
 #define FR_BACK0 FR_WALK3
 #define FR_BACK1 FR_WALK2

@@ -6,6 +6,7 @@ from PIL import Image
 from controlnet_aux import OpenposeDetector
 det = OpenposeDetector.from_pretrained('lllyasviel/Annotators')
 XL = sys.argv[1]
+REF = sys.argv[2] if len(sys.argv) > 2 else None   # 기준 body_size.json: 그 뼈 길이 중앙값과 비교 (다른 해상도·다른 묶음 그림을 같은 몸 크기로)
 SEG = {'torso': [(1, 8), (1, 11)], 'thigh': [(8, 9), (11, 12)], 'shin': [(9, 10), (12, 13)], 'uarm': [(2, 3), (5, 6)], 'head': [(0, 1)]}
 raw = {}
 for f in sorted(glob.glob(os.path.join(XL, '*.png'))):
@@ -28,10 +29,12 @@ for f in sorted(glob.glob(os.path.join(XL, '*.png'))):
     raw[name] = seg
     print(name, {s: round(v, 1) for s, v in seg.items()}, flush=True)
 med = {s: float(np.median([r[s] for r in raw.values() if s in r])) for s in SEG}
+if REF:
+    med = json.load(open(REF, encoding='utf-8'))['median_seg']
 out = {}
 for name, seg in raw.items():
     rs = sorted(seg[s] / med[s] for s in seg if med[s] > 0)
     if len(rs) >= 2:
         out[name] = float(np.percentile(rs, 75))   # 짧아진(기운) 뼈보다 긴 쪽을 믿는다
-json.dump({'median_seg': med, 'size': out}, open(os.path.join(XL, 'body_size.json'), 'w'), ensure_ascii=False, indent=1)
+json.dump({'median_seg': med, 'size': out, 'raw': raw}, open(os.path.join(XL, 'body_size_ref.json' if REF else 'body_size.json'), 'w'), ensure_ascii=False, indent=1)
 print('저장', len(out), '프레임')

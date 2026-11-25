@@ -11,7 +11,7 @@
   0 투명  1 외곽선  2 피부  3 피부 그늘  4 머리  5 머리 그늘  6 유니폼  7 유니폼 그늘
   8 트림  9 반바지  10 반바지 그늘  11 무릎보호대  12 신발  13 신발 그늘  14 눈  15 하이라이트
 """
-import math, os, sys
+import glob, math, os, sys
 import numpy as np
 from PIL import Image, ImageDraw
 USE3D = os.environ.get("RENDER3D", "1") == "1"   # 기본: 입체 렌더 (RENDER3D=0 이면 예전 선 그림)
@@ -21,7 +21,7 @@ if USE3D:
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FW, FH = 96, 112
-COLS, ROWS = 10, 7            # 480 x 392 (텍스처 512x512), 머리 장식은 그 아래 줄
+COLS, ROWS = 10, 30           # 중간 시트 (롬에는 낱장 LZ 프레임만), 머리 장식은 그 아래 줄
 FOOT_X, GROUND = 40, 108
 TW, TH = COLS * FW, ROWS * FH + 16   # 중간 시트 (롬에는 낱장 프레임만 들어간다)
 HAIR_V = ROWS * FH
@@ -369,10 +369,26 @@ def main():
     XL = os.path.join(ROOT, "art/xl")
     if os.environ.get("XL", "1") == "1" and os.path.isdir(XL):
         import mkanim, anim_frames
+        # 새 프레임: FRAMES 에 없는 이름의 그림 — 방향 그림(<프레임>_<방향>) 또는 대체 중인 자세(anim_frames.FALLBACK)
+        # 머리 위치 등 정보는 바탕 프레임 것을 빌리고, 손 위치·크기는 새 그림에서 잰다
+        known = {n for n, _ in FRAMES}
+        base_of = {}
+        for fp in sorted(glob.glob(os.path.join(XL, "*.png"))):
+            n = os.path.basename(fp)[:-4]
+            if n in known: continue
+            b = n.rsplit("_", 1)[0] if "_" in n and n.rsplit("_", 1)[1] in anim_frames.DRAW_DIRS else anim_frames.FALLBACK.get(n)
+            if b in known:
+                base_of[n] = b
+                FRAMES.append((n, dict(FRAMES)[b]))
+        if base_of: print("새 프레임", base_of)
+        # 통일 화풍 그림 목록 (art/xl/style2.txt): 빨강·검정 투톤 상의 → 색 분류 규칙을 따로
+        st2p = os.path.join(XL, "style2.txt")
+        style2 = set(open(st2p, encoding="utf-8").read().split()) if os.path.exists(st2p) else set()
         names, rgbs, scales = [], [], []
         for name, _p in FRAMES:
             fp = os.path.join(XL, name + ".png")
-            orig = an.get(name) or (bl.get(name) if bl is not None else None)
+            src_name = base_of.get(name, name)
+            orig = an.get(src_name) or (bl.get(src_name) if bl is not None else None)
             if not os.path.exists(fp) or orig is None:
                 continue
             oa = np.asarray(orig[0])
@@ -395,13 +411,20 @@ def main():
                     scales[i] = c / size[names[i]]
                 print(f"몸 크기 맞춤 {len(have)}/{len(names)} 프레임")
         if names:
-            out = mkanim.convert_images(rgbs, scales, "xl")
-            for name, a, al in zip(names, out, mkanim.ALPHAS["xl"]):
+            res = {}
+            for grp, key in (([i for i, n in enumerate(names) if n not in style2], "xl"), ([i for i, n in enumerate(names) if n in style2], "u2")):
+                if not grp: continue
+                o = mkanim.convert_images([rgbs[i] for i in grp], [scales[i] for i in grp], key)
+                for i, a, al in zip(grp, o, mkanim.ALPHAS[key]): res[i] = (a, al)
+            out = [res[i][0] for i in range(len(names))]
+            alps = [res[i][1] for i in range(len(names))]
+            for name, a, al in zip(names, out, alps):
                 im = Image.new("P", (FW, FH), 0)
                 im.putdata(a.ravel().tolist())
-                meta = (an.get(name) or bl[name])[1]
+                src_name = base_of.get(name, name)
+                meta = (an.get(src_name) or bl[src_name])[1]
                 # 손 위치(공 닿는 점)는 새 그림에서 다시 잰다: XL 그림은 팔 길이·비율이 달라 예전 값이면 공이 손에서 어긋난다
-                mode = anim_frames.ANIM[name][2] if name in anim_frames.ANIM else "forward"
+                mode = anim_frames.ANIM[src_name][2] if src_name in anim_frames.ANIM else ("up" if src_name.startswith(("SET", "JUMPSET", "BACKSET", "BLOCK", "OVERPASS")) else "forward")
                 nx, ny = mkanim.hand_xy(a, mode)
                 meta = meta[:4] + (nx, ny)
                 an[name] = (im, meta)

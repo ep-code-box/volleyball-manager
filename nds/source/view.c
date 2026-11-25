@@ -1020,6 +1020,7 @@ int dbg_backhit;   // 검사: 네트를 등지고 공격한 횟수 (native/conta
 static float dbg_dx, dbg_dy, dbg_max;
 static char dbg_txt[80];
 static int pick_frame(int t, int pi, PState *st, bool *flip);
+static int dir_frame(int f, int facing, bool *flip);
 static void measure_contact(const Beat *b, const Beat *nb) {
     if (nb->pi < 0 || nb->kind == BK_BLOCK || nb->kind == BK_TOUCH) return;
     PState *st = &ps[nb->team][nb->pi];
@@ -1033,7 +1034,8 @@ static void measure_contact(const Beat *b, const Beat *nb) {
     float hx = st->pos.x + dir * (fr->nx - fr->fx) * m, hy = jy + (SPR_GROUND - fr->ny) * m;
     float dx = absf(hx - b->to.x), dy = absf(hy - b->to.y);
     dbg_n++; dbg_dx += dx; dbg_dy += dy; dbg_max = maxf(dbg_max, maxf(dx, dy));
-    if (!st->an || fi != contact_frame(st->an)) dbg_badf++;
+    bool f2 = false;
+    if (!st->an || fi != dir_frame(contact_frame(st->an), st->facing, &f2)) dbg_badf++;   // 방향 그림도 같은 접촉 프레임
     if ((nb->kind == BK_ATTACK || nb->kind == BK_SERVE) && flip != (side(nb->team) == 1)) dbg_backhit++;   // 네트를 등지고 때림
     float ddx = st->to.x - st->pos.x, ddz = st->to.z - st->pos.z;
     if (st->run && ddx * ddx + ddz * ddz > 0.01f) dbg_moving++;
