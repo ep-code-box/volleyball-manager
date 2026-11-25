@@ -99,6 +99,8 @@ def remove_pockets(rgb, fg):
     f = rgb.astype(np.float32) / 255
     mx, mn = f.max(axis=2), f.min(axis=2)
     light = fg & (mx > 0.78) & ((mx - mn) < 0.16)
+    if STYLE3:   # 이 화풍은 피부가 아주 밝다(채도 0.13): 거의 순백만 틈으로 본다 (피부가 통째로 지워졌다)
+        light = fg & (mn > 0.93) & ((mx - mn) < 0.04)
     h, w = light.shape
     ys, xs = np.nonzero(fg)
     top, bot = ys.min(), ys.max()
@@ -163,6 +165,15 @@ def biggest_component(fg):
 
 
 XLMODE = False   # True: XL 화풍(분홍 유니폼·검정 반바지) 색 규칙
+STYLE3 = False   # True: ChatGPT 메인 화풍(2026-11-25, 아주 밝은 피부·보라빛 검은 머리·빨강/검정 상의) — 실제 쓰인 색에 가장 가까운 부위로 (key "g…")
+# 그 그림들에서 뽑은 색 → 부위 (k-means 16색을 사람이 이름 붙임). 그늘 단계는 shade() 가 밝기로 나눈다
+STYLE3_COLORS = [
+    ((251, 228, 217), 2), ((229, 194, 192), 2), ((240, 210, 200), 2),                     # 피부
+    ((77, 63, 88), 4), ((64, 54, 74), 4), ((97, 87, 97), 4), ((90, 75, 105), 4),          # 머리카락 (보라빛)
+    ((208, 66, 69), 6), ((160, 51, 57), 6), ((220, 127, 129), 6), ((185, 60, 64), 6),     # 상의 빨강
+    ((41, 41, 49), 9), ((51, 48, 57), 9), ((31, 31, 36), 9),                              # 하의·보호대·상의 검정
+    ((253, 252, 252), 12), ((193, 186, 188), 12), ((167, 160, 163), 12), ((141, 134, 138), 12), ((121, 110, 116), 12),  # 흰 소매·보호대·양말·신발
+]
 STYLE2 = False   # True: 통일 화풍(2026-11-25, 빨강·검정 투톤 상의·광택 머리) 추가 규칙 — convert_images(key 가 "u" 로 시작)
 
 
@@ -217,6 +228,21 @@ def classify(rgb, fg, body_top, body_bot):
             m = lab == i
             if (m & near).sum() > 3:
                 out[m] = 9
+    if XLMODE and STYLE3:
+        cs = np.array([c for c, _ in STYLE3_COLORS], np.float32)
+        ls = np.array([l for _, l in STYLE3_COLORS], np.uint8)
+        d = ((rgb.astype(np.float32)[..., None, :] - cs[None, None]) ** 2).sum(-1)
+        res = np.zeros((h, w), np.uint8)
+        res[fg] = ls[d.argmin(-1)][fg]
+        # 검정 덩어리 중 아래쪽(무릎 근처) 떨어진 것 = 무릎 보호대
+        from scipy import ndimage
+        lab, nl = ndimage.label(res == 9)
+        for i in range(1, nl + 1):
+            m = lab == i
+            yy = np.nonzero(m)[0]
+            if yy.mean() > body_top + (body_bot - body_top) * 0.58 and m.sum() < 0.04 * fg.sum():
+                res[m] = 11
+        return res
     if XLMODE and STYLE2:
         # 빨간 상의: 밝은 부분은 채도가 낮아져(0.3~) 회색·피부로 잘못 잡혔다. 피부는 주황빛(색상 6~40도), 상의는 330~360·0~6도
         red = (((hue > 330) | (hue <= 6)) & (s > 0.28) & (v > 0.25)) & ~dark
@@ -236,7 +262,7 @@ def classify(rgb, fg, body_top, body_bot):
     if XLMODE and STYLE2:
         # 남은 회색·흰색·선(발끝 신발 제외)은 둘레에서 가장 많은 부위로 흡수: 머리카락 광택·상의 밝은 곳의 회색 얼룩
         from scipy import ndimage
-        grey = fg & np.isin(out, (1, 12, 13)) & (rel < 0.8)
+        grey = fg & np.isin(out, (1, 12, 13)) & ((rel < 0.8) | (v < 0.75))   # 아래쪽은 신발·양말(아주 밝은 흰색)만 남긴다: 종아리 선이 회색 줄로 남아 다리가 끊겨 보였다
         for _ in range(6):
             if not grey.any(): break
             best, bestc = np.zeros_like(out), np.zeros(out.shape, np.float32)
@@ -396,14 +422,16 @@ def outline(a):
 
 def convert_images(rgbs, scales, key):
     """낱장 그림들(RGB 배열)을 프레임마다 정한 배율로 변환 (XL 화풍 프레임: 원래 스프라이트 키에 맞춘다)"""
-    global XLMODE, STYLE2
+    global XLMODE, STYLE2, STYLE3
     XLMODE = True
     STYLE2 = str(key).startswith("u")
+    STYLE3 = str(key).startswith("g")
     try:
         return convert_clip(key, scales, frames=rgbs)
     finally:
         XLMODE = False
         STYLE2 = False
+        STYLE3 = False
 
 
 def convert_clip(path, scale=None, frames=None):
@@ -442,6 +470,11 @@ def convert_clip(path, scale=None, frames=None):
         oy = GROUND * SS - hh
         cxs = np.nonzero(cls > 0)[1]
         ox = FW * SS // 2 - int(cxs.mean())      # 몸의 무게중심이 칸 가운데에 오게 (프레임마다 몸이 흔들리지 않는다)
+        # 칸 밖으로 나가면 안으로 민다 (다이빙·런지처럼 옆으로 긴 자세가 칸 끝에서 잘렸다)
+        lo, hi = int(cxs.min()), int(cxs.max())
+        if hi - lo + 1 <= FW * SS - 2 * SS:
+            if ox + lo < SS: ox = SS - lo
+            if ox + hi > FW * SS - 1 - SS: ox = FW * SS - 1 - SS - hi
         ys0, xs0 = max(0, -oy), max(0, -ox)
         ys1, xs1 = min(hh, FH * SS - oy), min(ww, FW * SS - ox)
         canvas[oy + ys0:oy + ys1, ox + xs0:ox + xs1] = cls[ys0:ys1, xs0:xs1]
