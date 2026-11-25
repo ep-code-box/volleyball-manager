@@ -609,7 +609,11 @@ static void start_beat(int i) {
             int an = action_for(b, nb, &ps[nb->team][nb->pi]);
             PState *np = &ps[nb->team][nb->pi];
             // 보는 방향: 받는 공은 공이 오는 쪽, 토스는 공격수 쪽 (백토스는 그림 자체가 뒤로 보낸다 → 네트 쪽 그대로)
-            uint8_t fc = nb->kind == BK_SET ? (an == AN_BACKSET ? 0 : facing_to(nb->team, b->to, nb->to)) : facing_to(nb->team, b->to, ball_from);
+            // 방향을 트는 건 받는 동작(리시브·디그·프리볼)과 토스뿐: 공격·블로킹·서브는 언제나 네트를 본다
+            // (토스가 뒤에서 오면 공격수가 뒤돌아 스파이크를 때렸다)
+            uint8_t fc = 0;
+            if (nb->kind == BK_SET) fc = an == AN_BACKSET ? 0 : facing_to(nb->team, b->to, nb->to);
+            else if (nb->kind == BK_PASS || nb->kind == BK_DIG || nb->kind == BK_FREE) fc = facing_to(nb->team, b->to, ball_from);
             if ((fc == 3 || fc == 4 || fc == 5) && (an == AN_SET || an == AN_JUMPSET)) fc = fc == 5 ? 6 : 2;   // 뒤를 보는 토스 그림이 생기기 전엔 옆으로
             run_to(nb->team, nb->pi, stand_for_f(nb->team, nb->pi, b->to, an, fc), maxf(b->dur - arrive_lead(an), 0.15f));
             const Player *npl = &M.teams[nb->team].roster[nb->pi];
@@ -1012,6 +1016,7 @@ static void update_setup(float dt) {
 
 // ── 공 접촉 정렬 측정 (L 누르면 표시): 접촉 순간 손(스프라이트 메타)과 공의 거리
 static int dbg_n, dbg_badf, dbg_moving;
+int dbg_backhit;   // 검사: 네트를 등지고 공격한 횟수 (native/contact_test.c)
 static float dbg_dx, dbg_dy, dbg_max;
 static char dbg_txt[80];
 static int pick_frame(int t, int pi, PState *st, bool *flip);
@@ -1029,6 +1034,7 @@ static void measure_contact(const Beat *b, const Beat *nb) {
     float dx = absf(hx - b->to.x), dy = absf(hy - b->to.y);
     dbg_n++; dbg_dx += dx; dbg_dy += dy; dbg_max = maxf(dbg_max, maxf(dx, dy));
     if (!st->an || fi != contact_frame(st->an)) dbg_badf++;
+    if ((nb->kind == BK_ATTACK || nb->kind == BK_SERVE) && flip != (side(nb->team) == 1)) dbg_backhit++;   // 네트를 등지고 때림
     float ddx = st->to.x - st->pos.x, ddz = st->to.z - st->pos.z;
     if (st->run && ddx * ddx + ddz * ddz > 0.01f) dbg_moving++;
     snprintf(dbg_txt, sizeof(dbg_txt), "n%d dx%.2f dy%.2f max%.2f badf%d mov%d", dbg_n, dbg_dx / dbg_n, dbg_dy / dbg_n, dbg_max, dbg_badf, dbg_moving);

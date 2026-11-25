@@ -16,6 +16,8 @@ int main(int argc, char **argv) {
     }
     int n, bad; float dx, dy, mx;
     view_contact_stats(&n, &dx, &dy, &mx, &bad);
+    extern int dbg_backhit;
+    printf("뒤돌아 공격 %d번\n", dbg_backhit);
     printf("접촉 %d번  평균 가로 %.2fm 세로 %.2fm  최대 %.2fm  프레임 어긋남 %d\n", n, dx, dy, mx, bad);
     return 0;
 }
