@@ -5,3 +5,5 @@ compatibility_minimum = "4.5"
 [libraries]
 macos.debug = "res://bin/libspike.dylib"
 macos.release = "res://bin/libspike.dylib"
+windows.debug.x86_64 = "res://bin/spike.dll"
+windows.release.x86_64 = "res://bin/spike.dll"

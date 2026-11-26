@@ -3,7 +3,7 @@
 NDS := ../nds/source
 SRC := $(filter-out $(NDS)/main.c $(NDS)/r3d.c,$(wildcard $(NDS)/*.c)) r3d_host.c host.c gdext.c
 OUT := ../bin/libspike.dylib
-CFLAGS := -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -fPIC -fvisibility=hidden -arch arm64 -w
+CFLAGS := -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -fPIC -fvisibility=hidden -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 -w
 
 $(OUT): $(SRC) $(wildcard $(NDS)/*.h) shim/nds.h host.h
 	@mkdir -p ../bin
@@ -16,6 +16,12 @@ clean:
 sim:
 	cc -O2 -I$(NDS) ../nds/tools/host_test.c $(NDS)/engine.c $(NDS)/data.c -lm -o /tmp/spike_sim && /tmp/spike_sim
 .PHONY: clean sim
+
+# 윈도우판 확장 (mingw-w64 크로스 컴파일): make -C native win  →  ../bin/spike.dll
+WIN_OUT := ../bin/spike.dll
+win:
+	x86_64-w64-mingw32-gcc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -shared -static-libgcc -o $(WIN_OUT) $(SRC) -lm
+.PHONY: win
 
 # 공이 손에 붙는지 (접촉 순간 손-공 거리): make -C native contact
 contact:

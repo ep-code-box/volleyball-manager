@@ -26,3 +26,4 @@ nds/gfx/audit/
 
 # PC 판 빌드 결과 (make -C native)
 bin/
+build/

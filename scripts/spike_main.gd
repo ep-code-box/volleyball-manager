@@ -37,6 +37,7 @@ var acc := 0.0
 
 
 func _ready() -> void:
+	get_window().title = "스파이크 매니저"   # 앱 파일 이름은 영문(한글이면 맥 서명이 깨진다), 창 제목만 한글
 	var seed_val := randi()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--scale="):
