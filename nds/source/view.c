@@ -328,7 +328,11 @@ static void anim(int t, int pi, int an, float contact_in) {
 // 엔진의 타점·블로킹 계산은 실제 키 그대로)
 #define BODY_SCALE 1.12f
 #define BODY_M(p) ((p)->height / 100.0f * BODY_SCALE)
-static float tex_m(const Player *p) { return BODY_M(p) / SPR_STAND_H; }
+// 텍셀 → 화면 크기 기준 (2026-11-26 "경기장이 커진 것 같아"): 머리 모양 4세트는 첫 칸(서 있는 그림)이 96~102텍셀로
+// 예전 세트(88)보다 커서, 그 키로 나눠 그리니 선수가 예전의 87% 로 작아지고 코트가 넓어 보였다.
+// 세트와 상관없이 예전 텍셀 크기(88)로 고정한다 — 손·점프·그리기가 모두 이 값을 쓴다
+#define SPR_REF_H 88.0f
+static float tex_m(const Player *p) { return BODY_M(p) / SPR_REF_H; }
 
 // 공을 만지는 순간 보이는 프레임 (접촉 시각 0 이전의 마지막 키)
 static int contact_frame(int an) {
@@ -1479,7 +1483,7 @@ static void draw_player(int t, int pi) {
     float jy = st->jt >= 0 ? sinf(st->jt / JUMP_DUR * 3.14159f) * st->jh : 0;
     V3 f = jy > 0 ? proj(v3(st->pos.x, jy, st->pos.z)) : foot_p[t][pi];
     float hgt = BODY_M(d) * f.z;
-    float s = hgt / SPR_STAND_H;
+    float s = hgt / SPR_REF_H;
     // 떨림 막기 (2026-11-26 "엔진 정밀도"): DS 3D 는 꼭짓점을 화면 픽셀에 맞춘다. 네 모서리가 따로 반올림되면
     // 폭·높이가 프레임마다 ±1픽셀 바뀌어 그림이 숨 쉬듯 떨렸다 → 폭을 정수로 정하고(0.6픽셀 넘게 변할 때만 갱신),
     // 높이도 정수, 위치는 왼쪽 위 한 점만 반올림한다
