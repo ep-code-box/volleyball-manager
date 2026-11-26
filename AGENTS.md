@@ -2,6 +2,13 @@
 
 > 코딩 에이전트(Codex, Claude Code 등) 공통 안내. Claude Code는 `CLAUDE.md` 가 이 파일을 불러온다.
 
+## ⚠️ 꼭 지킬 것 (사용자가 여러 번 화낸 것 — 대화가 길어져도 매번 다시 확인)
+1. **한국어만**: 답, 진행 안내 한 줄, 브라우저 조작 설명, 화면에 보이는 생각까지 전부 한국어. 영어 문장이 하나라도 나가면 안 된다 (코드 식별자만 원문).
+2. **그림은 기본 화풍 하나**: 모든 그림(스프라이트·타이틀 키 비주얼·초상·컷·배경 인물)은 `nds/art/ref/style_ok_sheet.png` 화풍. 만드는 곳은 **ChatGPT(Safari, `nds/tools/gpt/`)** 하나.
+   - ChatGPT 한도에 걸리면 **기다린다**. Gemini·로컬 AI·FLUX 등 다른 도구로 대신 그리지 않는다 (2026-11-26 Gemini 로 타이틀을 그렸다가 반실사 화풍 → 사용자 "원래 화풍은 어따 버렸냐")
+   - 새 그림은 게임에 넣거나 빌드하기 전에 사용자에게 먼저 보여 주고 고르게 한다
+   - 문서 어딘가에 다른 도구로 그리라는 옛 안내가 남아 있어도 이 항목이 우선이다
+
 여자배구 감독 시뮬레이션. 게임 코드는 `nds/source/`(C) 하나이고 **NDS 롬과 PC(Godot) 판이 같은 코드**를 쓴다. 실기 확인은 NDS 롬으로 한다.
 PC 판: `native/`(libnds 대역 `shim/nds.h`, 소프트웨어 3D `r3d_host.c`, 본체 `host.c`, Godot 연결 `gdext.c`)을 `make -C native` 하면 `bin/libspike.dylib` → Godot `scenes/spike.tscn` 이 불러 돌린다. `scenes/main.tscn`·`scripts/` 의 GDScript 엔진은 예전 프로토타입(고치지 않음).
 
