@@ -235,8 +235,31 @@ def classify(rgb, fg, body_top, body_bot):
         d = ((rgb.astype(np.float32)[..., None, :] - cs[None, None]) ** 2).sum(-1)
         res = np.zeros((h, w), np.uint8)
         res[fg] = ls[d.argmin(-1)][fg]
-        # 검정 덩어리 중 아래쪽(무릎 근처) 떨어진 것 = 무릎 보호대
         from scipy import ndimage
+        # 검은 머리 ↔ 반바지 검정 가르기 (2026-11-26 사용자 "머리털"·"살색점"): 아주 검은 머리는 반바지 검정(9)에 더 가까워
+        # 포니테일 절반이 9번이 됐고 게임에서 팀 반바지색으로 얼룩졌다. 원본에서 머리는 더 밝고 붉은 기(밝기 61~75, R-B +7~13),
+        # 검정 천(반바지·무릎)은 더 어둡고 중립(밝기 ~49, R-B +1~6). 확실한 칸만 씨앗으로 잡고, 애매한 칸은 이어진 쪽에서
+        # 먼저 닿는 편을 따른다 (색만으로 칸마다 정하면 점박이, 위치만으로 정하면 자세마다 예외가 생겼다)
+        rb = rgb[..., 0].astype(np.int16) - rgb[..., 2]
+        vv = rgb.max(axis=2)
+        dk = fg & np.isin(res, (4, 9))
+        Hs = dk & (vv >= 62) & (rb >= 9)
+        Bs = dk & (vv <= 46) & (rb <= 4)
+        if Hs.any() and Bs.any():
+            free = dk & ~Hs & ~Bs
+            st8 = np.ones((3, 3), bool)
+            for _ in range(400):
+                gh = ndimage.binary_dilation(Hs, st8) & free
+                gb = ndimage.binary_dilation(Bs, st8) & free
+                tie = gh & gb
+                gh &= ~tie; gb &= ~tie
+                free &= ~tie   # 같은 걸음에 둘 다 닿은 칸은 원래 분류 그대로
+                if not (gh.any() or gb.any()):
+                    break
+                Hs |= gh; Bs |= gb; free &= ~(gh | gb)
+            res[Hs] = 4
+            res[Bs] = 9
+        # 검정 덩어리 중 아래쪽(무릎 근처) 떨어진 것 = 무릎 보호대
         lab, nl = ndimage.label(res == 9)
         for i in range(1, nl + 1):
             m = lab == i

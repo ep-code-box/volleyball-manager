@@ -364,6 +364,18 @@ def despeckle(im, al):
                 a[m] = to
     fix_blobs([8, 12, 13, 15], [4, 5, 1, 14], 4, 60)
     fix_blobs([6, 7], [2, 3, 1], 3, 40)
+    # 머리카락 속 살색 점 (머리끝·광택이 피부색으로 잡힌 것) → 머리 그늘색 (2026-11-26 사용자 "살색점")
+    fix_blobs([2, 3], [4, 5, 1, 14], 5, 14)
+    # 머리와 배경 경계의 살색 점(검은 머리와 밝은 배경 사이 중간색): 불투명 이웃의 절반 이상이 머리카락이면 머리 그늘색
+    for _ in range(3):
+        hm = np.isin(a, (4, 5)).astype(np.int16); om = (a > 0).astype(np.int16)
+        k3 = np.ones((3, 3), np.int16)
+        hn = ndimage.convolve(hm, k3, mode="constant") - hm
+        on = ndimage.convolve(om, k3, mode="constant") - om
+        t = np.isin(a, (2, 3)) & (hn * 2 >= on) & (hn >= 2) & ~keep
+        if not t.any():
+            break
+        a[t] = 5
     # 5) 밝은색/그늘색 점박이 다듬기 (2026-11-26 "스프라이트 지저분"): 원본 팔꿈치·주름 선이 피부 그늘 1픽셀 줄로 남아
     #    팔이 문신처럼 얼룩져 보였다. 몸 안쪽(실루엣 가장자리 아님)의 1픽셀 폭 그늘 줄·외톨이 점을 밝은색으로
     inner4 = op.copy()
@@ -378,6 +390,23 @@ def despeckle(im, al):
             only = ndimage.uniform_filter((op & ~part).astype(np.float32), 3) == 0   # 둘레 3×3 에 다른 부위가 없음 (팔처럼 가는 곳 포함)
             flip = thin & inner4 & ~keep & (other >= 3) & only | (m & inner4 & ~keep & (other >= 7))
             a[flip] = o_
+    # 6) 실루엣 테두리 정리 (2026-11-26 "끝에 픽셀 정리 안 됐어"): 위의 점 정리는 '실루엣 가장자리 점은 외곽선'이라 두어서
+    #    테두리에 흰·회색(배경과 섞인 색)·피부 그늘·검정 점이 프레임당 ~47개 남았다.
+    #    - 이웃이 하나뿐인 삐죽 튀어나온 칸은 지운다
+    #    - 둘레(불투명 8칸)에 같은 색이 1칸 이하인 테두리 칸은 둘레에서 가장 많은 색으로 (신발처럼 흰색이 모인 곳은 둘레도 흰색이라 남는다)
+    for _ in range(2):
+        opq = al >= 1
+        nbn = ndimage.convolve(opq.astype(np.int16), np.ones((3, 3), np.int16), mode="constant") - opq
+        spur = opq & (nbn <= 1)
+        a[spur] = 0; al[spur] = 0; opq &= ~spur
+        edge = opq & ~ndimage.binary_erosion(opq)
+        out = a.copy()
+        for y, x in zip(*np.nonzero(edge & ~keep)):
+            nb = [a[y + dy, x + dx] for dy in (-1, 0, 1) for dx in (-1, 0, 1)
+                  if (dy or dx) and 0 <= y + dy < H and 0 <= x + dx < W and opq[y + dy, x + dx]]
+            if nb and nb.count(a[y, x]) <= 1:
+                out[y, x] = np.bincount(nb).argmax()
+        a = out
     res = Image.new("P", im.size, 0)
     res.putdata(a.ravel().astype(np.uint8).tolist())
     return res, al
