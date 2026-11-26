@@ -37,3 +37,4 @@ bool view_deciding(void);
 bool view_over(void);
 void view_debug_cut(void);   // 시험용: 스파이크 컷신 바로 재생 (L+SELECT)
 void view_contact_stats(int *n, float *dx, float *dy, float *mx, int *badf);   // 접촉 순간 손-공 거리 (검사용)
+void view_contact_stats2(float *dz, int *moving);   // 접촉 순간 깊이 어긋남 평균, 아직 달리던 접촉 수

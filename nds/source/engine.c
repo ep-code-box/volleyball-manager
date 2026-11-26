@@ -96,6 +96,13 @@ static int pos_of(Match *m, int team, int pi) {
 }
 
 static V2 home_of(Match *m, int team, int pi) { return BASE[pos_of(m, team, pi)]; }
+// 공격을 받을 때 서는 수비 자리: 후위는 기본 자리, 블로킹에 안 뜬 전위는 네트에서 3.2m 로 물러나 페인트·연타를 받는다
+// (예전엔 전위가 네트에 붙은 기본 자리 그대로 계산돼 '가장 가까운 수비수'가 엉뚱하게 골라졌다)
+static V3 def_spot(Match *m, int team, int pos) {
+    V2 b = BASE[pos];
+    if (pos >= 2 && pos <= 4) b.x = 3.2f;
+    return match_world(team, b.x, b.y, 0);
+}
 
 static bool has_habit(const Player *p, int h) { return (p->habits >> h) & 1; }
 
@@ -162,7 +169,10 @@ static void end_rally(Match *m, int w, const char *summary) {
     snprintf(m->cur->summary, sizeof(m->cur->summary), "%s", summary);
 }
 
-static int quality(float x) { return x >= 45 ? 3 : (x >= 30 ? 2 : 1); }
+// 리시브·디그 품질 0(엉망) ~ 1(세터 머리 위로 정확히). 예전엔 3단계(나쁨·보통·좋음)뿐이라 같은 단계 안에서는 토스 위치·품질이 같았다
+// (2026-11-26 "엔진 정밀도"). 3단계는 공격수·세트플레이 고르기 같은 갈래에만 쓴다 (경계는 예전과 같은 45·30)
+static float qualf(float x) { return clampf((x - 15.0f) / 45.0f, 0, 1); }
+static int qstep(float qf) { return qf >= 0.6667f ? 3 : (qf >= 0.3333f ? 2 : 1); }
 
 static void score_mood(Match *m, int t, const Player *scorer) {
     if (!(scorer->traits & TR_MOOD)) return;
@@ -445,7 +455,7 @@ static int nearest(Match *m, int team, V3 p, const int *ex, int nex) {
     for (int pos = 1; pos <= 6; pos++) {
         int pi = m->court[team][pos];
         if (in_list(ex, nex, pi)) continue;
-        float d = dist3(match_world(team, BASE[pos].x, BASE[pos].y, 0), p);
+        float d = dist3(def_spot(m, team, pos), p);
         if (d < bd) { bd = d; best = pi; }
     }
     return best;
@@ -460,7 +470,7 @@ static float avg_dig(Match *m, int team) {
 
 // ─────────────────────────────── 랠리
 
-static void rally_loop(Match *m, int team, int toucher, int q, int first_kind);
+static void rally_loop(Match *m, int team, int toucher, float qf, int first_kind);
 
 void match_sim_rally(Match *m, Rally *r) {
     memset(r, 0, sizeof(*r));
@@ -592,21 +602,23 @@ void match_sim_rally(Match *m, Rally *r) {
     sp->last_serve = 3;
     Beat *sb = beat(m, BK_SERVE, s, server, match_world(rv, spot.x, spot.y, 0.7f), dur, peak, stxt);
     sb->has_from = true; sb->from = contact; sb->wobble = wob;
-    int q = quality(Rr * 0.6f - S * 0.35f - risk * 6.0f + randf() * 50.0f - (zone == Z_SEAM ? 6.0f : 0.0f));
+    float qf = qualf(Rr * 0.6f - S * 0.35f - risk * 6.0f + randf() * 50.0f - (zone == Z_SEAM ? 6.0f : 0.0f));
+    int q = qstep(qf);
     if (q == 3) rp->st_rcv_good++;
     else if (q == 1 && targeted) { snprintf(buf, sizeof(buf), "%s 리시브를 흔들었다", rp->name); order_hit(m, s, O_SERVE_TARGET, buf); }
     player_spend(rp, 0.6f, T(rv)->staff[A_STAMINA]);
     if (zone == Z_SHORT && (rp->pos == POS_OH || rp->pos == POS_OP)) m->avoid = receiver;   // 짧은 서브 받은 공격수는 준비가 늦다
-    rally_loop(m, rv, receiver, q, BK_PASS);
+    rally_loop(m, rv, receiver, qf, BK_PASS);
 }
 
-static void rally_loop(Match *m, int team, int toucher, int q, int first_kind) {
-    int att = team, touch = toucher, quality_ = q;
+static void rally_loop(Match *m, int team, int toucher, float qf, int first_kind) {
+    int att = team, touch = toucher, quality_;
     float dig_hl = 0;
     char dig_txt[60] = "";
     char buf[80];
     for (int ex = 0; ex < 40; ex++) {
         m->cur->exchanges = ex;
+        quality_ = qstep(qf);
         int def = 1 - att;
         Player *tp = P(att, touch);
         int setter = setter_for(m, att, touch);
@@ -615,25 +627,29 @@ static void rally_loop(Match *m, int team, int toucher, int q, int first_kind) {
 
         // 1) 첫 터치 (리시브/디그) → 세터 쪽으로
         V2 st = SET_SPOT;
-        if (quality_ == 2) { st.x += randf_range(0.3f, 1.4f); st.y += randf_range(-1, 1); }
-        else if (quality_ == 1) { st.x += randf_range(1.8f, 3.4f); st.y += randf_range(-1, 3); }
+        {   // 품질이 나쁠수록 네트에서 멀고 옆으로 벗어난다 (평균: 품질 0.9 → 0.1m, 0.5 → 1.1m, 0.15 → 2.6m)
+            float miss = 1.0f - qf;
+            st.x += 3.4f * powf(miss, 1.6f) * randf_range(0.65f, 1.35f);
+            st.y += randf_range(-1, 1) * miss * 1.4f + miss * miss * 1.2f;
+        }
         V3 set_pos = match_world(att, st.x, st.y, 2.5f);
         char t1[60] = "";
         if (dig_txt[0]) snprintf(t1, sizeof(t1), "%s", dig_txt);
         else if (first_kind == BK_PASS && quality_ == 1) snprintf(t1, sizeof(t1), "%s 리시브가 흔들립니다", tp->name);
         else if (first_kind == BK_DIG && quality_ >= 2) snprintf(t1, sizeof(t1), "%s 디그!", tp->name);
         dig_txt[0] = 0;
-        Beat *fb = beat(m, first_kind, att, touch, set_pos, quality_ >= 2 ? 0.95f : 1.15f, quality_ >= 2 ? 4.6f : 5.6f, t1);
+        float qhi = clampf((qf - 0.2f) / 0.3f, 0, 1);   // 나쁜 공은 높고 길게 띄워 올린다
+        Beat *fb = beat(m, first_kind, att, touch, set_pos, 1.15f - 0.2f * qhi, 5.6f - 1.0f * qhi, t1);
         if (dig_hl > 0) { mark_hl(m, fb, HL_DIG, dig_hl); dig_hl = 0; }
         player_spend(spp, 0.5f, sbon);
 
         // 1-b) 찬스볼
-        if (quality_ == 1 && randf() < 0.32f - R(m, att, setter, A_SETTING) * 0.0015f) {
+        if (qf < 0.3333f && randf() < (0.32f - R(m, att, setter, A_SETTING) * 0.0015f) * minf(1.0f, (0.3333f - qf) / 0.3333f * 1.6f)) {
             int recv = pick_digger(m, def, NULL, 0, false);
             V2 dh = home_of(m, def, recv);
             V3 fp = match_world(def, clampf(dh.x + randf_range(-1, 1), 3.5f, 8.0f), clampf(dh.y + randf_range(-1, 1), 0.8f, 8.2f), 0.7f);
             beat(m, BK_FREE, att, setter, fp, 1.25f, 5.6f, "찬스볼");
-            att = def; touch = recv; quality_ = 3; first_kind = BK_PASS; m->avoid = -1;
+            att = def; touch = recv; qf = randf_range(0.75f, 0.95f); first_kind = BK_PASS; m->avoid = -1;
             continue;
         }
 
@@ -644,7 +660,7 @@ static void rally_loop(Match *m, int team, int toucher, int q, int first_kind) {
         int play = pick_play(m, att, hkind, quality_);
         Player *hp = P(att, hitter);
         float set_r = R(m, att, setter, A_SETTING);
-        float sq = clampf((quality_ * 25.0f + set_r * 0.4f + randf() * 20.0f - 50.0f) / 80.0f, 0, 1);
+        float sq = clampf((25.0f + qf * 55.0f + set_r * 0.4f + randf() * 20.0f - 50.0f) / 80.0f, 0, 1);
         if (play == PL_FAST_OPEN || play == PL_FAST_RIGHT || play == PL_MOVE) sq = clampf(sq - (100.0f - set_r) * 0.002f, 0, 1);   // 빠른 토스는 세터 실력을 더 탄다
         V3 spot = ATTACK_SPOT[hkind];
         if (play == PL_B) spot.y = 5.7f;          // B퀵: 세터에서 조금 떨어진 앞
@@ -661,7 +677,7 @@ static void rally_loop(Match *m, int team, int toucher, int q, int first_kind) {
             if (play == PL_FAST_OPEN || play == PL_FAST_RIGHT) { sdur = 0.72f; speak = 4.0f; }
             else if (play == PL_TIME) { sdur = 0.7f; speak = 4.2f; }
             else if (play == PL_MOVE || play == PL_B) sdur += 0.08f;
-            if (quality_ == 1) sdur += 0.15f;
+            sdur += 0.15f * clampf((0.4f - qf) / 0.3f, 0, 1);   // 흔들린 공에서는 토스가 늦다
             char stxt[60];
             snprintf(stxt, sizeof(stxt), "%s 토스, %s %s", P(att, setter)->name, hp->name, PLAY_NAME[play]);
             Beat *sb2 = beat(m, BK_SET, att, setter, contact, sdur, speak, stxt);
@@ -704,6 +720,10 @@ static void rally_loop(Match *m, int team, int toucher, int q, int first_kind) {
         if (hkind == AK_DUMP) A -= 12;
         else if (hkind == AK_PIPE || hkind == AK_BACK) A -= 4;
         if (hp->lefty && (hkind == AK_RIGHT || hkind == AK_BACK)) A += 4;
+        // 감독 지시 효과는 확률을 계산하기 전에 (2026-11-26: 확률 계산 뒤에 더해져 득점·범실 확률에 전혀 반영되지 않았다)
+        if (fed) A += 12;
+        if (focus_order) B += 12;
+        if (ord(m, att, O_TEMPO) && (hkind == AK_QUICK || hkind == AK_PIPE)) A += 10;
         float D = avg_dig(m, def);
         float tech = R(m, att, hitter, A_TECHNIQUE);
         ShotPick sh = pick_shot(m, hp, nb, sq, hkind, ex);
@@ -724,6 +744,9 @@ static void rally_loop(Match *m, int team, int toucher, int q, int first_kind) {
             snprintf(atxt, sizeof(atxt), "%s %s", hp->name, sh.dir == 1 ? "크로스" : "직선");
         else snprintf(atxt, sizeof(atxt), "%s %s", hp->name, PLAY_NAME[play]);
         V3 target = attack_target(def, contact, sh.shot, sh.dir, hkind);
+        // 공이 떨어질 곳과 가장 가까운 수비수(블로커 제외)의 수비 자리 거리: 빈 곳일수록 득점, 정면이면 디그
+        int cov = nearest(m, def, target, blockers, nb);
+        float cov_gap = cov >= 0 ? dist3(def_spot(m, def, pos_of(m, def, cov)), target) : 4.0f;
 
         float p_err, p_stuff, p_touch, p_kill;
         if (sh.shot == SH_ROLL) { p_err = 0.04f; p_stuff = 0.03f; p_touch = 0.05f; p_kill = clampf(0.22f + (tech - D) * 0.004f + (nb - 1) * 0.04f, 0.1f, 0.45f); }
@@ -739,11 +762,9 @@ static void rally_loop(Match *m, int team, int toucher, int q, int first_kind) {
             p_touch = 0.1f + (nb - 1) * 0.03f;
             p_kill = clampf(0.29f + (A - B) * 0.005f + (A - D) * 0.002f + sq * 0.08f, 0.15f, 0.6f);
         }
+        if (sh.shot != SH_TOOL) p_kill = clampf(p_kill + clampf((cov_gap - 1.8f) * 0.05f, -0.07f, 0.10f), 0.05f, 0.7f);
         if (read_it) p_kill -= 0.08f;
         if (atk_counter) p_kill -= 0.12f;
-        if (fed) A += 12;
-        if (focus_order) B += 12;
-        if (ord(m, att, O_TEMPO) && (hkind == AK_QUICK || hkind == AK_PIPE)) A += 10;
         if (ex >= 6) p_kill += 0.1f;
         V3 bc = v3((def ^ match_swap) == 1 ? 0.25f : -0.25f, NET_H + 0.7f, contact.z);
         float adur = hkind == AK_DUMP ? 0.6f : 0.32f, apeak = hkind == AK_DUMP ? 3.0f : 0.0f;
@@ -847,7 +868,7 @@ static void rally_loop(Match *m, int team, int toucher, int q, int first_kind) {
             SET_BLK(ab2);
             beat(m, BK_TOUCH, def, blockers[0], v3(target.x, 0.6f, target.z), 0.65f, 3.8f, "블로킹 터치");
             P(def, digger)->st_dig++;
-            att = def; touch = digger; quality_ = randf() < 0.6f ? 3 : 2; first_kind = BK_DIG;
+            att = def; touch = digger; qf = randf_range(0.5f, 0.95f); first_kind = BK_DIG;
             continue;
         }
 
@@ -861,7 +882,9 @@ static void rally_loop(Match *m, int team, int toucher, int q, int first_kind) {
         float heat = sh.shot == SH_POWER ? A : tech * 0.7f;
         if (read_it) { heat -= 12; snprintf(dig_txt, sizeof(dig_txt), "%s, 코스를 읽었다!", dp->name); }
         if (ord(m, def, O_DIG_UP)) heat -= 6;
-        int dq = quality(R(m, def, dg, A_DIG) * 0.6f - heat * 0.3f + randf() * 50.0f - 8.0f);
+        heat += maxf(0, cov_gap - 1.0f) * 7.0f;   // 수비 자리에서 멀리 떨어진 공은 몸을 날려야 한다
+        float dqf = qualf(R(m, def, dg, A_DIG) * 0.6f - heat * 0.3f + randf() * 50.0f - 8.0f);
+        int dq = qstep(dqf);
         dp->st_dig++;
         player_spend(dp, 0.8f, T(def)->staff[A_STAMINA]);
         if (sh.shot == SH_POWER && A >= 85 && dp->a[A_DIG] >= 78 && dq >= 2) { dig_hl = 3.0f + randf() * 1.6f; player_add_conf(dp, 0.06f); }
@@ -870,7 +893,7 @@ static void rally_loop(Match *m, int team, int toucher, int q, int first_kind) {
             order_hit(m, def, O_COUNTER, buf);
             dig_hl = maxf(dig_hl, 4.6f);
         }
-        att = def; touch = dg; quality_ = dq; first_kind = BK_DIG;
+        att = def; touch = dg; qf = dqf; first_kind = BK_DIG;
     }
     end_rally(m, att, "랠리 종료");
 }

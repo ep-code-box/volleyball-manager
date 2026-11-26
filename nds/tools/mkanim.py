@@ -174,6 +174,7 @@ STYLE3_COLORS = [
     ((41, 41, 49), 9), ((51, 48, 57), 9), ((31, 31, 36), 9),                              # 하의·보호대·상의 검정
     ((253, 252, 252), 12), ((193, 186, 188), 12), ((167, 160, 163), 12), ((141, 134, 138), 12), ((121, 110, 116), 12),  # 흰 소매·보호대·양말·신발
 ]
+FOOT_FAR = 0.72  # STYLE3: 머리 중심에서 (가장 먼 몸 점 거리 × 이것) 이상 떨어진 흰 조각만 양말·신발
 STYLE2 = False   # True: 통일 화풍(2026-11-25, 빨강·검정 투톤 상의·광택 머리) 추가 규칙 — convert_images(key 가 "u" 로 시작)
 
 
@@ -242,6 +243,39 @@ def classify(rgb, fg, body_top, body_bot):
             yy = np.nonzero(m)[0]
             if yy.mean() > body_top + (body_bot - body_top) * 0.58 and m.sum() < 0.04 * fg.sum():
                 res[m] = 11
+        # 흰색(12)은 발(양말·신발)만 남긴다 (2026-11-26 "스프라이트 지저분"): 원본 가장자리의 피부+흰 배경 섞인 색,
+        # 피부 하이라이트, 손목 밴드가 모두 흰색=신발로 잡혀 팔·손 둘레에 흰/회색 점이 프레임마다 11~15조각 붙었다.
+        # 발은 어떤 자세에서도 머리에서 가장 멀다(머리→발 > 머리→손) → 머리 중심에서 먼 조각만 발로 본다
+        hair = res == 4
+        hy0, hx0 = (np.nonzero(hair)[0].mean(), np.nonzero(hair)[1].mean()) if hair.any() else (body_top, w / 2)
+        fy, fx = np.nonzero(fg)
+        dmax = np.sqrt((fy - hy0) ** 2 + (fx - hx0) ** 2).max() if len(fy) else 1
+        lab, nl = ndimage.label(res == 12, structure=np.ones((3, 3)))
+        foot = np.zeros(res.shape, bool)
+        for i in range(1, nl + 1):
+            my, mx_ = np.nonzero(lab == i)
+            if len(my) >= 6 and np.sqrt((my - hy0) ** 2 + (mx_ - hx0) ** 2).max() >= FOOT_FAR * dmax:
+                foot |= lab == i
+        stray = (res == 12) & ~foot
+        # 상의색(6)이 다리 쪽(머리에서 먼 곳)에 따로 떨어져 있으면 상의가 아니다: 신발 빨간 밑창·다리 그늘이 분홍 얼룩으로 남았다
+        lab6, n6 = ndimage.label(res == 6, structure=np.ones((3, 3)))
+        for i in range(1, n6 + 1):
+            my, mx_ = np.nonzero(lab6 == i)
+            if len(my) < 0.04 * fg.sum() and np.sqrt((my.mean() - hy0) ** 2 + (mx_.mean() - hx0) ** 2) >= 0.58 * dmax:
+                stray |= lab6 == i
+        for _ in range(8):   # 둘레에서 가장 많은 부위로 흡수 (안쪽으로 몇 번에 걸쳐)
+            if not stray.any():
+                break
+            best, bestc = np.zeros_like(res), np.zeros(res.shape, np.float32)
+            for lab_ in (2, 4, 6, 9, 11):
+                c = ndimage.uniform_filter(((res == lab_) & ~stray).astype(np.float32), 5)   # 흡수될 칸 자신은 세지 않는다
+                upd = c > bestc
+                best[upd] = lab_
+                bestc[upd] = c[upd]
+            take = stray & (bestc > 0)
+            res[take] = best[take]
+            stray &= ~take
+        res[stray] = 2
         return res
     if XLMODE and STYLE2:
         # 빨간 상의: 밝은 부분은 채도가 낮아져(0.3~) 회색·피부로 잘못 잡혔다. 피부는 주황빛(색상 6~40도), 상의는 330~360·0~6도

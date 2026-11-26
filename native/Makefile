@@ -21,3 +21,9 @@ sim:
 contact:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -arch arm64 -o /tmp/spike_contact $(filter-out gdext.c,$(SRC)) contact_test.c -lm && /tmp/spike_contact
 .PHONY: contact
+
+# 시뮬레이션 통계 (엔진만, 화면 없음): make -C native stats [N=300]
+N ?= 300
+stats:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -arch arm64 -o /tmp/spike_stats $(NDS)/engine.c $(NDS)/data.c sim_stats.c -lm && /tmp/spike_stats $(N)
+.PHONY: stats

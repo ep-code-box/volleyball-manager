@@ -299,6 +299,23 @@ def despeckle(im, al):
                 out[y, x] = SHADE.get(int(np.bincount(nb).argmax()), int(np.bincount(nb).argmax()))
         a = out
     a[(a == 1) & op & ~keep] = 14
+    # 0b) 1픽셀 틈 메우기 (2026-11-26 "스프라이트 지저분"): 원본(512×768)이 흐려 먼 쪽 팔의 테두리가 끊기고,
+    #     배경 판정이 그 틈으로 팔 안쪽 하이라이트까지 번져 지웠다 → 팔이 테두리+홈 무늬(문신처럼)로 보였다.
+    #     좌우 또는 위아래 양쪽이 몸인 투명 칸을 둘레 다수 색으로 채운다
+    for _ in range(3):
+        L_ = np.zeros_like(op); R_ = np.zeros_like(op); U_ = np.zeros_like(op); D_ = np.zeros_like(op)
+        L_[:, 1:] = op[:, :-1]; R_[:, :-1] = op[:, 1:]; U_[1:, :] = op[:-1, :]; D_[:-1, :] = op[1:, :]
+        slit = ~op & ((L_ & R_) | (U_ & D_))
+        if not slit.any():
+            break
+        out = a.copy()
+        for y, x in zip(*np.nonzero(slit)):
+            nb = [a[y + dy, x + dx] for dy in (-1, 0, 1) for dx in (-1, 0, 1)
+                  if (dy or dx) and 0 <= y + dy < H and 0 <= x + dx < W and op[y + dy, x + dx]]
+            out[y, x] = np.bincount(nb).argmax()
+        a = out
+        al[slit] = 7
+        op |= slit
     # 1) 작은 구멍
     lt, nt = ndimage.label(~op)
     edge = set(np.unique(np.concatenate([lt[0], lt[-1], lt[:, 0], lt[:, -1]])).tolist())
@@ -347,6 +364,20 @@ def despeckle(im, al):
                 a[m] = to
     fix_blobs([8, 12, 13, 15], [4, 5, 1, 14], 4, 60)
     fix_blobs([6, 7], [2, 3, 1], 3, 40)
+    # 5) 밝은색/그늘색 점박이 다듬기 (2026-11-26 "스프라이트 지저분"): 원본 팔꿈치·주름 선이 피부 그늘 1픽셀 줄로 남아
+    #    팔이 문신처럼 얼룩져 보였다. 몸 안쪽(실루엣 가장자리 아님)의 1픽셀 폭 그늘 줄·외톨이 점을 밝은색으로
+    inner4 = op.copy()
+    inner4[1:, :] &= op[:-1, :]; inner4[:-1, :] &= op[1:, :]; inner4[:, 1:] &= op[:, :-1]; inner4[:, :-1] &= op[:, 1:]
+    for lt_, dk_ in ((2, 3), (4, 5), (6, 7), (9, 10)):
+        part = (a == lt_) | (a == dk_)
+        for v_, o_ in ((dk_, lt_), (lt_, dk_)):
+            m = a == v_
+            thin = m & ~ndimage.binary_opening(m, structure=np.ones((2, 2)))
+            # 둘레 8칸이 대부분 같은 부위의 다른 단계일 때만 (다른 부위와의 경계선은 둔다)
+            other = ndimage.uniform_filter((a == o_).astype(np.float32), 3) * 9
+            only = ndimage.uniform_filter((op & ~part).astype(np.float32), 3) == 0   # 둘레 3×3 에 다른 부위가 없음 (팔처럼 가는 곳 포함)
+            flip = thin & inner4 & ~keep & (other >= 3) & only | (m & inner4 & ~keep & (other >= 7))
+            a[flip] = o_
     res = Image.new("P", im.size, 0)
     res.putdata(a.ravel().astype(np.uint8).tolist())
     return res, al
