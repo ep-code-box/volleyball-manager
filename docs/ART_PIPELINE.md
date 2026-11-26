@@ -2,21 +2,27 @@
 
 > 이 문서는 **도구와 만드는 법**만 적는다. 규격·제약·검사는 `SPRITE_SPEC.md`, 화풍 맞추기와 색 토큰은 `STYLE_GUIDE.md`, 필요한 자세 목록은 `POSE_CATALOG.md`.
 
-## 지금 쓰는 길 (2026-11-25)
+## 지금 쓰는 길 (2026-11-26)
 
 | 무엇 | 도구 | 결과 위치 → 변환 |
 |---|---|---|
-| 선수 동작 그림 | 로컬 Illustrious-XL + 배구 유니폼 LoRA 0.8 + Sprite sheet generator 2 0.4 (`~/Code/sd15-test`, diffusers). 자세는 밑그림(Gemini 8등신 자세 그림·GIF 프레임)으로 img2img (`night2.py`) | `nds/art/xl/<프레임>.png` → `tools/mksprite.py` |
-| 자세 밑그림·동작 영상 | Gemini (크롬, 사용자 계정): 기준 캐릭터 + 자세 → 정지 그림 시트·GIF | `nds/art/gemini2/` |
-| 몸 크기 측정 | `tools/bodylen.py` (sd15-test venv, OpenPose) | `art/xl/body_size.json` → `mksprite.py` 가 맞춤 |
-| 팔다리 결함 검사 | `~/Code/sd15-test/qc.py` (OpenPose) | |
+| 선수 동작 그림 (기본 70프레임) | **ChatGPT (사파리, 한 대화)**: 메인 화풍 설정화 + 자세 한 장씩·주기 동작은 가로 띠 한 장 (`tools/gpt/gpt_queue.sh`, 규칙은 `tools/gpt/README.md`) | `nds/art/gpt/<프레임>.png` |
+| 머리 모양 세트 4종 | **모음 시트 편집**: 동작 16개 4×4 시트(`art/hair/sheets/g*.png`) + 머리 견본(`hair<번호>.png`)을 ChatGPT 에 같이 첨부 → 16명 머리만 바꿈. 시트마다 **새 대화** (앞 그림을 섞어 그린다) (`tools/gpt/hairsheet_queue.sh`) | `~/Downloads/gpt_images/hairsheets/g<시트>_h<머리>.png` |
+| 체형 보정 | 같은 시트를 다시 첨부해 체형만 (글래머러스·건강한 선수 체형, 노출 그대로) (`tools/gpt/bodysheet_queue.sh`) | `~/Downloads/gpt_images/bodysheets/` |
+| 시트 검사 | `tools/hairsheet_check.py` — 칸마다 피부·유니폼 모양을 원본과 비교, 다른 시트 동작을 그렸거나 3칸 이상 어긋나면 `_다시/` 로 → 큐가 다시 요청 | |
+| 칸 자르기 | `SHEETS=<폴더> python3 tools/hairsplit.py` | `art/gpt_h0`~`gpt_h3` (0 단발 1 짧은 포니테일 2 똥머리 3 긴 포니테일 = 엔진 `hair_style`) |
+| 몸 크기 측정 | `tools/bodylen.py art/gpt_h<번호>` (sd15-test venv, OpenPose) | 각 폴더 `body_size.json` |
+| 스프라이트 변환 | `SPRITE_SETS=gpt_h0,gpt_h1,gpt_h2,gpt_h3 python3 tools/mksprite.py` (세트 4개를 이어 붙임, 선수는 자기 머리 세트를 쓴다 `view.c hair_frame`) | `source/sprite_data.*` |
+| 움직임 참고 GIF | Gemini 일반 대화 (동영상 도구 X) `tools/gpt/gemini_queue.sh` — 머리 편집 같은 여러 명 편집은 못 한다 | `~/Downloads/gemini_gifs/` |
 | 인물 초상 | mflux FLUX.2 klein (아래 "인물 얼굴 컷") | `nds/portraits/raw/` → `tools/mkportrait.py` |
 | 배경 | Gemini 또는 로컬 XL (채색 프롬프트) | `nds/art/src/bg_*.png` → `tools/mkbg.py` |
 | UI 틀·버튼 | mflux FLUX.2 klein | `nds/art/ui/` → `tools/mkui.py` |
 | 로고 | Black Han Sans(OFL) 렌더 | `tools/mklogo.py` |
 
-- 변환 뒤 확인 순서는 `SPRITE_SPEC.md` 4절 (선 정리 → 손·공 → 네트 → 두 판 빌드 → 전송)
+- 변환 뒤 확인 순서는 `SPRITE_SPEC.md` 4절 (선 정리 → 손·공 → 네트 → 두 판 빌드 → 전송). 손·공은 `make -C native contact` (선수별 머리 세트 기준)
 - 팔레트 번호(부위별 색 번호)는 `SPRITE_SPEC.md` 2.5절이 기준이다
+- 버린 방법 (11-26): 포니테일을 프로그램으로 지우고 머리 조각을 얹기 — 꼬리가 가리던 어깨·등이 비었다. 한 장씩 머리 편집 70×2 — 사용자 "머리땜에 70장을?"
+- 예약 작업 `gemini-clip-batch`(예전 화풍 Gemini 요청)는 꺼 둠. 화풍 기준을 바꾸면 자동 작업도 같이 끈다
 
 ## (기록) 지나온 방법
 - 2026-11-22 입체 도형 렌더(`render3d.py`, 48×56) → 11-23 Mixamo+Blender 렌더 → 11-24 Gemini GIF 클립 → 11-25 로컬 XL 화풍. 아래는 그 기록이다

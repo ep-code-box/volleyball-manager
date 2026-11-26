@@ -332,9 +332,18 @@ static int contact_frame(int an) {
     return f;
 }
 
+// 헤어 모양별 프레임 세트 (tools/mksprite.py SPRITE_SETS): 선수 hair_style 로 고른다. 손·발 위치도 그 선수 세트 것을 쓴다
+static inline int hair_frame(const Player *d, int fi) {
+#if SPR_SETS > 1
+    return fi + (d->hair_style % SPR_SETS) * FR_COUNT;
+#else
+    (void)d; return fi;
+#endif
+}
+
 // 공과 몸 사이 거리 (m): 접촉 프레임의 실제 손 위치만큼 공보다 뒤에 선다
 static float reach_back(int an, const Player *p) {
-    const SprFrame *fr = &SPR_FRAMES[contact_frame(an)];
+    const SprFrame *fr = &SPR_FRAMES[hair_frame(p, contact_frame(an))];
     return (fr->nx - fr->fx) * tex_m(p);
 }
 
@@ -350,7 +359,7 @@ static float arrive_lead(int an) {
 
 // 접촉 순간 손이 공 높이에 오도록 점프 높이를 정한다
 static float jump_for(int an, const Player *p, float ball_y) {
-    const SprFrame *fr = &SPR_FRAMES[contact_frame(an)];
+    const SprFrame *fr = &SPR_FRAMES[hair_frame(p, contact_frame(an))];
     return clampf(ball_y - (SPR_GROUND - fr->ny) * tex_m(p), 0.2f, 1.15f);
 }
 
@@ -621,7 +630,7 @@ static void start_beat(int i) {
             if (nb->kind == BK_ATTACK && b->to.y > 2.0f) { np->jd = maxf(0, b->dur - 0.34f); jump = np->jh = jump_for(an, npl, b->to.y); }
             if (an == AN_JUMPSET || an == AN_DUMP_TIP || an == AN_DUMP_PUSH) { np->jd = maxf(0, b->dur - 0.3f); jump = np->jh = jump_for(an, npl, b->to.y); }
             // 화면의 공은 실제 손 높이로 들어온다 (점프 높이 한계·자세마다 다른 손 높이 보정)
-            const SprFrame *cf = &SPR_FRAMES[contact_frame(an)];
+            const SprFrame *cf = &SPR_FRAMES[hair_frame(npl, contact_frame(an))];
             if (jump > 0) jump *= sinf(0.34f / JUMP_DUR * 3.14159f);
             b->to.y = jump + (SPR_GROUND - cf->ny) * tex_m(npl);
             anim(nb->team, nb->pi, an, b->dur);
@@ -960,7 +969,8 @@ static void update_setup(float dt) {
     PState *srv = &ps[s][R.server];
     V3 sp = R.serve_pos;
     // 드리블 공은 스프라이트의 실제 손 위치에서 바닥까지 오르내린다
-    const SprFrame *bf = &SPR_FRAMES[FR_BOUNCE];
+    const Player *svp = &M.teams[s].roster[R.server];
+    const SprFrame *bf = &SPR_FRAMES[hair_frame(svp, FR_BOUNCE)];
     float mpt = tex_m(&M.teams[s].roster[R.server]);   // 텍셀당 m
     float fwd = (bf->nx - bf->fx) * mpt * (side(s) == 0 ? 1.0f : -1.0f);
     float hand_y = (SPR_GROUND - bf->ny) * mpt;
@@ -968,7 +978,7 @@ static void update_setup(float dt) {
         // 걷기 그림의 손은 앞뒤로 크게 흔들려 공이 튀어 보인다 → 선수 키에 맞춘 고정 자리 + 걸음에 맞춘 작은 흔들림
         bool fl;
         pick_frame(s, R.server, srv, &fl);
-        const SprFrame *idf = &SPR_FRAMES[FR_IDLE0];
+        const SprFrame *idf = &SPR_FRAMES[hair_frame(svp, FR_IDLE0)];
         float dir = fl ? -1.0f : 1.0f;
         float bob = sinf(srv->dist / 0.35f * 3.14159f) * 0.025f;
         ball = v3(srv->pos.x + dir * (idf->nx - idf->fx) * mpt, (SPR_GROUND - idf->ny) * mpt + bob, srv->pos.z - 0.05f);
@@ -1000,7 +1010,7 @@ static void update_setup(float dt) {
         run_to(s, R.server, stand_for(s, R.server, c, san), tdur * 0.8f);   // 타점이 손에 오게
         const Player *sv = &M.teams[s].roster[R.server];
         float j = style == SV_FLOAT ? 0 : jump_for(san, sv, c.y) * sinf(0.32f / JUMP_DUR * 3.14159f);
-        R.serve_contact.y = j + (SPR_GROUND - SPR_FRAMES[contact_frame(san)].ny) * tex_m(sv);
+        R.serve_contact.y = j + (SPR_GROUND - SPR_FRAMES[hair_frame(sv, contact_frame(san))].ny) * tex_m(sv);
         c = R.serve_contact;
         if (R.nbeats > 0 && R.beats[0].has_from) R.beats[0].from.y = c.y;
     }
@@ -1028,7 +1038,7 @@ static void measure_contact(const Beat *b, const Beat *nb) {
     const Player *pl = &M.teams[nb->team].roster[nb->pi];
     bool flip;
     int fi = pick_frame(nb->team, nb->pi, st, &flip);
-    const SprFrame *fr = &SPR_FRAMES[fi];
+    const SprFrame *fr = &SPR_FRAMES[hair_frame(pl, fi)];
     float m = tex_m(pl), dir = flip ? -1.0f : 1.0f;
     float jy = st->jt >= 0 ? sinf(st->jt / JUMP_DUR * 3.14159f) * st->jh : 0;
     float hx = st->pos.x + dir * (fr->nx - fr->fx) * m, hy = jy + (SPR_GROUND - fr->ny) * m;
@@ -1382,13 +1392,14 @@ static void draw_player(int t, int pi) {
     float s = hgt / SPR_STAND_H;
     bool flip;
     int fi = pick_frame(t, pi, st, &flip);
-    const SprFrame *fr = &SPR_FRAMES[fi];
+    int fz = hair_frame(d, fi);
+    const SprFrame *fr = &SPR_FRAMES[fz];
     float fx = flip ? (SPR_W - fr->fx) : fr->fx;
     float left = f.x - fx * s, top = f.y - SPR_GROUND * s;
     if (fi == FR_READY0 || fi == FR_IDLE0) { Quirk qk = quirk_of(d); top += sinf(tm_ * qk.bob_hz + pi * 1.7f + qk.sway) * qk.bob_amp * (s > 0.5f ? 1.0f : 0.5f); }   // 숨쉬기
     V2 q[4] = {v2(left, top), v2(left + SPR_W * s, top), v2(left + SPR_W * s, top + SPR_H * s), v2(left, top + SPR_H * s)};
     int slot = slot_for(t * 12 + pi);
-    if (slot_frame[slot] != fi) { r3_slot_set(slot, spr_unpack(slot, fi)); slot_frame[slot] = fi; }
+    if (slot_frame[slot] != fz) { r3_slot_set(slot, spr_unpack(slot, fz)); slot_frame[slot] = fz; }
     float u0 = slot_u(slot), u1 = u0 + SPR_W, v0 = slot_v(slot);
     if (flip) { float k = u0; u0 = u1; u1 = k; }
     int pal = t * 12 + pi;
@@ -2022,6 +2033,7 @@ static void stage_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
         const Player *d = actor_player(a);
         int fi = a->frame;
         if (a->frame2 >= 0 && ((int)(stage_t * 2.2f + i * 0.5f) & 1)) fi = a->frame2;
+        fi = hair_frame(d, fi);
         const SprFrame *fr = &SPR_FRAMES[fi];
         float s = a->scale * (48.0f / SPR_W) * (d->height ? d->height / 175.0f : 1.0f);   // scale 은 48폭 스프라이트 기준
         float breathe = a->lit ? sinf(stage_t * 2.4f + i) * 0.6f : 0;

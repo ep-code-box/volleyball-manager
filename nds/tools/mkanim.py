@@ -434,8 +434,12 @@ def convert_images(rgbs, scales, key):
         STYLE3 = False
 
 
+XFORM = []   # 마지막 변환의 프레임별 (xa, ya, fsc, ox, oy): 원본 점 → 스프라이트 점 = ((x-xa)*fsc*SS+ox)/SS, ((y-ya)*fsc*SS+oy)/SS (머리 위치 옮기기용)
+
+
 def convert_clip(path, scale=None, frames=None):
     frames = load_frames(path) if frames is None else frames
+    XFORM.clear()
     rows = []
     for rgb in frames:
         bg = bg_mask(rgb)
@@ -478,6 +482,7 @@ def convert_clip(path, scale=None, frames=None):
         ys0, xs0 = max(0, -oy), max(0, -ox)
         ys1, xs1 = min(hh, FH * SS - oy), min(ww, FW * SS - ox)
         canvas[oy + ys0:oy + ys1, ox + xs0:ox + xs1] = cls[ys0:ys1, xs0:xs1]
+        XFORM.append((xa, ya, cls.shape[1] / crop.shape[1] / SS, ox, oy))
         fr = outline(cleanup(shrink(canvas, FW, FH)))
         al, _ = coverage(canvas, FW, FH)
         al[fr == 0] = 0

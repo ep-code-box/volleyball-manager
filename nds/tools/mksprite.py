@@ -330,12 +330,35 @@ def despeckle(im, al):
                 nb = [a[y + dy, x + dx] for dy in (-1, 0, 1) for dx in (-1, 0, 1) if (dy or dx) and op[y + dy, x + dx]]
                 out[y, x] = np.bincount(nb).argmax()
         a = out
+    # 4) 머리카락 하이라이트가 흰색(양말·신발·밴드 색)으로 잡힌 것 → 머리색 (헤어 시트 그림은 색이 부드러워 머리 가장자리에 흰 점·선이 많았다)
+    #    흰 덩어리의 둘레가 주로 머리(4·5)·외곽선이면 머리, 피부·유니폼에 붙은 것(손목 밴드)·발(신발)은 둔다
+    #    피부 안에 갇힌 작은 유니폼색 얼룩(다리 그늘이 유니폼으로 잡힌 것) → 피부 그늘
+    def fix_blobs(vals, ok_nb, to, max_px):
+        nonlocal a
+        lab, n = ndimage.label(np.isin(a, vals))
+        if not n: return
+        for i in range(1, n + 1):
+            m = lab == i
+            if m.sum() > max_px: continue
+            ring = ndimage.binary_dilation(m) & ~m & op
+            if not ring.any(): continue
+            nb = a[ring]
+            if np.isin(nb, ok_nb).mean() >= 0.6:
+                a[m] = to
+    fix_blobs([8, 12, 13, 15], [4, 5, 1, 14], 4, 60)
+    fix_blobs([6, 7], [2, 3, 1], 3, 40)
     res = Image.new("P", im.size, 0)
     res.putdata(a.ravel().astype(np.uint8).tolist())
     return res, al
 
 
-def main():
+_BL = None
+ORIG_NAMES = None
+
+
+def main(ART=None, write=True):
+    global _BL, ORIG_NAMES
+    if ORIG_NAMES is None: ORIG_NAMES = {n for n, _ in FRAMES}
     sheet = Image.new("P", (TW, TH), 0)
     table = []
     bl = None
@@ -362,18 +385,20 @@ def main():
     if SRC in ("blender", "anim"):
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "blender"))
         import build
-        bl = build.render_all()
-        build.preview(bl, os.path.join(ROOT, "gfx/blender_preview.png"))
+        if _BL is None:
+            _BL = build.render_all()
+            build.preview(_BL, os.path.join(ROOT, "gfx/blender_preview.png"))
+        bl = _BL
     # XL 화풍 프레임 (art/xl/NAME.png): 원래 프레임 자세를 밑그림으로 Illustrious-XL 로 다시 그린 것 → 있으면 그것으로 바꾼다
     # 크기는 원래 프레임의 인물 키에 맞추고, 머리·손 위치 정보는 원래 것을 쓴다 (자세가 같다)
     # 그림 폴더: art/gpt (ChatGPT 메인 화풍, 2026-11-26 기본) / art/xl (예전 로컬 XL). SPRITE_ART=xl 로 되돌린다
-    ART = os.environ.get("SPRITE_ART", "gpt")
+    ART = ART or os.environ.get("SPRITE_ART", "gpt")
     XL = os.path.join(ROOT, "art", ART)
     if os.environ.get("XL", "1") == "1" and os.path.isdir(XL):
         import mkanim, anim_frames
         # 새 프레임: FRAMES 에 없는 이름의 그림 — 방향 그림(<프레임>_<방향>) 또는 대체 중인 자세(anim_frames.FALLBACK)
         # 머리 위치 등 정보는 바탕 프레임 것을 빌리고, 손 위치·크기는 새 그림에서 잰다
-        known = {n for n, _ in FRAMES}
+        known = ORIG_NAMES   # 여러 세트를 차례로 만들 때 앞 세트가 붙인 새 프레임도 바탕을 다시 찾게
         base_of = {}
         for fp in sorted(glob.glob(os.path.join(XL, "*.png"))):
             n = os.path.basename(fp)[:-4]
@@ -381,7 +406,7 @@ def main():
             b = n.rsplit("_", 1)[0] if "_" in n and n.rsplit("_", 1)[1] in anim_frames.DRAW_DIRS else anim_frames.FALLBACK.get(n)
             if b in known:
                 base_of[n] = b
-                FRAMES.append((n, dict(FRAMES)[b]))
+                if n not in dict(FRAMES): FRAMES.append((n, dict(FRAMES)[b]))
         if base_of: print("새 프레임", base_of)
         # 통일 화풍 그림 목록 (art/xl/style2.txt): 빨강·검정 투톤 상의 → 색 분류 규칙을 따로
         st2p = os.path.join(XL, "style2.txt")
@@ -414,7 +439,7 @@ def main():
                 print(f"몸 크기 맞춤 {len(have)}/{len(names)} 프레임")
         if names:
             res = {}
-            if ART == "gpt":   # ChatGPT 메인 화풍: 이 화풍의 실제 색으로 부위 분류 (mkanim STYLE3)
+            if ART.startswith("gpt"):   # ChatGPT 메인 화풍: 이 화풍의 실제 색으로 부위 분류 (mkanim STYLE3)
                 groups = (([*range(len(names))], "gpt"),)
             else:
                 groups = (([i for i, n in enumerate(names) if n not in style2], "xl"), ([i for i, n in enumerate(names) if n in style2], "u2"))
@@ -461,9 +486,10 @@ def main():
         pal.extend(c)
     sheet.putpalette(pal + [0] * (768 - len(pal)))
     os.makedirs(os.path.join(ROOT, "gfx"), exist_ok=True)
-    sheet.save(os.path.join(ROOT, "gfx/players_sheet.png"))
+    suf = "" if ART in ("gpt", "xl") else "_" + ART
+    sheet.save(os.path.join(ROOT, f"gfx/players_sheet{suf}.png"))
     prev = sheet.convert("RGB").resize((TW * 2, TH * 2), Image.NEAREST)
-    prev.save(os.path.join(ROOT, "gfx/players_preview.png"))
+    prev.save(os.path.join(ROOT, f"gfx/players_preview{suf}.png"))
 
     # 낱장 프레임 라이브러리 (메인 RAM) — VRAM에는 선수별 칸에 지금 프레임만 스트리밍한다
     px = sheet.load()
@@ -481,30 +507,48 @@ def main():
         return out
     # 프레임마다 LZ77(BIOS 0x10)로 압축해 이어 붙인다 (200~250프레임이면 비압축 2.7MB라 4MB RAM에 안 들어간다)
     import lz10
-    lib, offs, raw_n = bytearray(), [], 0
+    lz, raw_n = [], 0
     for name, u, v, *_ in table:
         raw = bytes(pack8(u, v, FW, FH))
         raw_n += len(raw)
-        offs.append(len(lib))
-        lib += lz10.compress(raw)
-        while len(lib) % 4: lib.append(0)   # BIOS 풀기는 4바이트 정렬 주소에서
-    hair = pack(0, HAIR_V, 64, 16)
+        z = bytearray(lz10.compress(raw))
+        while len(z) % 4: z.append(0)   # BIOS 풀기는 4바이트 정렬 주소에서
+        lz.append(bytes(z))
     rows = [y for y in range(FH) for x in range(FW) if px[x, y] not in (0, 1)]   # IDLE0 = 시트 첫 칸
-    stand_h = GROUND - min(rows) + 1
+    res = dict(table=table, lz=lz, raw_n=raw_n, stand_h=GROUND - min(rows) + 1, hair=pack(0, HAIR_V, 64, 16), art=ART)
+    if write:
+        write_out([res])
+    return res
+
+
+def write_out(sets):
+    """세트들(헤어 모양별 같은 프레임 묶음)을 이어 붙여 source/sprite_data.* 로. 세트 k 의 프레임 i = k*FR_COUNT + i"""
+    table = sets[0]["table"]
+    names0 = [t[0] for t in table]
+    for st in sets[1:]:
+        assert [t[0] for t in st["table"]] == names0, "세트마다 프레임 목록이 같아야 한다"
+    lib, offs, raw_n = bytearray(), [], 0
+    for st in sets:
+        raw_n += st["raw_n"]
+        for z in st["lz"]:
+            offs.append(len(lib)); lib += z
+    hair, stand_h = sets[0]["hair"], sets[0]["stand_h"]
     h = ["// 자동 생성: tools/mksprite.py", "#pragma once", "#include <stdint.h>", "",
          "typedef struct { int8_t hx, hy; int16_t ha; int8_t fx; int8_t nx, ny; } SprFrame;   // 머리 중심, 고개 각도(도), 발 x, 가까운 손",
          "extern const uint8_t SPR_LZ[];       // 프레임마다 LZ77 압축 (풀면 SPR_W*SPR_H 바이트 A3I5)",
-         "extern const uint32_t SPR_LZ_OFF[];  // 프레임 → SPR_LZ 안 시작 위치",
-         "extern const uint8_t SPR_HAIR[];     // 64x16 (헤어 장식 4종)",
+         "extern const uint32_t SPR_LZ_OFF[];  // 프레임 → SPR_LZ 안 시작 위치 (세트 k 의 프레임 i = k*FR_COUNT+i)",
+         "extern const uint8_t SPR_HAIR[];     // 64x16 (헤어 장식 4종, 예전 방식)",
          "extern const SprFrame SPR_FRAMES[];",
          f"#define SPR_W {FW}", f"#define SPR_H {FH}", f"#define SPR_GROUND {GROUND}",
-         f"#define SPR_BYTES {FW * FH}   // A3I5 8비트: 테두리 반투명", "#define SPR_BUILTIN_HAIR 1   // 그림에 머리카락이 들어 있다: 머리 장식 타일을 얹지 않는다", f"#define SPR_STAND_H {stand_h}.0f   // IDLE0 서 있는 키(텍셀)", "", "enum {"]
+         f"#define SPR_BYTES {FW * FH}   // A3I5 8비트: 테두리 반투명",
+         f"#define SPR_BUILTIN_HAIR 1   // 그림에 머리카락이 들어 있다: 머리 장식 타일을 얹지 않는다",
+         f"#define SPR_SETS {len(sets)}   // 헤어 모양별 프레임 세트 ({', '.join(st['art'] for st in sets)}) — 선수 hair_style 로 고른다",
+         f"#define SPR_STAND_H {stand_h}.0f   // IDLE0 서 있는 키(텍셀)", "", "enum {"]
     for name, *_ in table:
         h.append(f"    FR_{name},")
     h += ["    FR_COUNT", "};"]
-    # 아직 그림이 없는 자세는 비슷한 프레임으로 대신 (anim_frames.FALLBACK) / 방향 그림 표 (anim_frames.DRAW_DIRS)
     import anim_frames as _af
-    have = {name for name, *_ in table}
+    have = set(names0)
     h.append("// 대체 프레임: 그림이 생기면 FRAMES 에 들어와 이 줄이 사라진다")
     for new_, old_ in _af.FALLBACK.items():
         if new_ not in have:
@@ -521,19 +565,24 @@ def main():
     arr("SPR_LZ", lib)
     c.append("const uint32_t SPR_LZ_OFF[] = {" + ",".join(map(str, offs)) + "};")
     arr("SPR_HAIR", hair)
-    import anim_frames as _af
-    idx = {name: i for i, (name, *_) in enumerate(table)}
+    idx = {name: i for i, name in enumerate(names0)}
     c.append("const uint8_t SPR_DIR[][4] = {")
-    for name, *_ in table:
+    for name in names0:
         c.append("    {" + ", ".join(str(idx.get(f"{name}_{d}", idx[name])) for d in _af.DRAW_DIRS) + f"}},   // {name}")
     c.append("};")
     c.append("const SprFrame SPR_FRAMES[] = {")
-    for name, u, v, hx, hy, ha, fx, nx, ny in table:
-        c.append(f"    {{{round(hx)}, {round(hy)}, {round(ha)}, {fx}, {round(nx)}, {round(ny)}}},   // {name}")
+    for st in sets:
+        c.append(f"    // 세트 {st['art']}")
+        for name, u, v, hx, hy, ha, fx, nx, ny in st["table"]:
+            c.append(f"    {{{round(hx)}, {round(hy)}, {round(ha)}, {fx}, {round(nx)}, {round(ny)}}},   // {name}")
     c.append("};")
     open(os.path.join(ROOT, "source/sprite_data.c"), "w").write("\n".join(c) + "\n")
-    print(f"프레임 {len(table)}개, 압축 {len(lib)}바이트 (원래 {raw_n}, {raw_n / max(1, len(lib)):.1f}배) — VRAM은 선수 칸만 사용")
+    print(f"세트 {len(sets)}개 × 프레임 {len(table)}개, 압축 {len(lib)}바이트 (원래 {raw_n}, {raw_n / max(1, len(lib)):.1f}배)")
 
 
 if __name__ == "__main__":
-    main()
+    sets = os.environ.get("SPRITE_SETS")   # 예: gpt_h0,gpt_h1,gpt_h2,gpt_h3 (헤어 모양 순서 = 엔진 hair_style)
+    if sets:
+        write_out([main(a, write=False) for a in sets.split(",")])
+    else:
+        main()
