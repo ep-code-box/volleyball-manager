@@ -140,7 +140,11 @@ static void initialize(void *ud, GDExtensionInitializationLevel lv) {
 }
 static void deinitialize(void *ud, GDExtensionInitializationLevel lv) { (void)ud; (void)lv; }
 
+#ifdef _WIN32
+__declspec(dllexport)   // 윈도우 DLL: Godot 이 GetProcAddress 로 찾는다
+#else
 __attribute__((visibility("default")))
+#endif
 GDExtensionBool spike_init(GDExtensionInterfaceGetProcAddress p_gp, GDExtensionClassLibraryPtr p_lib, GDExtensionInitialization *r) {
     gp = p_gp;
     lib = p_lib;
