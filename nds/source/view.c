@@ -1478,7 +1478,7 @@ static int slot_for(int key) {
     if (best < 0) best = 0;
     slot_owner[best] = key;
     slot_used[best] = draw_frame_no;
-    slot_frame[best] = 0xff;   // 새 주인: 프레임을 다시 올린다
+    slot_frame[best] = -1;   // 새 주인: 프레임을 다시 올린다
     return best;
 }
 

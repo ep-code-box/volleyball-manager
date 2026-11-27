@@ -13,6 +13,7 @@ static float *fb;                       // RGBA float (0~1), 미리 곱한 알�
 static uint8_t bank[2][512 * 256];      // 텍스처 뱅크 (A3I5)
 static uint16_t tpal[64 * SPR_PAL_COLORS];   // NDS와 같은 선수별 팔레트 간격
 static int cur_bank;
+static uint8_t resident_w[SLOT_TOTAL], resident_h[SLOT_TOTAL];
 uint32_t r3_flush_dbg[2];
 
 float *r3_host_fb(int *w, int *h) { *w = FW; *h = FH; return fb; }
@@ -172,13 +173,18 @@ void r3_poly(const V2 *p, int n, Col col, int alpha) {   // 귀 자르기 (NDS �
     if (m >= 3) r3_tri(p[idx[0]], p[idx[1]], p[idx[2]], col, alpha);
 }
 
-void r3_tex_init(const uint8_t *hair) { (void)hair; memset(bank, 0, sizeof(bank)); }
+void r3_tex_init(const uint8_t *hair) { (void)hair; memset(bank, 0, sizeof(bank)); memset(resident_w, 0, sizeof(resident_w)); memset(resident_h, 0, sizeof(resident_h)); }
 
 void r3_slot_set(int slot, const uint8_t *frame, int w, int h) {   // PC 는 바로 칸에 복사 (수직 귀선 기다릴 필요 없음)
     if (slot < 0 || slot >= SLOT_TOTAL || !frame || w <= 0 || w > SLOT_W || h <= 0 || h > SLOT_H) return;
     uint8_t *b = bank[slot_bank(slot)];
     int u = (int)slot_u(slot), v = (int)slot_v(slot);
+    for (int y = 0; y < resident_h[slot]; y++) {
+        int x = y < h ? w : 0;
+        if (x < resident_w[slot]) memset(b + (v + y) * 512 + u + x, 0, resident_w[slot] - x);
+    }
     for (int y = 0; y < h; y++) memcpy(b + (v + y) * 512 + u, frame + y * SLOT_W, w);
+    resident_w[slot] = w; resident_h[slot] = h;
 }
 
 void r3_stream_flush(void) {}

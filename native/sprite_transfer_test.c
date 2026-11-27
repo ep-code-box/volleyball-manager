@@ -15,6 +15,12 @@ int main(void) {
         for (int slot = 0; slot < SLOT_TOTAL; slot++) {
             for (int y = 0; y < SLOT_H; y++)
                 for (int x = 0; x < SLOT_W; x++) pixels[y * SLOT_W + x] = (uint8_t)(slot * 17 + y * 7 + x * 3);
+            // 이전 자세 영역에서 새 자세 밖으로 남는 픽셀은 투명해야 한다.
+            if (pass > 0) {
+                for (int y = 0; y < heights[pass-1]; y++)
+                    for (int x = 0; x < widths[pass-1]; x++)
+                        if (x >= w || y >= h) expected[slot_bank(slot)][((int)slot_v(slot)+y)*512+(int)slot_u(slot)+x] = 0;
+            }
             r3_slot_set(slot, pixels, w, h);
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)

@@ -204,6 +204,7 @@ void r3_poly(const V2 *p, int n, Col col, int alpha) {
 #define MAX_SLOTS SLOT_TOTAL
 static const uint8_t *pending[MAX_SLOTS];
 static uint8_t pending_w[MAX_SLOTS], pending_h[MAX_SLOTS];
+static uint8_t resident_w[MAX_SLOTS], resident_h[MAX_SLOTS];
 
 static void copy_rect(uint16_t *dst, const uint8_t *src, int u, int v, int w, int h) {   // 8비트 텍셀, 512 폭
     // vblank 안에 끝내야 해서 빠르게: 한 줄씩 32비트 복사 (16비트 루프는 4장에 4ms 넘게 걸렸다)
@@ -220,6 +221,8 @@ void r3_tex_init(const uint8_t *hair) {
     vramSetBankD(VRAM_D_LCD);
     dmaFillHalfWords(0, VRAM_B, 128 * 1024);
     dmaFillHalfWords(0, VRAM_D, 128 * 1024);
+    memset(resident_w, 0, sizeof(resident_w));
+    memset(resident_h, 0, sizeof(resident_h));
     (void)hair;   // 머리 장식 타일은 쓰지 않는다 (그림에 머리카락 포함)
     vramSetBankB(VRAM_B_TEXTURE_SLOT0);   // 텍스처 주소 0
     vramSetBankD(VRAM_D_TEXTURE_SLOT1);   // 텍스처 주소 0x20000
@@ -256,7 +259,16 @@ void r3_stream_flush(void) {
     for (int i = 0; i < MAX_SLOTS; i++)
         if (now[i]) {
             uint16_t *base = (uint16_t *)(slot_bank(i) ? VRAM_D : VRAM_B);
-            copy_rect(base, now[i], (int)slot_u(i), (int)slot_v(i), pending_w[i], pending_h[i]);
+            int u = (int)slot_u(i), v = (int)slot_v(i);
+            int w = pending_w[i], h = pending_h[i];
+            // 큰 자세에서 작은 자세로 바뀔 때 남은 옛 그림을 지운다.
+            for (int y = 0; y < resident_h[i]; y++) {
+                int x = y < h ? w : 0;
+                if (x < resident_w[i])
+                    dmaFillHalfWords(0, (uint8_t *)base + (v + y) * 512 + u + x, resident_w[i] - x);
+            }
+            copy_rect(base, now[i], u, v, w, h);
+            resident_w[i] = w; resident_h[i] = h;
         }
     uint32_t dt_ = (cpuGetTiming() - t0) / 34;
     if (dt_ > r3_flush_dbg[0]) r3_flush_dbg[0] = dt_;
