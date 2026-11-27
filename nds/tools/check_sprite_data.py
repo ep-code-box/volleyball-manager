@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""선수 데이터의 프레임·방향·텍스처 칸 경계를 검사한다. 게임 파일은 바꾸지 않는다."""
+from pathlib import Path
+import re
+import numpy as np
+from preview_sprite_color import array, unpack
+
+root = Path(__file__).resolve().parents[1]
+source = (root / 'source/sprite_data.c').read_text()
+header = (root / 'source/sprite_data.h').read_text()
+r3 = (root / 'source/r3d.h').read_text()
+names = re.findall(r'^\s+FR_(\w+),', header, re.M)
+blob, offsets = array(source, 'SPR_LZ'), array(source, 'SPR_LZ_OFF')
+sets = int(re.search(r'#define SPR_SETS (\d+)', header)[1])
+errors, edge = [], []
+if len(offsets) != len(names) * sets:
+    errors.append('프레임 수와 머리 세트 수 불일치')
+for i, offset in enumerate(offsets):
+    name = f'머리{i // len(names)}:{names[i % len(names)]}'
+    try:
+        if offset % 4:
+            errors.append(name + ': 압축 주소 정렬 오류')
+        packed = unpack(blob, offset)
+        alpha = packed >> 5
+        if np.any((alpha > 0) & ((packed & 31) == 0)):
+            errors.append(name + ': 불투명 칸에 투명 색 번호')
+        if any(np.any(v >= 4) for v in (alpha[0], alpha[-1], alpha[:, 0], alpha[:, -1])):
+            edge.append(name)
+    except (IndexError, ValueError, AssertionError) as exc:
+        errors.append(name + ': 압축 해제 실패 ' + str(exc))
+body = re.search(r'const uint8_t SPR_DIR\[\]\[4\] = \{(.*?)\n\};', source, re.S)[1]
+dirs = [list(map(int, re.findall(r'\d+', row))) for row in re.findall(r'\{([^{}]+)\}', body)]
+if len(dirs) != len(names) or any(f < 0 or f >= len(names) for row in dirs for f in row):
+    errors.append('방향 프레임 표 범위 오류')
+separate = sum(f != i for i, row in enumerate(dirs) for f in row)
+macros = dict((k, int(v)) for k, v in re.findall(r'#define (SLOT_\w+|SLOTS_PER_BANK) (\d+)', r3))
+for slot in range(macros['SLOT_TOTAL']):
+    local = slot % macros['SLOTS_PER_BANK']
+    u = local % macros['SLOT_COLS'] * macros['SLOT_W']
+    v = local // macros['SLOT_COLS'] * macros['SLOT_H']
+    if u + macros['SLOT_W'] > 512 or v + macros['SLOT_H'] > 256:
+        errors.append(f'텍스처 칸 {slot}: 뱅크 경계 초과')
+print(f'검사: {sets}세트 × {len(names)}프레임, 텍스처 {macros["SLOT_TOTAL"]}칸')
+print(f'별도 방향 그림 연결: {separate}/{len(names) * 4}')
+print(f'그림 칸 가장자리에 닿는 프레임: {len(edge)}')
+for name in edge:
+    print('잘림 확인 필요:', name)
+for error in errors:
+    print('오류:', error)
+print('데이터 경계 검사:', '실패' if errors else '통과')
+raise SystemExit(bool(errors))
