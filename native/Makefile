@@ -38,3 +38,8 @@ stats:
 sprite-check:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. sprite_transfer_test.c -lm -o /tmp/spike_sprite_transfer && /tmp/spike_sprite_transfer
 .PHONY: sprite-check
+
+# 실제 기록 재생 중 경기 결과 보존과 건너뛰기 검사
+replay-check:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -o /tmp/spike_replay_test $(filter-out gdext.c,$(SRC)) replay_test.c -lm && /tmp/spike_replay_test
+.PHONY: replay-check

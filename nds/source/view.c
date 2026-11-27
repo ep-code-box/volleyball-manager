@@ -193,6 +193,25 @@ static V3 proj(V3 p) {
     return v3(SCR_CX + (b.x - pf.x) * zoom + shake_off.x, SCR_CY + (b.y - pf.y) * zoom + shake_off.y, b.z * zoom);
 }
 
+// 실제 화면 동작 기록. 경기 계산은 재실행하지 않고 위치·자세·공만 재생한다.
+#define REPLAY_N 96
+typedef struct { V3 pos; float jump; int16_t frame; uint8_t on, flip; } ReplayPlayer;
+typedef struct { ReplayPlayer players[2][MAX_ROSTER]; V3 ball; float time, zoom, cam; } ReplayFrame;
+static ReplayFrame *replay_frames;
+static int replay_write, replay_count, replay_first, replay_length, replay_index, replay_points;
+static bool replay_on;
+static float replay_clock, replay_time, replay_live_zoom, replay_live_cam;
+static V3 replay_live_focus;
+static int replay_team, replay_player;
+static void replay_record(float dt);
+static void replay_start(void);
+bool view_replay_active(void) { return replay_on; }
+void view_replay_skip(void) {
+    if (!replay_on) return;
+    replay_on = false; focus = replay_live_focus; zoom = replay_live_zoom; cam_x = replay_live_cam;
+    replay_count = 0; ntrail = 0;
+}
+
 // 하이라이트 컷신 영상 (mkcut 스토리보드): 스파이크·블로킹·디그
 typedef struct { const uint16_t *pal; const uint8_t *lz; const uint32_t *off; const int16_t (*key)[4]; int n; } CutVid;
 static const CutVid CUTV_SPIKE = {CUT_SPIKE_PAL, CUT_SPIKE_LZ, CUT_SPIKE_OFF, CUT_SPIKE_KEY, CUT_SPIKE_N};
@@ -253,6 +272,7 @@ static void set_rally_homes(void) {
 }
 
 static void prepare_rally(bool teleport) {
+    if (!replay_on) replay_count = 0;
     match_sim_rally(&M, &R);
     bi = 0; bt = 0;
     int s = R.serving;
@@ -566,6 +586,9 @@ static void view_begin(void) {
     cos_t = cosf(th); sin_t = sinf(th);
     stage_on = false;
     zoom = 1.0f;
+    if (!replay_frames) replay_frames = calloc(REPLAY_N, sizeof(*replay_frames));
+    replay_on = false; replay_count = replay_write = replay_points = 0; replay_clock = 0;
+    focus = v3(0, 0.6f, 4.5f); cam_x = 0; ball_v = v3(0,0,0);
     memset(ps, 0, sizeof(ps));
     static bool tex_loaded;
     if (!tex_loaded) { r3_tex_init(SPR_HAIR); tex_loaded = true; }
@@ -841,6 +864,16 @@ static void finish_rally(void) {
     bounce_from = v3(ball.x, 0, ball.z);
     bounce_to = v3(ball.x + dir.x / l * 2.2f, 0, ball.z + dir.z / l * 2.2f);
     int w = R.winner;
+    if (cut_on && replay_frames && replay_count >= 24 && (replay_points++ % 4 == 0)) {
+        replay_team = -1; replay_player = -1;
+        for (int i=R.nbeats-1;i>=0;i--) {
+            Beat *b=&R.beats[i];
+            if(b->team>=0 && b->team<2 && b->pi>=0 && b->pi<MAX_ROSTER && (b->kind==BK_ATTACK || b->kind==BK_BLOCK || b->kind==BK_DIG)) {
+                replay_team=b->team; replay_player=b->pi; break;
+            }
+        }
+        replay_start();
+    }
     Rally done = R;   // 다음 랠리를 미리 계산해도 로그는 이 랠리로
     pending = match_apply_point(&M, w);
     pending_has = true;
@@ -913,6 +946,7 @@ static void after_rest(void) {
 }
 
 void view_skip_set(void) {
+    view_replay_skip();
     if (phase == PH_END) return;
     if (phase == PH_AFTER && pending_has && pending.set_end) { after_done(); return; }
     timeout_team = -1;
@@ -1201,6 +1235,13 @@ static void update_play(float dt) {
 }
 
 void view_update(float rdt) {
+    if (replay_on) {
+        replay_time += rdt * 0.5f;
+        float time = replay_frames[replay_first].time + replay_time;
+        while (replay_index + 1 < replay_length && replay_frames[(replay_first + replay_index + 1) % REPLAY_N].time <= time) replay_index++;
+        if (time > replay_frames[(replay_first + replay_length - 1) % REPLAY_N].time + 0.18f) view_replay_skip();
+        return;
+    }
     tm_ += rdt;
     caption_t += rdt;
     cheer = maxf(0, cheer - rdt * 0.6f);
@@ -1246,7 +1287,7 @@ void view_update(float rdt) {
     V3 bv = dt > 0.0001f ? v3((ball.x - ball_prev.x) / dt, (ball.y - ball_prev.y) / dt, (ball.z - ball_prev.z) / dt) : v3(0, 0, 0);
     ball_v = v3_lerp(ball_v, bv, 0.4f);
     ball_prev = ball;
-    V3 bl = v3(ball.x + clampf(ball_v.x * 0.28f, -4.0f, 4.0f), ball.y, ball.z + clampf(ball_v.z * 0.28f, -3.0f, 3.0f));   // 공이 갈 곳
+    V3 bl = v3(ball.x + clampf(ball_v.x * 0.12f, -1.2f, 1.2f), ball.y, ball.z + clampf(ball_v.z * 0.12f, -1.0f, 1.0f));   // 공이 갈 곳
     V3 ft = v3(0, 0.6f, 4.5f);
     float zt = 1.0f, fs = 2.2f;
     switch (phase) {
@@ -1259,17 +1300,16 @@ void view_update(float rdt) {
         break;
     }
     case PH_PLAY: {
-        ft = v3(clampf(bl.x * 0.95f, -8.5f, 8.5f), clampf(bl.y * 0.45f, 0, 1.8f), lerpf(4.5f, bl.z, 0.55f));
-        zt = 1.5f - clampf(ball.y - 3.0f, 0, 3) * 0.06f;
-        fs = 7.5f;
         const Beat *cb = bi < R.nbeats ? &R.beats[bi] : 0;
-        if (cb && cb->kind == BK_SET) {           // 토스: 공격 지점으로 미리 당긴다
-            ft = v3(cb->to.x * 0.9f, 1.4f, lerpf(4.5f, cb->to.z, 0.6f));
-            zt = 1.7f; fs = 8.0f;
-        } else if (cb && (cb->kind == BK_ATTACK || cb->kind == BK_BLOCK)) {   // 스파이크·블로킹: 확 당김
-            ft = v3(bl.x * 0.85f, 1.6f, lerpf(4.5f, bl.z, 0.6f));
-            zt = 2.0f; fs = 10.0f;
-        }
+        V3 target = cb ? cb->to : bl;
+        // 공만 뒤쫓지 않고 다음 접촉 지점도 함께 보며 들어간다.
+        ft = v3(lerpf(bl.x, target.x, 0.35f), clampf(lerpf(ball.y, target.y, 0.35f)*0.55f, 0.9f, 2.2f), lerpf(4.5f, lerpf(bl.z,target.z,0.35f),0.65f));
+        zt = 1.55f; fs = 6.0f;
+        if (cb && cb->kind == BK_SET) zt = 1.7f;
+        if (cb && (cb->kind == BK_ATTACK || cb->kind == BK_BLOCK)) zt = 1.95f;
+        // 공과 접촉 지점이 멀면 먼저 풀어 주고, 가까워질 때 당긴다.
+        float spread = sqrtf((ball.x-target.x)*(ball.x-target.x)+(ball.z-target.z)*(ball.z-target.z));
+        zt -= clampf(spread-2.0f,0,6.0f)*0.07f;
         break;
     }
     case PH_AFTER: {   // 득점한 쪽 세리머니로 다가간다
@@ -1291,12 +1331,14 @@ void view_update(float rdt) {
     }
     default: break;
     }
-    float a = 1 - expf(-dt * fs);
+    float camera_dt = minf(rdt, 0.05f);
+    float a = 1 - expf(-camera_dt * fs);
     focus = v3_lerp(focus, ft, a);
     zt = minf(zt * ZOOM_K, 3.6f);   // 자세별 스프라이트 영역은 최대 160×128
-    zoom = lerpf(zoom, zt, 1 - expf(-dt * fs * 0.8f));
-    cam_x = lerpf(cam_x, clampf(focus.x * 0.6f, -4.5f, 4.5f), 1 - expf(-dt * 2.0f));
-    shake_amt = maxf(0, shake_amt - dt * 12);
+    zoom += clampf((zt-zoom)*(1-expf(-camera_dt*4.0f)), -camera_dt*2.0f, camera_dt*1.2f);
+    cam_x = lerpf(cam_x, clampf(focus.x * 0.6f, -4.5f, 4.5f), 1 - expf(-camera_dt * 7.0f));
+    shake_amt = maxf(0, shake_amt - rdt * 18);
+    if (phase == PH_PLAY && !replay_on) replay_record(dt);
 }
 
 // ─────────────────────────────── 그리기: 코트
@@ -1423,6 +1465,10 @@ static int dir_frame(int f, int facing, bool *flip) {
 }
 
 static int pick_frame(int t, int pi, PState *st, bool *flip) {
+    if (replay_on) {
+        const ReplayPlayer *p = &replay_frames[(replay_first + replay_index) % REPLAY_N].players[t][pi];
+        *flip = p->flip; return p->frame;
+    }
     *flip = side(t) == 1;    // 기본: 네트를 본다 (팀0 오른쪽, 팀1 왼쪽)
     float sp = sqrtf(st->vx * st->vx + st->vz * st->vz);
     if (st->an && st->at >= ADEF[st->an].k[0].t) {   // 첫 키프레임 전에는 아직 달려가는 중
@@ -1462,6 +1508,26 @@ static int pick_frame(int t, int pi, PState *st, bool *flip) {
     }
     bool ready = phase == PH_PLAY || (phase == PH_SETUP && t != R.serving);
     return ready ? FR_READY0 : FR_IDLE0;   // 두 장을 번갈아 보이면 떨려 보인다: 한 장 + 숨쉬는 위아래 흔들림(그리기에서)
+}
+
+static void replay_record(float dt) {
+    if (!replay_frames) return;
+    replay_clock += dt;
+    ReplayFrame *f = &replay_frames[replay_write];
+    f->time = replay_clock; f->ball = ball; f->zoom = zoom; f->cam = cam_x;
+    for (int t=0;t<2;t++) for (int i=0;i<MAX_ROSTER;i++) {
+        PState *p=&ps[t][i]; ReplayPlayer *r=&f->players[t][i]; bool flip;
+        r->pos=p->pos; r->on=p->on; r->jump=p->jt>=0?sinf(p->jt/JUMP_DUR*3.14159f)*p->jh:0;
+        r->frame=pick_frame(t,i,p,&flip); r->flip=flip;
+    }
+    replay_write=(replay_write+1)%REPLAY_N; if(replay_count<REPLAY_N) replay_count++;
+}
+static void replay_start(void) {
+    replay_first=(replay_write-replay_count+REPLAY_N)%REPLAY_N;
+    float end=replay_frames[(replay_write+REPLAY_N-1)%REPLAY_N].time;
+    while(replay_count>1 && replay_frames[replay_first].time<end-2.2f) { replay_first=(replay_first+1)%REPLAY_N; replay_count--; }
+    replay_length=replay_count; replay_index=0; replay_time=0;
+    replay_live_focus=focus; replay_live_zoom=zoom; replay_live_cam=cam_x; replay_on=true;
 }
 
 // 텍스처 칸 빌려주기: 이번 프레임에 그려지는 선수에게만 칸을 준다 (두 뱅크 총 12칸)
@@ -1953,9 +2019,32 @@ static void crowd_cache(void) {
 void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
     draw_frame_no++;
     if (stage_on) { stage_draw(hud, crowd, crowd_dirty); return; }
+    static PState replay_saved[2][MAX_ROSTER];
+    V3 live_ball=ball; int live_phase=phase;
+    if (replay_on) {
+        const ReplayFrame *f=&replay_frames[(replay_first+replay_index)%REPLAY_N];
+        const ReplayFrame *next=&replay_frames[(replay_first+(replay_index+1<replay_length?replay_index+1:replay_index)) % REPLAY_N];
+        float span=next->time-f->time;
+        float mix=span>0?clampf((replay_frames[replay_first].time+replay_time-f->time)/span,0,1):0;
+        memcpy(replay_saved,ps,sizeof(ps));
+        for(int t=0;t<2;t++) for(int i=0;i<MAX_ROSTER;i++) {
+            const ReplayPlayer *r=&f->players[t][i]; ps[t][i].pos=v3_lerp(r->pos,next->players[t][i].pos,mix); ps[t][i].on=r->on;
+            float jump=lerpf(r->jump,next->players[t][i].jump,mix);
+            ps[t][i].jt=jump>0?JUMP_DUR*0.5f:-1; ps[t][i].jh=jump;
+        }
+        ball=v3_lerp(f->ball,next->ball,mix); phase=PH_PLAY;
+        V3 at=ball;
+        if(replay_team>=0 && replay_team<2 && replay_player>=0 && replay_player<MAX_ROSTER) {
+            V3 p=ps[replay_team][replay_player].pos;
+            float center=1.3f+ps[replay_team][replay_player].jh;
+            at=v3_lerp(v3(p.x,center,p.z),ball,0.4f);
+            at.y=maxf(at.y,center);
+        }
+        focus=at; zoom=minf(lerpf(f->zoom,next->zoom,mix)*1.28f,3.35f); cam_x=lerpf(f->cam,next->cam,mix);
+    }
     V3 fb = proj_base(focus);
     pf = v2(fb.x, fb.y);
-    shake_off = shake_amt > 0 ? v2(randf_range(-shake_amt, shake_amt), randf_range(-shake_amt, shake_amt)) : v2(0, 0);
+    shake_off = !replay_on && shake_amt > 0 ? v2(randf_range(-shake_amt, shake_amt), randf_range(-shake_amt, shake_amt)) : v2(0, 0);
     static int frame;
     static bool calm_drawn;
     frame++;
@@ -2011,7 +2100,13 @@ void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
         draw_impact(); PF(5);
         draw_hud(hud); PF(6);
     }
+    if(replay_on) {
+        cv_rect(hud,176,3,78,14,C_HUD);
+        cv_text(hud,&FONT_COND,180,3,"리플레이",C_GOLD,0);
+        cv_text(hud,&FONT_COND,158,176,"A: 건너뛰기",C_WHITE,0);
+    }
     r3_end();
+    if(replay_on) { memcpy(ps,replay_saved,sizeof(ps)); ball=live_ball; phase=live_phase; }
 #undef PF
 }
 
