@@ -29,6 +29,17 @@ for i, offset in enumerate(offsets):
             edge.append(name)
     except (IndexError, ValueError, AssertionError) as exc:
         errors.append(name + ': 압축 해제 실패 ' + str(exc))
+meta_body = re.search(r'const SprFrame SPR_FRAMES\[\] = \{(.*?)\n\};', source, re.S)[1]
+metas = [list(map(int, re.findall(r'-?\d+', row))) for row in re.findall(r'\{([^{}]+)\}', meta_body)]
+if len(metas) != len(offsets) or any(len(row) != 7 or not 0 < row[6] <= 65535 for row in metas):
+    errors.append('프레임 표시 배율 범위 또는 항목 수 오류')
+for i, row in enumerate(metas):
+    if len(row) != 7:
+        continue
+    if not (0 <= row[3] < 96 and 0 <= row[4] < 96 and 0 <= row[5] < 112):
+        errors.append(f'프레임 {i}: 발·손 기준점이 그림 칸 밖에 있음')
+    if any(not -128 <= row[j] <= 127 for j in (0, 1, 3, 4, 5)):
+        errors.append(f'프레임 {i}: 기준점 저장 범위 초과')
 body = re.search(r'const uint8_t SPR_DIR\[\]\[4\] = \{(.*?)\n\};', source, re.S)[1]
 dirs = [list(map(int, re.findall(r'\d+', row))) for row in re.findall(r'\{([^{}]+)\}', body)]
 if len(dirs) != len(names) or any(f < 0 or f >= len(names) for row in dirs for f in row):

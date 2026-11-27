@@ -594,7 +594,7 @@ def write_out(sets):
             offs.append(len(lib)); lib += z
     hair, stand_h = sets[0]["hair"], sets[0]["stand_h"]
     h = ["// 자동 생성: tools/mksprite.py", "#pragma once", "#include <stdint.h>", "",
-         "typedef struct { int8_t hx, hy; int16_t ha; int8_t fx; int8_t nx, ny; } SprFrame;   // 머리 중심, 고개 각도(도), 발 x, 가까운 손",
+         "typedef struct { int8_t hx, hy; int16_t ha; int8_t fx; int8_t nx, ny; uint16_t scale_q12; } SprFrame;   // 머리 중심, 고개 각도(도), 발 x, 가까운 손, 표시 배율(Q12)",
          "extern const uint8_t SPR_LZ[];       // 프레임마다 LZ77 압축 (풀면 SPR_W*SPR_H 바이트 A3I5)",
          "extern const uint32_t SPR_LZ_OFF[];  // 프레임 → SPR_LZ 안 시작 위치 (세트 k 의 프레임 i = k*FR_COUNT+i)",
          "extern const uint8_t SPR_HAIR[];     // 64x16 (헤어 장식 4종, 예전 방식)",
@@ -637,8 +637,10 @@ def write_out(sets):
     c.append("const SprFrame SPR_FRAMES[] = {")
     for st in sets:
         c.append(f"    // 세트 {st['art']}")
-        for name, u, v, hx, hy, ha, fx, nx, ny in st["table"]:
-            c.append(f"    {{{round(hx)}, {round(hy)}, {round(ha)}, {fx}, {round(nx)}, {round(ny)}}},   // {name}")
+        for i, (name, u, v, hx, hy, ha, fx, nx, ny) in enumerate(st["table"]):
+            q = st.get("scales", [4096] * len(st["table"]))[i]
+            assert 0 < q <= 65535, f"{name}: 표시 배율 저장 범위 초과"
+            c.append(f"    {{{round(hx)}, {round(hy)}, {round(ha)}, {fx}, {round(nx)}, {round(ny)}, {q}}},   // {name}")
     c.append("};")
     if color32:
         c.append("const uint8_t SPR_RGB[32][3] = {")

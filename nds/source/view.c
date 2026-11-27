@@ -332,7 +332,7 @@ static void anim(int t, int pi, int an, float contact_in) {
 // 예전 세트(88)보다 커서, 그 키로 나눠 그리니 선수가 예전의 87% 로 작아지고 코트가 넓어 보였다.
 // 세트와 상관없이 예전 텍셀 크기(88)로 고정한다 — 손·점프·그리기가 모두 이 값을 쓴다
 #define SPR_REF_H 88.0f
-static float tex_m(const Player *p) { return BODY_M(p) / SPR_REF_H; }
+static float tex_m(const Player *p, const SprFrame *fr) { return BODY_M(p) / SPR_REF_H * fr->scale_q12 / 4096.0f; }
 
 // 공을 만지는 순간 보이는 프레임 (접촉 시각 0 이전의 마지막 키)
 static int contact_frame(int an) {
@@ -376,7 +376,7 @@ static float arrive_lead(int an) {
 static float jump_for(int team, int an, const Player *p, int facing, float ball_y) {
     float dx;
     const SprFrame *fr = contact_fr(team, p, an, facing, &dx);
-    return clampf(ball_y - (SPR_GROUND - fr->ny) * tex_m(p), 0.2f, 1.15f);
+    return clampf(ball_y - (SPR_GROUND - fr->ny) * tex_m(p, fr), 0.2f, 1.15f);
 }
 
 // 공 위치에 손이 오도록 서는 자리: 손이 몸(발)보다 앞(dirx 쪽)에 있는 만큼 뒤에 선다
@@ -384,7 +384,7 @@ static V3 stand_for_f(int team, int pi, V3 ball_at, int an, int facing) {
     const Player *p = &M.teams[team].roster[pi];
     float dirx;
     const SprFrame *fr = contact_fr(team, p, an, facing, &dirx);
-    return v3(ball_at.x - dirx * (fr->nx - fr->fx) * tex_m(p), 0, ball_at.z);
+    return v3(ball_at.x - dirx * (fr->nx - fr->fx) * tex_m(p, fr), 0, ball_at.z);
 }
 static V3 stand_for(int team, int pi, V3 ball_at, int an) { return stand_for_f(team, pi, ball_at, an, 0); }
 
@@ -689,7 +689,7 @@ static void start_beat(int i) {
             float cdx;
             const SprFrame *cf = contact_fr(nb->team, npl, an, fc, &cdx);
             if (jump > 0) jump *= sinf(0.34f / JUMP_DUR * 3.14159f);
-            b->to.y = jump + (SPR_GROUND - cf->ny) * tex_m(npl);
+            b->to.y = jump + (SPR_GROUND - cf->ny) * tex_m(npl, cf);
             anim(nb->team, nb->pi, an, b->dur);
             np->facing = fc;
             np->toucher = true;
@@ -1040,7 +1040,7 @@ static void update_setup(float dt) {
     // 드리블 공은 스프라이트의 실제 손 위치에서 바닥까지 오르내린다
     const Player *svp = &M.teams[s].roster[R.server];
     const SprFrame *bf = &SPR_FRAMES[hair_frame(svp, FR_BOUNCE)];
-    float mpt = tex_m(&M.teams[s].roster[R.server]);   // 텍셀당 m
+    float mpt = tex_m(svp, bf);   // 텍셀당 m
     float fwd = (bf->nx - bf->fx) * mpt * (side(s) == 0 ? 1.0f : -1.0f);
     float hand_y = (SPR_GROUND - bf->ny) * mpt;
     if (toss_t < 0) {   // 서브 위치로 걸어가는 동안: 바라보는 쪽 옆구리(대기 자세의 손 자리)에 끼고 간다
@@ -1048,6 +1048,7 @@ static void update_setup(float dt) {
         bool fl;
         pick_frame(s, R.server, srv, &fl);
         const SprFrame *idf = &SPR_FRAMES[hair_frame(svp, FR_IDLE0)];
+        mpt = tex_m(svp, idf);
         float dir = fl ? -1.0f : 1.0f;
         float bob = sinf(srv->dist / 0.35f * 3.14159f) * 0.025f;
         ball = v3(srv->pos.x + dir * (idf->nx - idf->fx) * mpt, (SPR_GROUND - idf->ny) * mpt + bob, srv->pos.z - 0.05f);
@@ -1079,7 +1080,8 @@ static void update_setup(float dt) {
         run_to(s, R.server, stand_for(s, R.server, c, san), tdur * 0.8f);   // 타점이 손에 오게
         const Player *sv = &M.teams[s].roster[R.server];
         float j = style == SV_FLOAT ? 0 : jump_for(s, san, sv, 0, c.y) * sinf(0.32f / JUMP_DUR * 3.14159f);
-        R.serve_contact.y = j + (SPR_GROUND - SPR_FRAMES[hair_frame(sv, contact_frame(san))].ny) * tex_m(sv);
+        const SprFrame *sf = &SPR_FRAMES[hair_frame(sv, contact_frame(san))];
+        R.serve_contact.y = j + (SPR_GROUND - sf->ny) * tex_m(sv, sf);
         c = R.serve_contact;
         if (R.nbeats > 0 && R.beats[0].has_from) R.beats[0].from.y = c.y;
     }
@@ -1108,7 +1110,7 @@ static void measure_contact(const Beat *b, const Beat *nb) {
     bool flip;
     int fi = pick_frame(nb->team, nb->pi, st, &flip);
     const SprFrame *fr = &SPR_FRAMES[hair_frame(pl, fi)];
-    float m = tex_m(pl), dir = flip ? -1.0f : 1.0f;
+    float m = tex_m(pl, fr), dir = flip ? -1.0f : 1.0f;
     float jy = st->jt >= 0 ? sinf(st->jt / JUMP_DUR * 3.14159f) * st->jh : 0;
     float hx = st->pos.x + dir * (fr->nx - fr->fx) * m, hy = jy + (SPR_GROUND - fr->ny) * m;
     float dx = absf(hx - b->to.x), dy = absf(hy - b->to.y), dz = absf(st->pos.z - b->to.z);
@@ -1507,8 +1509,11 @@ static void draw_player(int t, int pi) {
     const Player *d = &M.teams[t].roster[pi];
     float jy = st->jt >= 0 ? sinf(st->jt / JUMP_DUR * 3.14159f) * st->jh : 0;
     V3 f = jy > 0 ? proj(v3(st->pos.x, jy, st->pos.z)) : foot_p[t][pi];
-    float hgt = BODY_M(d) * f.z;
-    float s = hgt / SPR_REF_H;
+    bool flip;
+    int fi = pick_frame(t, pi, st, &flip);
+    int fz = hair_frame(d, fi);
+    const SprFrame *fr = &SPR_FRAMES[fz];
+    float s = tex_m(d, fr) * f.z;
     // 떨림 막기 (2026-11-26 "엔진 정밀도"): DS 3D 는 꼭짓점을 화면 픽셀에 맞춘다. 네 모서리가 따로 반올림되면
     // 폭·높이가 프레임마다 ±1픽셀 바뀌어 그림이 숨 쉬듯 떨렸다 → 폭을 정수로 정하고(0.6픽셀 넘게 변할 때만 갱신),
     // 높이도 정수, 위치는 왼쪽 위 한 점만 반올림한다
@@ -1516,10 +1521,6 @@ static void draw_player(int t, int pi) {
     if (st->wpx < 1 || absf(wpx - st->wpx) > 0.6f) st->wpx = roundf(wpx);
     s = st->wpx / SPR_W;
     float hpx = roundf(SPR_H * s);
-    bool flip;
-    int fi = pick_frame(t, pi, st, &flip);
-    int fz = hair_frame(d, fi);
-    const SprFrame *fr = &SPR_FRAMES[fz];
     float fx = flip ? (SPR_W - fr->fx) : fr->fx;
     float left = f.x - fx * s, top = f.y - SPR_GROUND * s;
     if (fi == FR_READY0 || fi == FR_IDLE0) { Quirk qk = quirk_of(d); top += sinf(tm_ * qk.bob_hz + pi * 1.7f + qk.sway) * qk.bob_amp * (s > 0.5f ? 1.0f : 0.5f); }   // 숨쉬기
@@ -2163,7 +2164,7 @@ static void stage_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
         if (a->frame2 >= 0 && ((int)(stage_t * 2.2f + i * 0.5f) & 1)) fi = a->frame2;
         fi = hair_frame(d, fi);
         const SprFrame *fr = &SPR_FRAMES[fi];
-        float s = a->scale * (48.0f / SPR_W) * (d->height ? d->height / 175.0f : 1.0f);   // scale 은 48폭 스프라이트 기준
+        float s = a->scale * (48.0f / SPR_W) * (d->height ? d->height / 175.0f : 1.0f) * fr->scale_q12 / 4096.0f;   // scale 은 48폭 스프라이트 기준
         float breathe = a->lit ? sinf(stage_t * 2.4f + i) * 0.6f : 0;
         float fx = a->flip ? (SPR_W - fr->fx) : fr->fx;
         float left = a->x - fx * s, top = 182 - SPR_GROUND * s + breathe;

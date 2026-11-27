@@ -14,6 +14,8 @@ names=re.findall(r'^\s+FR_(\w+),',h,re.M)
 blob,offsets=array(s,'SPR_LZ'),array(s,'SPR_LZ_OFF')
 palbody=re.search(r'const uint8_t SPR_RGB\[32\]\[3\] = \{(.*?)\n\};',s,re.S)[1]
 pal=np.array(list(map(int,re.findall(r'\d+',palbody))),np.uint8).reshape(32,3)
+meta_body=re.search(r'const SprFrame SPR_FRAMES\[\] = \{(.*?)\n\};',s,re.S)[1]
+metas=[list(map(int,re.findall(r'-?\d+',row))) for row in re.findall(r'\{([^{}]+)\}',meta_body)]
 rows=[];images={}
 for hair in range(4):
  metrics=json.loads((root/f'art/gpt_h{hair}/body_size.json').read_text())
@@ -28,8 +30,10 @@ for hair in range(4):
   y,x=np.nonzero(alpha>=4)
   # 실제 롬에서 차지한 가로·세로 길이로 원화→텍셀 배율을 역산한다.
   scale=float(np.median([(x.max()-x.min()+1)/(xx.max()-xx.min()+1),(y.max()-y.min()+1)/(yy.max()-yy.min()+1)]))
+  display_scale=metas[hair*len(names)+i][6]/4096 if len(metas[hair*len(names)+i])>6 else 1.0
+  scale*=display_scale
   bones={k:float(v*scale) for k,v in metrics['raw'].get(name,{}).items()}
-  row=dict(hair=hair,pose=name,scale=scale,body=scale*metrics['size'][name],bones=bones)
+  row=dict(hair=hair,pose=name,scale=scale,display_scale=display_scale,body=scale*metrics['size'][name],bones=bones)
   group.append(row)
   images[(hair,name)]=Image.fromarray(np.dstack([pal[packed&31],np.round(alpha.astype(float)*255/7).astype(np.uint8)]))
  idle=next(r for r in group if r['pose']=='IDLE0')
@@ -46,11 +50,28 @@ for j,r in enumerate(rows[:16]):
  x=(j%2)*560;y=(j//2)*260
  d.text((x+8,y+6),f'머리{r["hair"]} {r["pose"]} 몸 크기 추정 {r["relative_body"]:.0%}',font=font,fill='white')
  for col,name in enumerate(['IDLE0',r['pose']]):
-  im=images[(r['hair'],name)].resize((192,224),Image.Resampling.NEAREST)
-  panel=Image.new('RGBA',im.size,'#ce8657');panel.alpha_composite(im)
+  q=next(v['display_scale'] for v in rows if v['hair']==r['hair'] and v['pose']==name)
+  im=images[(r['hair'],name)].resize((round(144*q),round(168*q)),Image.Resampling.NEAREST)
+  panel=Image.new('RGBA',(235,224),'#ce8657');panel.alpha_composite(im,((235-im.width)//2,224-im.height))
   sheet.paste(panel.convert('RGB'),(x+15+col*250,y+30))
 sheet.save(out/'worst16.png')
 print('실제 롬 280프레임의 몸통·허벅지·종아리·위팔·머리 측정값 비교')
 for r in rows[:20]:
  print(f'머리{r["hair"]} {r["pose"]}: 몸 크기 {r["relative_body"]:.0%}, 부위별', {k:round(v,2) for k,v in r['relative_bones'].items()})
 print('주의: 원근·관절 가림·기존 측정 오차가 포함된 검토 후보이며 자동 판정 아님')
+
+# 문제를 제보한 자세는 순위와 무관하게 같은 화면 배율로 나란히 확인한다.
+poses=['IDLE0','DIG0','DIG1','DIVE0','DIVE1','BLOCK0','BLOCK1','WALK0']
+sheet=Image.new('RGB',(len(poses)*240,4*250),'#202b3b');d=ImageDraw.Draw(sheet)
+for hair in range(4):
+ for col,name in enumerate(poses):
+  r=next(v for v in rows if v['hair']==hair and v['pose']==name)
+  q=r['display_scale'];im=images[(hair,name)].resize((round(144*q),round(168*q)),Image.Resampling.NEAREST)
+  panel=Image.new('RGBA',(235,208),'#ce8657')
+  panel.alpha_composite(im,((235-im.width)//2,200-round(108*1.5*q)))
+  x=col*240;y=hair*250
+  sheet.paste(panel.convert('RGB'),(x,y+40))
+  d.text((x+4,y+2),f'머리{hair} {name} {r["relative_body"]:.0%}',font=font,fill='white')
+  parts=r['relative_bones']
+  d.text((x+4,y+21),'몸통 %.2f 다리 %.2f 머리 %.2f'%(parts.get('torso',0),parts.get('thigh',0),parts.get('head',0)),font=font,fill='white')
+sheet.save(out/'critical_poses.png')

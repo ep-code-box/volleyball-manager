@@ -2,7 +2,7 @@
 #pragma once
 #include <stdint.h>
 
-typedef struct { int8_t hx, hy; int16_t ha; int8_t fx; int8_t nx, ny; } SprFrame;   // 머리 중심, 고개 각도(도), 발 x, 가까운 손
+typedef struct { int8_t hx, hy; int16_t ha; int8_t fx; int8_t nx, ny; uint16_t scale_q12; } SprFrame;   // 머리 중심, 고개 각도(도), 발 x, 가까운 손, 표시 배율(Q12)
 extern const uint8_t SPR_LZ[];       // 프레임마다 LZ77 압축 (풀면 SPR_W*SPR_H 바이트 A3I5)
 extern const uint32_t SPR_LZ_OFF[];  // 프레임 → SPR_LZ 안 시작 위치 (세트 k 의 프레임 i = k*FR_COUNT+i)
 extern const uint8_t SPR_HAIR[];     // 64x16 (헤어 장식 4종, 예전 방식)

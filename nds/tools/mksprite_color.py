@@ -19,6 +19,7 @@ from preview_sprite_color import array, unpack
 ROOT = Path(__file__).resolve().parents[1]
 LAYOUT = Path(__file__).with_name('sprite_layout.json')
 OUT = ROOT / 'gfx/color_study'
+RENDER_SCALE = {}
 
 
 def palette_groups(palette):
@@ -49,9 +50,9 @@ def retint():
         table, compressed = [], []
         for i, frame in enumerate(st['frames']):
             n = k * len(st['frames']) + i
-            table.append((frame['name'], 0, 0, *metas[n]))
+            table.append((frame['name'], 0, 0, *metas[n][:6]))
             compressed.append(data[offsets[n]:offsets[n + 1]])
-        sets.append(dict(table=table, lz=compressed, raw_n=len(table) * 96 * 112, stand_h=101, hair=bytes(512), art=st['art'], palette=palette.tolist(), groups=palette_groups(palette).tolist()))
+        sets.append(dict(table=table, lz=compressed, raw_n=len(table) * 96 * 112, stand_h=101, hair=bytes(512), art=st['art'], palette=palette.tolist(), groups=palette_groups(palette).tolist(), scales=[metas[k * len(table) + i][6] if len(metas[k * len(table) + i]) > 6 else 4096 for i in range(len(table))]))
     mksprite.write_out(sets)
 
 
@@ -69,7 +70,7 @@ def capture_layout():
         for i, name in enumerate(names):
             packed = unpack(blob, offsets[k * len(names) + i])
             y, x = np.nonzero(packed >> 5)
-            frames.append(dict(name=name, box=[int(x.min()), int(y.min()), int(x.max()) + 1, int(y.max()) + 1], meta=metas[k * len(names) + i]))
+            frames.append(dict(name=name, box=[int(x.min()), int(y.min()), int(x.max()) + 1, int(y.max()) + 1], meta=metas[k * len(names) + i][:6]))
         sets.append(dict(art=f'gpt_h{k}', frames=frames))
     LAYOUT.write_text(json.dumps(dict(sets=sets), ensure_ascii=False, indent=2) + '\n')
 
@@ -97,9 +98,11 @@ def render(art, frame):
     base_scale, sizes = body_reference(art)
     scale = base_scale * sizes['IDLE0'] / sizes[frame['name']]
     if not frame['name'].startswith(('DIG', 'DIVE', 'ROLL', 'PANCAKE')):
-        # 이번 수정 대상인 수비 자세 외에는 기존 몸 크기를 유지한다.
+        # 기존 칸의 해상도는 유지하고 표시 배율로 몸 크기를 맞춘다.
         scale = min((x1 - x0) / crop.shape[1], (y1 - y0) / crop.shape[0])
     scale = min(scale, 94 / crop.shape[1], 104 / crop.shape[0])
+    # 칸에 맞추느라 줄인 배율을 보관한다. 엔진은 같은 뼈 길이로 되돌려 표시한다.
+    RENDER_SCALE[(art, frame['name'])] = round(4096 * base_scale * sizes['IDLE0'] / (scale * sizes[frame['name']]))
     size = (max(1, round(crop.shape[1] * scale)), max(1, round(crop.shape[0] * scale)))
     a = np.asarray(Image.fromarray(alpha).resize(size, Image.Resampling.LANCZOS)).clip(0, 1)
     premul = crop.astype(np.float32) * alpha[..., None]
@@ -115,6 +118,15 @@ def render(art, frame):
     base = name.rsplit('_', 1)[0] if name.rsplit('_', 1)[-1] in anim_frames.DRAW_DIRS else name
     mode = anim_frames.ANIM.get(base, ('', 0, 'up' if base.startswith(('SET', 'JUMPSET', 'BACKSET', 'BLOCK', 'OVERPASS')) else 'forward'))[2]
     meta = list(frame['meta'])
+    # 칸 안의 배치가 달라진 만큼 머리·발 기준점도 옮긴다.
+    ratio = min(size[0] / max(1, x1 - x0), size[1] / max(1, y1 - y0))
+    meta[0] = round(ox + (meta[0] - x0) * ratio)
+    meta[1] = round(oy + (meta[1] - y0) * ratio)
+    meta[3] = round(ox + (meta[3] - x0) * ratio)
+    if art == 'gpt_h1' and frame['name'] in ('WALK0', 'WALK1', 'WALK2', 'WALK3', 'UNDERSET'):
+        fy, fx = np.nonzero(rgba[-12:, :, 3] >= 4)
+        if len(fx):
+            meta[3] = round(float(np.median(fx)))
     meta[4:] = mkanim.hand_xy(labels, mode)
     return rgba, meta
 
@@ -150,7 +162,7 @@ def main():
             rgba = np.dstack([palette[idx], np.round(r[..., 3].astype(float) * 255 / 7).astype(np.uint8)])
             sheet.alpha_composite(Image.fromarray(rgba), ((i % 10) * 96, (i // 10) * 112))
         sheet.resize((sheet.width * 2, sheet.height * 2), Image.Resampling.NEAREST).save(OUT / f'{st["art"]}_all.png')
-        sets.append(dict(table=table, lz=compressed, raw_n=len(frames) * 96 * 112, stand_h=101, hair=bytes(512), art=st['art'], palette=palette.tolist(), groups=groups.tolist()))
+        sets.append(dict(table=table, lz=compressed, raw_n=len(frames) * 96 * 112, stand_h=101, hair=bytes(512), art=st['art'], palette=palette.tolist(), groups=groups.tolist(), scales=[RENDER_SCALE[(st['art'], f['name'])] for f in st['frames']]))
     mksprite.write_out(sets)
 
 
