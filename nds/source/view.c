@@ -177,6 +177,7 @@ static V3 impact_at;
 static V3 focus = {0, 0, 4.5f};
 static V2 pf;                 // 줌 전 화면에서 초점 위치 (프레임마다 갱신)
 static V2 shake_off;
+static float camera_guard_y, camera_frame_dt=1.0f/60.0f;
 static bool stage_on;   // 무대 모드 (스토리 장면)
 #define SCR_CX 128.0f
 #define SCR_CY 112.0f
@@ -192,6 +193,21 @@ static V3 proj_base(V3 p) {
 static V3 proj(V3 p) {
     V3 b = proj_base(p);
     return v3(SCR_CX + (b.x - pf.x) * zoom + shake_off.x, SCR_CY + (b.y - pf.y) * zoom + shake_off.y, b.z * zoom);
+}
+
+// 낮은 공을 놓치지 않도록 세계 좌표 추적 뒤에 화면 여백을 확인한다.
+static void camera_keep_ball(void) {
+    float desired=0, sy=0;
+    bool track=phase==PH_PLAY || phase==PH_SETUP;
+    if(track) {
+        V3 b=proj_base(ball);
+        sy=SCR_CY+(b.y-pf.y)*zoom;
+        desired=sy-clampf(sy,44.0f,140.0f);
+    }
+    camera_guard_y=lerpf(camera_guard_y,desired,1-expf(-camera_frame_dt*10.0f));
+    // 안쪽 여백에서 먼저 반응하고, 빠른 공도 바깥쪽 한계 아래로 놓치지 않는다.
+    if(track) camera_guard_y=clampf(camera_guard_y,sy-156.0f,sy-24.0f);
+    pf.y+=camera_guard_y/maxf(zoom,0.1f);
 }
 
 // 실제 화면 동작 기록. 경기 계산은 재실행하지 않고 위치·자세·공만 재생한다.
@@ -596,7 +612,7 @@ static void view_begin(void) {
     float th = 38.0f * 3.14159265f / 180.0f;
     cos_t = cosf(th); sin_t = sinf(th);
     stage_on = false;
-    zoom = 1.0f;
+    zoom = 1.0f; camera_guard_y=0;
     if (!replay_frames) replay_frames = calloc(REPLAY_N, sizeof(*replay_frames));
     replay_on = false; replay_count = replay_write = replay_points = 0; replay_clock = 0;
     focus = v3(0, 0.6f, 4.5f); cam_x = 0; ball_v = v3(0,0,0);
@@ -1260,6 +1276,7 @@ static void update_play(float dt) {
 }
 
 void view_update(float rdt) {
+    camera_frame_dt=clampf(rdt,0.001f,0.05f);
     if (replay_on) {
         replay_time += rdt * 0.5f;
         float time = replay_frames[replay_first].time + replay_time;
@@ -2072,6 +2089,7 @@ void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
     }
     V3 fb = proj_base(focus);
     pf = v2(fb.x, fb.y);
+    camera_keep_ball();
     shake_off = !replay_on && shake_amt > 0 ? v2(randf_range(-shake_amt, shake_amt), randf_range(-shake_amt, shake_amt)) : v2(0, 0);
     static int frame;
     static bool calm_drawn;

@@ -48,3 +48,8 @@ replay-check:
 hand-check:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -o /tmp/spike_hand_test $(filter-out gdext.c $(NDS)/view.c,$(SRC)) hand_projection_test.c -lm && /tmp/spike_hand_test
 .PHONY: hand-check
+
+# 확대·거리·높이가 달라도 낮은 공의 화면 여백 유지
+camera-check:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -o /tmp/spike_camera_test $(filter-out gdext.c $(NDS)/view.c,$(SRC)) camera_test.c -lm && /tmp/spike_camera_test
+.PHONY: camera-check
