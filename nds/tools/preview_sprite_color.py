@@ -21,7 +21,7 @@ def array(source, name):
     return [int(x) for x in re.findall(r'\d+', body)]
 
 
-def unpack(data, start):
+def unpack(data, start, width=96, height=112):
     """현재 게임에 들어간 LZ77 프레임을 그대로 읽는다."""
     assert data[start] == 0x10
     size = int.from_bytes(bytes(data[start + 1:start + 4]), 'little')
@@ -41,7 +41,7 @@ def unpack(data, start):
             else:
                 result.append(data[pos])
                 pos += 1
-    return np.frombuffer(result, np.uint8).reshape(112, 96)
+    return np.frombuffer(result, np.uint8).reshape(height, width)
 
 
 def original(name, current):

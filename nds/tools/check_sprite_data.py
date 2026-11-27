@@ -13,6 +13,10 @@ r3 = (root / 'source/r3d.h').read_text()
 names = re.findall(r'^\s+FR_(\w+),', header, re.M)
 blob, offsets = array(source, 'SPR_LZ'), array(source, 'SPR_LZ_OFF')
 sets = int(re.search(r'#define SPR_SETS (\d+)', header)[1])
+width = int(re.search(r'#define SPR_W (\d+)', header)[1])
+height = int(re.search(r'#define SPR_H (\d+)', header)[1])
+meta_body = re.search(r'const SprFrame SPR_FRAMES\[\] = \{(.*?)\n\};', source, re.S)[1]
+metas = [list(map(int, re.findall(r'-?\d+', row))) for row in re.findall(r'\{([^{}]+)\}', meta_body)]
 errors, edge = [], []
 if len(offsets) != len(names) * sets:
     errors.append('프레임 수와 머리 세트 수 불일치')
@@ -21,24 +25,28 @@ for i, offset in enumerate(offsets):
     try:
         if offset % 4:
             errors.append(name + ': 압축 주소 정렬 오류')
-        packed = unpack(blob, offset)
+        packed = unpack(blob, offset, width, height)
+        w, h, ground = metas[i][7:10]
+        if np.any(packed[h:]) or np.any(packed[:, w:]):
+            errors.append(name + ": 프레임 표시 영역 밖에 그림이 있음")
         alpha = packed >> 5
         if np.any((alpha > 0) & ((packed & 31) == 0)):
             errors.append(name + ': 불투명 칸에 투명 색 번호')
-        if any(np.any(v >= 4) for v in (alpha[0], alpha[-1], alpha[:, 0], alpha[:, -1])):
+        if any(np.any(v >= 4) for v in (alpha[0, :w], alpha[h-1, :w], alpha[:h, 0], alpha[:h, w-1])):
             edge.append(name)
     except (IndexError, ValueError, AssertionError) as exc:
         errors.append(name + ': 압축 해제 실패 ' + str(exc))
-meta_body = re.search(r'const SprFrame SPR_FRAMES\[\] = \{(.*?)\n\};', source, re.S)[1]
-metas = [list(map(int, re.findall(r'-?\d+', row))) for row in re.findall(r'\{([^{}]+)\}', meta_body)]
-if len(metas) != len(offsets) or any(len(row) != 7 or not 0 < row[6] <= 65535 for row in metas):
+if len(metas) != len(offsets) or any(len(row) != 10 or not 0 < row[6] <= 65535 for row in metas):
     errors.append('프레임 표시 배율 범위 또는 항목 수 오류')
 for i, row in enumerate(metas):
-    if len(row) != 7:
+    if len(row) != 10:
         continue
-    if not (0 <= row[3] < 96 and 0 <= row[4] < 96 and 0 <= row[5] < 112):
-        errors.append(f'프레임 {i}: 발·손 기준점이 그림 칸 밖에 있음')
-    if any(not -128 <= row[j] <= 127 for j in (0, 1, 3, 4, 5)):
+    w, h, ground = row[7:10]
+    if not (0 < w <= width and w % 4 == 0 and 0 < ground < h <= height):
+        errors.append(f'프레임 {i}: 표시 영역·바닥선 오류')
+    if not (0 <= row[3] < w and 0 <= row[4] < w and 0 <= row[5] < h):
+        errors.append(f'프레임 {i}: 발·손 기준점이 표시 영역 밖에 있음')
+    if any(not -32768 <= row[j] <= 32767 for j in (0, 1, 3, 4, 5)):
         errors.append(f'프레임 {i}: 기준점 저장 범위 초과')
 body = re.search(r'const uint8_t SPR_DIR\[\]\[4\] = \{(.*?)\n\};', source, re.S)[1]
 dirs = [list(map(int, re.findall(r'\d+', row))) for row in re.findall(r'\{([^{}]+)\}', body)]
@@ -46,6 +54,10 @@ if len(dirs) != len(names) or any(f < 0 or f >= len(names) for row in dirs for f
     errors.append('방향 프레임 표 범위 오류')
 separate = sum(f != i for i, row in enumerate(dirs) for f in row)
 macros = dict((k, int(v)) for k, v in re.findall(r'#define (SLOT_\w+|SLOTS_PER_BANK) (\d+)', r3))
+if (width, height) != (macros['SLOT_W'], macros['SLOT_H']):
+    errors.append('압축 프레임과 텍스처 행 간격 불일치')
+if macros['SLOT_TOTAL'] < 12:
+    errors.append('경기 선수 12명의 텍스처 칸 부족')
 for slot in range(macros['SLOT_TOTAL']):
     local = slot % macros['SLOTS_PER_BANK']
     u = local % macros['SLOT_COLS'] * macros['SLOT_W']

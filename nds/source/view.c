@@ -376,7 +376,7 @@ static float arrive_lead(int an) {
 static float jump_for(int team, int an, const Player *p, int facing, float ball_y) {
     float dx;
     const SprFrame *fr = contact_fr(team, p, an, facing, &dx);
-    return clampf(ball_y - (SPR_GROUND - fr->ny) * tex_m(p, fr), 0.2f, 1.15f);
+    return clampf(ball_y - (fr->ground - fr->ny) * tex_m(p, fr), 0.2f, 1.15f);
 }
 
 // 공 위치에 손이 오도록 서는 자리: 손이 몸(발)보다 앞(dirx 쪽)에 있는 만큼 뒤에 선다
@@ -689,7 +689,7 @@ static void start_beat(int i) {
             float cdx;
             const SprFrame *cf = contact_fr(nb->team, npl, an, fc, &cdx);
             if (jump > 0) jump *= sinf(0.34f / JUMP_DUR * 3.14159f);
-            b->to.y = jump + (SPR_GROUND - cf->ny) * tex_m(npl, cf);
+            b->to.y = jump + (cf->ground - cf->ny) * tex_m(npl, cf);
             anim(nb->team, nb->pi, an, b->dur);
             np->facing = fc;
             np->toucher = true;
@@ -1042,7 +1042,7 @@ static void update_setup(float dt) {
     const SprFrame *bf = &SPR_FRAMES[hair_frame(svp, FR_BOUNCE)];
     float mpt = tex_m(svp, bf);   // 텍셀당 m
     float fwd = (bf->nx - bf->fx) * mpt * (side(s) == 0 ? 1.0f : -1.0f);
-    float hand_y = (SPR_GROUND - bf->ny) * mpt;
+    float hand_y = (bf->ground - bf->ny) * mpt;
     if (toss_t < 0) {   // 서브 위치로 걸어가는 동안: 바라보는 쪽 옆구리(대기 자세의 손 자리)에 끼고 간다
         // 걷기 그림의 손은 앞뒤로 크게 흔들려 공이 튀어 보인다 → 선수 키에 맞춘 고정 자리 + 걸음에 맞춘 작은 흔들림
         bool fl;
@@ -1051,7 +1051,7 @@ static void update_setup(float dt) {
         mpt = tex_m(svp, idf);
         float dir = fl ? -1.0f : 1.0f;
         float bob = sinf(srv->dist / 0.35f * 3.14159f) * 0.025f;
-        ball = v3(srv->pos.x + dir * (idf->nx - idf->fx) * mpt, (SPR_GROUND - idf->ny) * mpt + bob, srv->pos.z - 0.05f);
+        ball = v3(srv->pos.x + dir * (idf->nx - idf->fx) * mpt, (idf->ground - idf->ny) * mpt + bob, srv->pos.z - 0.05f);
         float dist = sqrtf((srv->pos.x - sp.x) * (srv->pos.x - sp.x) + (srv->pos.z - sp.z) * (srv->pos.z - sp.z));
         if (phase_t > 0.5f && (dist < 0.25f || phase_t > 2.6f)) { toss_t = 0; srv->pos = sp; }
         return;
@@ -1081,7 +1081,7 @@ static void update_setup(float dt) {
         const Player *sv = &M.teams[s].roster[R.server];
         float j = style == SV_FLOAT ? 0 : jump_for(s, san, sv, 0, c.y) * sinf(0.32f / JUMP_DUR * 3.14159f);
         const SprFrame *sf = &SPR_FRAMES[hair_frame(sv, contact_frame(san))];
-        R.serve_contact.y = j + (SPR_GROUND - sf->ny) * tex_m(sv, sf);
+        R.serve_contact.y = j + (sf->ground - sf->ny) * tex_m(sv, sf);
         c = R.serve_contact;
         if (R.nbeats > 0 && R.beats[0].has_from) R.beats[0].from.y = c.y;
     }
@@ -1112,7 +1112,7 @@ static void measure_contact(const Beat *b, const Beat *nb) {
     const SprFrame *fr = &SPR_FRAMES[hair_frame(pl, fi)];
     float m = tex_m(pl, fr), dir = flip ? -1.0f : 1.0f;
     float jy = st->jt >= 0 ? sinf(st->jt / JUMP_DUR * 3.14159f) * st->jh : 0;
-    float hx = st->pos.x + dir * (fr->nx - fr->fx) * m, hy = jy + (SPR_GROUND - fr->ny) * m;
+    float hx = st->pos.x + dir * (fr->nx - fr->fx) * m, hy = jy + (fr->ground - fr->ny) * m;
     float dx = absf(hx - b->to.x), dy = absf(hy - b->to.y), dz = absf(st->pos.z - b->to.z);
     if (st->need_max > MAX_RUN) dbg_catch++;
     if (st->need_max > dbg_catch_max) dbg_catch_max = st->need_max;
@@ -1293,7 +1293,7 @@ void view_update(float rdt) {
     }
     float a = 1 - expf(-dt * fs);
     focus = v3_lerp(focus, ft, a);
-    zt = minf(zt * ZOOM_K, 3.6f);   // 큰 스프라이트(96x112)라 더 바짝 당겨도 깨지지 않는다
+    zt = minf(zt * ZOOM_K, 3.6f);   // 자세별 스프라이트 영역은 최대 160×128
     zoom = lerpf(zoom, zt, 1 - expf(-dt * fs * 0.8f));
     cam_x = lerpf(cam_x, clampf(focus.x * 0.6f, -4.5f, 4.5f), 1 - expf(-dt * 2.0f));
     shake_amt = maxf(0, shake_amt - dt * 12);
@@ -1464,7 +1464,7 @@ static int pick_frame(int t, int pi, PState *st, bool *flip) {
     return ready ? FR_READY0 : FR_IDLE0;   // 두 장을 번갈아 보이면 떨려 보인다: 한 장 + 숨쉬는 위아래 흔들림(그리기에서)
 }
 
-// 텍스처 칸 빌려주기: 이번 프레임에 그려지는 선수에게만 칸을 준다 (0번 뱅크 20칸)
+// 텍스처 칸 빌려주기: 이번 프레임에 그려지는 선수에게만 칸을 준다 (두 뱅크 총 12칸)
 static int slot_owner[SLOT_TOTAL], slot_used[SLOT_TOTAL], draw_frame_no = 1;
 static void slots_reset(void) {
     for (int i = 0; i < SLOT_TOTAL; i++) { slot_owner[i] = -1; slot_used[i] = 0; }
@@ -1482,9 +1482,11 @@ static int slot_for(int key) {
     return best;
 }
 
-// 프레임 풀기: 롬에는 LZ 압축(5배). 푼 프레임은 최근에 쓴 48장까지 기억해 둔다 (여러 선수가 같은 자세 프레임을 같이 쓴다)
-// 칸 전송(수직 귀선 때)이 기다리는 프레임은 이번에 쓴 것이라 가장 최근 → 48장 안에서 지워지지 않는다
-#define SPR_CACHE 48
+// 프레임 풀기: 롬에는 LZ 압축(5배). 푼 프레임은 최근에 쓴 24장까지 기억해 둔다 (여러 선수가 같은 자세 프레임을 같이 쓴다)
+// 칸 전송(수직 귀선 때)이 기다리는 프레임은 이번에 쓴 것이라 가장 최근 → 24장 안에서 지워지지 않는다
+#define SPR_CACHE 24   // 최대 칸 확장 후에도 이전과 비슷한 캐시 메모리 사용
+_Static_assert(SPR_W == SLOT_W && SPR_H == SLOT_H, "압축 프레임과 텍스처 행 간격 불일치");
+_Static_assert(SPR_CACHE >= SLOT_TOTAL * 2, "전송 대기 프레임을 보존할 캐시 부족");
 static uint8_t spr_cache[SPR_CACHE][SPR_BYTES] __attribute__((aligned(32)));
 static int16_t spr_cache_fi[SPR_CACHE] = {[0 ... SPR_CACHE - 1] = -1};
 static uint32_t spr_cache_t[SPR_CACHE], spr_clock;
@@ -1517,29 +1519,29 @@ static void draw_player(int t, int pi) {
     // 떨림 막기 (2026-11-26 "엔진 정밀도"): DS 3D 는 꼭짓점을 화면 픽셀에 맞춘다. 네 모서리가 따로 반올림되면
     // 폭·높이가 프레임마다 ±1픽셀 바뀌어 그림이 숨 쉬듯 떨렸다 → 폭을 정수로 정하고(0.6픽셀 넘게 변할 때만 갱신),
     // 높이도 정수, 위치는 왼쪽 위 한 점만 반올림한다
-    float wpx = SPR_W * s;
+    float wpx = fr->w * s;
     if (st->wpx < 1 || absf(wpx - st->wpx) > 0.6f) st->wpx = roundf(wpx);
-    s = st->wpx / SPR_W;
-    float hpx = roundf(SPR_H * s);
-    float fx = flip ? (SPR_W - fr->fx) : fr->fx;
-    float left = f.x - fx * s, top = f.y - SPR_GROUND * s;
+    s = st->wpx / fr->w;
+    float hpx = roundf(fr->h * s);
+    float fx = flip ? (fr->w - fr->fx) : fr->fx;
+    float left = f.x - fx * s, top = f.y - fr->ground * s;
     if (fi == FR_READY0 || fi == FR_IDLE0) { Quirk qk = quirk_of(d); top += sinf(tm_ * qk.bob_hz + pi * 1.7f + qk.sway) * qk.bob_amp * (s > 0.5f ? 1.0f : 0.5f); }   // 숨쉬기
     left = roundf(left); top = roundf(top);
     V2 q[4] = {v2(left, top), v2(left + st->wpx, top), v2(left + st->wpx, top + hpx), v2(left, top + hpx)};
     int slot = slot_for(t * 12 + pi);
-    if (slot_frame[slot] != fz) { r3_slot_set(slot, spr_unpack(slot, fz)); slot_frame[slot] = fz; }
-    float u0 = slot_u(slot), u1 = u0 + SPR_W, v0 = slot_v(slot);
+    if (slot_frame[slot] != fz) { r3_slot_set(slot, spr_unpack(slot, fz), fr->w, fr->h); slot_frame[slot] = fz; }
+    float u0 = slot_u(slot), u1 = u0 + fr->w, v0 = slot_v(slot);
     if (flip) { float k = u0; u0 = u1; u1 = k; }
     int pal = t * 12 + pi;
     r3_sprite_bank(slot_bank(slot));
-    r3_sprite(q, u0, v0, u1, v0 + SPR_H, pal, 31);
+    r3_sprite(q, u0, v0, u1, v0 + fr->h, pal, 31);
     r3_sprite_bank(0);
     // 헤어 장식 (포니테일·똥머리·긴 묶음): 머리 중심에 붙이고 고개 각도만큼 돌린다
     if (d->hair_style && !SPR_BUILTIN_HAIR) {
-        float hx = flip ? SPR_W - fr->hx : fr->hx;
+        float hx = flip ? fr->w - fr->hx : fr->hx;
         V2 hc = v2(left + hx * s, top + fr->hy * s);
         float ang = (fr->ha * 0.0174533f + st->hair_a) * (flip ? -1.0f : 1.0f);
-        float c = cosf(ang), sn = sinf(ang), h8 = 8 * s * (SPR_W / 48.0f);   // 헤어 타일은 48폭 기준 크기
+        float c = cosf(ang), sn = sinf(ang), h8 = 8 * s * (SPR_BASE_W / 48.0f);   // 헤어 타일은 48폭 기준 크기
         static const float OFF[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
         V2 hq[4];
         for (int i = 0; i < 4; i++) {
@@ -2164,25 +2166,25 @@ static void stage_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
         if (a->frame2 >= 0 && ((int)(stage_t * 2.2f + i * 0.5f) & 1)) fi = a->frame2;
         fi = hair_frame(d, fi);
         const SprFrame *fr = &SPR_FRAMES[fi];
-        float s = a->scale * (48.0f / SPR_W) * (d->height ? d->height / 175.0f : 1.0f) * fr->scale_q12 / 4096.0f;   // scale 은 48폭 스프라이트 기준
+        float s = a->scale * (48.0f / SPR_BASE_W) * (d->height ? d->height / 175.0f : 1.0f) * fr->scale_q12 / 4096.0f;   // scale 은 48폭 스프라이트 기준
         float breathe = a->lit ? sinf(stage_t * 2.4f + i) * 0.6f : 0;
-        float fx = a->flip ? (SPR_W - fr->fx) : fr->fx;
-        float left = a->x - fx * s, top = 182 - SPR_GROUND * s + breathe;
-        V2 q[4] = {v2(left, top), v2(left + SPR_W * s, top), v2(left + SPR_W * s, top + SPR_H * s), v2(left, top + SPR_H * s)};
+        float fx = a->flip ? (fr->w - fr->fx) : fr->fx;
+        float left = a->x - fx * s, top = 182 - fr->ground * s + breathe;
+        V2 q[4] = {v2(left, top), v2(left + fr->w * s, top), v2(left + fr->w * s, top + fr->h * s), v2(left, top + fr->h * s)};
         int slot = slot_for(100 + i);
-        if (slot_frame[slot] != fi) { r3_slot_set(slot, spr_unpack(slot, fi)); slot_frame[slot] = fi; }
-        float u0 = slot_u(slot), u1 = u0 + SPR_W, v0 = slot_v(slot);
+        if (slot_frame[slot] != fi) { r3_slot_set(slot, spr_unpack(slot, fi), fr->w, fr->h); slot_frame[slot] = fi; }
+        float u0 = slot_u(slot), u1 = u0 + fr->w, v0 = slot_v(slot);
         if (a->flip) { float k = u0; u0 = u1; u1 = k; }
         int pal = a->lit ? actor_pal(a) : 26 + i;
         r3_ellipse(a->x, 183, 15 * a->scale / 2.3f, 3.5f, col_hex(0x000000), 10);
         r3_sprite_bank(slot_bank(slot));
-        r3_sprite(q, u0, v0, u1, v0 + SPR_H, pal, 31);
+        r3_sprite(q, u0, v0, u1, v0 + fr->h, pal, 31);
         r3_sprite_bank(0);
         if (d->hair_style && !SPR_BUILTIN_HAIR) {
-            float hx = a->flip ? SPR_W - fr->hx : fr->hx;
+            float hx = a->flip ? fr->w - fr->hx : fr->hx;
             V2 hc = v2(left + hx * s, top + fr->hy * s);
             float ang = (fr->ha * 0.0174533f + sinf(stage_t * 1.7f + i) * 0.08f) * (a->flip ? -1.0f : 1.0f);
-            float c = cosf(ang), sn = sinf(ang), h8 = 8 * s * (SPR_W / 48.0f);   // 헤어 타일은 48폭 기준 크기
+            float c = cosf(ang), sn = sinf(ang), h8 = 8 * s * (SPR_BASE_W / 48.0f);   // 헤어 타일은 48폭 기준 크기
             static const float OFF[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
             V2 hq[4];
             for (int k = 0; k < 4; k++) {

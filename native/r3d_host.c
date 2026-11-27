@@ -174,11 +174,11 @@ void r3_poly(const V2 *p, int n, Col col, int alpha) {   // 귀 자르기 (NDS �
 
 void r3_tex_init(const uint8_t *hair) { (void)hair; memset(bank, 0, sizeof(bank)); }
 
-void r3_slot_set(int slot, const uint8_t *frame) {   // PC 는 바로 칸에 복사 (수직 귀선 기다릴 필요 없음)
-    if (slot < 0 || slot >= SLOT_TOTAL || !frame) return;
+void r3_slot_set(int slot, const uint8_t *frame, int w, int h) {   // PC 는 바로 칸에 복사 (수직 귀선 기다릴 필요 없음)
+    if (slot < 0 || slot >= SLOT_TOTAL || !frame || w <= 0 || w > SLOT_W || h <= 0 || h > SLOT_H) return;
     uint8_t *b = bank[slot_bank(slot)];
     int u = (int)slot_u(slot), v = (int)slot_v(slot);
-    for (int y = 0; y < SLOT_H; y++) memcpy(b + (v + y) * 512 + u, frame + y * SLOT_W, SLOT_W);
+    for (int y = 0; y < h; y++) memcpy(b + (v + y) * 512 + u, frame + y * SLOT_W, w);
 }
 
 void r3_stream_flush(void) {}

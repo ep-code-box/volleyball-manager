@@ -2,7 +2,7 @@
 """확정 원화 → 선·명암 보존 32색 선수 데이터. 새 그림은 생성하지 않는다.
 
 python3 nds/tools/mksprite_color.py
-배치 기준은 sprite_layout.json. 기존 몸 크기를 유지하고 손 위치는 다시 잰다.
+배치 기준은 sprite_layout.json. 자세별 직사각형과 같은 뼈 길이를 사용하고 손 위치를 다시 잰다.
 """
 from pathlib import Path
 import json
@@ -20,6 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 LAYOUT = Path(__file__).with_name('sprite_layout.json')
 OUT = ROOT / 'gfx/color_study'
 RENDER_SCALE = {}
+GEOMETRY = {}
+FRAME_W, FRAME_H = 160, 128
 
 
 def palette_groups(palette):
@@ -52,7 +54,7 @@ def retint():
             n = k * len(st['frames']) + i
             table.append((frame['name'], 0, 0, *metas[n][:6]))
             compressed.append(data[offsets[n]:offsets[n + 1]])
-        sets.append(dict(table=table, lz=compressed, raw_n=len(table) * 96 * 112, stand_h=101, hair=bytes(512), art=st['art'], palette=palette.tolist(), groups=palette_groups(palette).tolist(), scales=[metas[k * len(table) + i][6] if len(metas[k * len(table) + i]) > 6 else 4096 for i in range(len(table))]))
+        sets.append(dict(table=table, lz=compressed, raw_n=len(table) * FRAME_W * FRAME_H, stand_h=101, hair=bytes(512), art=st['art'], palette=palette.tolist(), groups=palette_groups(palette).tolist(), width=FRAME_W, height=FRAME_H, geometry=[metas[k * len(table) + i][7:10] for i in range(len(table))], scales=[metas[k * len(table) + i][6] if len(metas[k * len(table) + i]) > 6 else 4096 for i in range(len(table))]))
     mksprite.write_out(sets)
 
 
@@ -68,7 +70,7 @@ def capture_layout():
     for k in range(4):
         frames = []
         for i, name in enumerate(names):
-            packed = unpack(blob, offsets[k * len(names) + i])
+            packed = unpack(blob, offsets[k * len(names) + i], int(re.search(r'#define SPR_W (\d+)', header)[1]), int(re.search(r'#define SPR_H (\d+)', header)[1]))
             y, x = np.nonzero(packed >> 5)
             frames.append(dict(name=name, box=[int(x.min()), int(y.min()), int(x.max()) + 1, int(y.max()) + 1], meta=metas[k * len(names) + i][:6]))
         sets.append(dict(art=f'gpt_h{k}', frames=frames))
@@ -96,24 +98,26 @@ def render(art, frame):
     x0, y0, x1, y1 = frame['box']
     # 자세별 옛 경계 상자에 끼워 맞추지 않고 같은 뼈 길이로 크기를 맞춘다.
     base_scale, sizes = body_reference(art)
-    scale = base_scale * sizes['IDLE0'] / sizes[frame['name']]
-    if not frame['name'].startswith(('DIG', 'DIVE', 'ROLL', 'PANCAKE')):
-        # 기존 칸의 해상도는 유지하고 표시 배율로 몸 크기를 맞춘다.
-        scale = min((x1 - x0) / crop.shape[1], (y1 - y0) / crop.shape[0])
-    scale = min(scale, 94 / crop.shape[1], 104 / crop.shape[0])
-    # 칸에 맞추느라 줄인 배율을 보관한다. 엔진은 같은 뼈 길이로 되돌려 표시한다.
-    RENDER_SCALE[(art, frame['name'])] = round(4096 * base_scale * sizes['IDLE0'] / (scale * sizes[frame['name']]))
+    target_scale = base_scale * sizes['IDLE0'] / sizes[frame['name']]
+    # 가로 동작은 넓고 낮게, 세로 동작은 좁고 높게 저장한다. 가로세로 배율은 같다.
+    scale = min(target_scale, (FRAME_W - 4) / crop.shape[1], (FRAME_H - 8) / crop.shape[0])
+    RENDER_SCALE[(art, frame['name'])] = round(4096 * target_scale / scale)
     size = (max(1, round(crop.shape[1] * scale)), max(1, round(crop.shape[0] * scale)))
     a = np.asarray(Image.fromarray(alpha).resize(size, Image.Resampling.LANCZOS)).clip(0, 1)
     premul = crop.astype(np.float32) * alpha[..., None]
     channels = [np.asarray(Image.fromarray(premul[..., k]).resize(size, Image.Resampling.LANCZOS)) for k in range(3)]
     color = (np.stack(channels, axis=2) / np.maximum(a[..., None], 1e-5)).clip(0, 255).astype(np.uint8)
-    rgba = np.zeros((112, 96, 4), np.uint8)
-    ox, oy = (96 - size[0]) // 2, 108 - size[1]
+    rgba = np.zeros((FRAME_H, FRAME_W, 4), np.uint8)
+    # 복사는 4바이트 단위로 하고 실제 표시에는 이 프레임의 직사각형만 사용한다.
+    width = (size[0] + 7) // 4 * 4
+    height = size[1] + 8
+    ground = height - 4
+    GEOMETRY[(art, frame['name'])] = (width, height, ground)
+    ox, oy = (width - size[0]) // 2, 4
     rgba[oy:oy + size[1], ox:ox + size[0], :3] = color
     rgba[oy:oy + size[1], ox:ox + size[0], 3] = np.round(a * 7).astype(np.uint8)
     # 색을 단순화하지 않고 손 측정에만 기존 부위 판정을 사용한다.
-    labels = mkanim.classify(rgba[..., :3], rgba[..., 3] > 0, 0, 112)
+    labels = mkanim.classify(rgba[..., :3], rgba[..., 3] > 0, 0, height)
     name = frame['name']
     base = name.rsplit('_', 1)[0] if name.rsplit('_', 1)[-1] in anim_frames.DRAW_DIRS else name
     mode = anim_frames.ANIM.get(base, ('', 0, 'up' if base.startswith(('SET', 'JUMPSET', 'BACKSET', 'BLOCK', 'OVERPASS')) else 'forward'))[2]
@@ -124,7 +128,7 @@ def render(art, frame):
     meta[1] = round(oy + (meta[1] - y0) * ratio)
     meta[3] = round(ox + (meta[3] - x0) * ratio)
     if art == 'gpt_h1' and frame['name'] in ('WALK0', 'WALK1', 'WALK2', 'WALK3', 'UNDERSET'):
-        fy, fx = np.nonzero(rgba[-12:, :, 3] >= 4)
+        fy, fx = np.nonzero(rgba[max(0, ground - 8):ground, :width, 3] >= 4)
         if len(fx):
             meta[3] = round(float(np.median(fx)))
     meta[4:] = mkanim.hand_xy(labels, mode)
@@ -148,7 +152,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for st, frames in zip(layout, rendered):
         compressed, table = [], []
-        sheet = Image.new('RGBA', (10 * 96, ((len(frames) + 9) // 10) * 112), (31, 37, 48, 255))
+        sheet = Image.new('RGBA', (10 * FRAME_W, ((len(frames) + 9) // 10) * FRAME_H), (31, 37, 48, 255))
         for i, ((r, meta), frame) in enumerate(zip(frames, st['frames'])):
             delta = r[..., :3].astype(np.int32)[..., None, :] - palette[None, None, 1:].astype(np.int32)
             idx = ((delta ** 2).sum(3).argmin(2) + 1).astype(np.uint8)
@@ -160,9 +164,9 @@ def main():
             # mksprite.write_out 형식: 이름,u,v,hx,hy,ha,fx,nx,ny
             table.append((frame['name'], 0, 0, *meta))
             rgba = np.dstack([palette[idx], np.round(r[..., 3].astype(float) * 255 / 7).astype(np.uint8)])
-            sheet.alpha_composite(Image.fromarray(rgba), ((i % 10) * 96, (i // 10) * 112))
+            sheet.alpha_composite(Image.fromarray(rgba), ((i % 10) * FRAME_W, (i // 10) * FRAME_H))
         sheet.resize((sheet.width * 2, sheet.height * 2), Image.Resampling.NEAREST).save(OUT / f'{st["art"]}_all.png')
-        sets.append(dict(table=table, lz=compressed, raw_n=len(frames) * 96 * 112, stand_h=101, hair=bytes(512), art=st['art'], palette=palette.tolist(), groups=groups.tolist(), scales=[RENDER_SCALE[(st['art'], f['name'])] for f in st['frames']]))
+        sets.append(dict(table=table, lz=compressed, raw_n=len(frames) * FRAME_W * FRAME_H, stand_h=101, hair=bytes(512), art=st['art'], palette=palette.tolist(), groups=groups.tolist(), width=FRAME_W, height=FRAME_H, geometry=[GEOMETRY[(st['art'], f['name'])] for f in st['frames']], scales=[RENDER_SCALE[(st['art'], f['name'])] for f in st['frames']]))
     mksprite.write_out(sets)
 
 

@@ -24,16 +24,16 @@ void r3_circle(float cx, float cy, float r, Col col, int alpha);
 void r3_ellipse(float cx, float cy, float rx, float ry, Col col, int alpha);
 void r3_poly(const V2 *p, int n, Col col, int alpha);
 
-// 텍스처 스프라이트: 텍스처 뱅크 2개(VRAM B = 0번, VRAM D = 1번, 각 512x256 A3I5 8비트)에 칸 96x112 를 10개씩 (테두리 반투명).
+// 텍스처 스프라이트: 텍스처 뱅크 2개(VRAM B = 0번, VRAM D = 1번, 각 512x256 A3I5 8비트)에 최대 칸 160x128 을 6개씩 (테두리 반투명).
 // 프레임은 메인 RAM에서 칸으로 스트리밍. 헤어 장식 타일은 0번 뱅크 v=448
-#define SLOT_W 96
-#define SLOT_H 112
-#define SLOT_COLS 5
-#define SLOTS_PER_BANK 10
-#define SLOT_TOTAL 20
+#define SLOT_W 160
+#define SLOT_H 128
+#define SLOT_COLS 3
+#define SLOTS_PER_BANK 6
+#define SLOT_TOTAL 12
 #define SLOT_HAIR_V 448
 void r3_tex_init(const uint8_t *hair64x16);
-void r3_slot_set(int slot, const uint8_t *frame);   // 다음 수직 귀선 때 그 칸을 이 프레임으로
+void r3_slot_set(int slot, const uint8_t *frame, int w, int h);   // 다음 수직 귀선 때 그 칸을 이 프레임으로
 void r3_stream_flush(void);                         // 수직 귀선 직후 호출
 static inline int slot_bank(int slot) { return slot / SLOTS_PER_BANK; }
 static inline float slot_u(int slot) { return (slot % SLOTS_PER_BANK % SLOT_COLS) * SLOT_W; }

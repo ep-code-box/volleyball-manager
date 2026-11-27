@@ -200,18 +200,19 @@ void r3_poly(const V2 *p, int n, Col col, int alpha) {
     glEnd();
 }
 
-// VRAM B = 텍스처 슬롯 0 (512x512 4bpp = 128KB). 선수 칸 30개 + 헤어 장식
+// VRAM B·D 각 512×256 A3I5. 최대 160×128 칸 6개씩, 실제 자세 영역만 전송한다.
 #define MAX_SLOTS SLOT_TOTAL
 static const uint8_t *pending[MAX_SLOTS];
+static uint8_t pending_w[MAX_SLOTS], pending_h[MAX_SLOTS];
 
 static void copy_rect(uint16_t *dst, const uint8_t *src, int u, int v, int w, int h) {   // 8비트 텍셀, 512 폭
     // vblank 안에 끝내야 해서 빠르게: 한 줄씩 32비트 복사 (16비트 루프는 4장에 4ms 넘게 걸렸다)
     // 원본은 바뀌지 않는 ROM 데이터라 캐시 비우기 없이 DMA로 (CPU 복사는 캐시 미스로 장당 0.5ms 걸렸다)
     if (!((uintptr_t)src & 3) && !(w & 3) && !(u & 3)) {
-        for (int y = 0; y < h; y++) dmaCopyWords(3, src + y * w, (uint8_t *)dst + (v + y) * 512 + u, w);
+        for (int y = 0; y < h; y++) dmaCopyWords(3, src + y * SLOT_W, (uint8_t *)dst + (v + y) * 512 + u, w);
         return;
     }
-    for (int y = 0; y < h; y++) memcpy((uint8_t *)dst + (v + y) * 512 + u, src + y * w, w);
+    for (int y = 0; y < h; y++) memcpy((uint8_t *)dst + (v + y) * 512 + u, src + y * SLOT_W, w);
 }
 
 void r3_tex_init(const uint8_t *hair) {
@@ -224,13 +225,15 @@ void r3_tex_init(const uint8_t *hair) {
     vramSetBankD(VRAM_D_TEXTURE_SLOT1);   // 텍스처 주소 0x20000
 }
 
-void r3_slot_set(int slot, const uint8_t *frame) {
-    if (slot >= 0 && slot < MAX_SLOTS) pending[slot] = frame;
+void r3_slot_set(int slot, const uint8_t *frame, int w, int h) {
+    if (slot >= 0 && slot < MAX_SLOTS && w > 0 && w <= SLOT_W && h > 0 && h <= SLOT_H) {
+        pending[slot] = frame; pending_w[slot] = w; pending_h[slot] = h;
+    }
 }
 
-// 수직 귀선 한 번에 보내는 칸 수 상한: 넘치면 전송이 그리기 시간까지 넘어가 그 프레임 선수가 통째로 사라졌다 (4배속에서)
+// 빈 최대 칸 전체를 복사하지 않고 실제 자세 영역만 보내 전송량을 줄인다.
 uint32_t r3_flush_dbg[2];
-#define FLUSH_MAX 4   // A3I5 칸은 두 배 크다
+#define FLUSH_MAX SLOT_TOTAL   // 영역 크기가 달라지므로 새 프레임을 일부만 올리면 이전 그림의 잔상이 보인다
 void r3_stream_flush(void) {
     bool any[2] = {false, false};
     static int rr;   // 다음에 먼저 볼 칸 (밀린 칸이 굶지 않게 돌아가며)
@@ -253,7 +256,7 @@ void r3_stream_flush(void) {
     for (int i = 0; i < MAX_SLOTS; i++)
         if (now[i]) {
             uint16_t *base = (uint16_t *)(slot_bank(i) ? VRAM_D : VRAM_B);
-            copy_rect(base, now[i], (int)slot_u(i), (int)slot_v(i), SLOT_W, SLOT_H);
+            copy_rect(base, now[i], (int)slot_u(i), (int)slot_v(i), pending_w[i], pending_h[i]);
         }
     uint32_t dt_ = (cpuGetTiming() - t0) / 34;
     if (dt_ > r3_flush_dbg[0]) r3_flush_dbg[0] = dt_;

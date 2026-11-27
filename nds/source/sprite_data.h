@@ -2,15 +2,16 @@
 #pragma once
 #include <stdint.h>
 
-typedef struct { int8_t hx, hy; int16_t ha; int8_t fx; int8_t nx, ny; uint16_t scale_q12; } SprFrame;   // 머리 중심, 고개 각도(도), 발 x, 가까운 손, 표시 배율(Q12)
+typedef struct { int16_t hx, hy, ha, fx, nx, ny; uint16_t scale_q12; uint8_t w, h, ground; } SprFrame;   // 머리 중심, 고개 각도(도), 발 x, 가까운 손, 표시 배율(Q12)
 extern const uint8_t SPR_LZ[];       // 프레임마다 LZ77 압축 (풀면 SPR_W*SPR_H 바이트 A3I5)
 extern const uint32_t SPR_LZ_OFF[];  // 프레임 → SPR_LZ 안 시작 위치 (세트 k 의 프레임 i = k*FR_COUNT+i)
 extern const uint8_t SPR_HAIR[];     // 64x16 (헤어 장식 4종, 예전 방식)
 extern const SprFrame SPR_FRAMES[];
-#define SPR_W 96
-#define SPR_H 112
+#define SPR_W 160
+#define SPR_H 128
 #define SPR_GROUND 108
-#define SPR_BYTES 10752   // A3I5 8비트: 테두리 반투명
+#define SPR_BASE_W 96   // 무대 배율의 기존 기준 폭
+#define SPR_BYTES 20480   // A3I5 8비트: 테두리 반투명
 #define SPR_BUILTIN_HAIR 1   // 그림에 머리카락이 들어 있다: 머리 장식 타일을 얹지 않는다
 #define SPR_SETS 4   // 헤어 모양별 프레임 세트 (gpt_h0, gpt_h1, gpt_h2, gpt_h3) — 선수 hair_style 로 고른다
 #define SPR_STAND_H 101.0f   // IDLE0 서 있는 키(텍셀)

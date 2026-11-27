@@ -33,3 +33,8 @@ N ?= 300
 stats:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -arch arm64 -o /tmp/spike_stats $(NDS)/engine.c $(NDS)/data.c sim_stats.c -lm && /tmp/spike_stats $(N)
 .PHONY: stats
+
+# 자세마다 폭·높이가 달라도 원본 행 간격과 이웃 칸을 보존하는지 검사
+sprite-check:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. sprite_transfer_test.c -lm -o /tmp/spike_sprite_transfer && /tmp/spike_sprite_transfer
+.PHONY: sprite-check
