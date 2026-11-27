@@ -2,6 +2,7 @@
 """선수 데이터의 프레임·방향·텍스처 칸 경계를 검사한다. 게임 파일은 바꾸지 않는다."""
 from pathlib import Path
 import re
+import sys
 import numpy as np
 from preview_sprite_color import array, unpack
 
@@ -48,4 +49,18 @@ for name in edge:
 for error in errors:
     print('오류:', error)
 print('데이터 경계 검사:', '실패' if errors else '통과')
+if '--source' in sys.argv:
+    from PIL import Image
+    damaged = []
+    for k in range(sets):
+        for name in names:
+            path = root / f'art/gpt_h{k}/{name}.png'
+            rgb = np.asarray(Image.open(path).convert('RGB'))
+            solid = rgb.min(2) < 200
+            sides = [n for n, v in [('왼쪽', solid[:, 0]), ('오른쪽', solid[:, -1]), ('위', solid[0]), ('아래', solid[-1])] if v.sum() > 3]
+            if sides:
+                damaged.append(f'머리{k}:{name} ({", ".join(sides)})')
+    print('원화 가장자리 잘림 후보:', len(damaged))
+    for name in damaged:
+        print('원화 확인 필요:', name)
 raise SystemExit(bool(errors))

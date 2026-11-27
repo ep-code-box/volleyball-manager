@@ -7,6 +7,7 @@ python3 nds/tools/mksprite_color.py
 from pathlib import Path
 import json
 import re
+from functools import lru_cache
 import numpy as np
 from PIL import Image, ImageDraw
 import anim_frames
@@ -73,6 +74,17 @@ def capture_layout():
     LAYOUT.write_text(json.dumps(dict(sets=sets), ensure_ascii=False, indent=2) + '\n')
 
 
+@lru_cache(maxsize=4)
+def body_reference(art):
+    """머리 세트의 서 있는 몸 크기는 한 번만 잰다."""
+    sizes = json.loads((ROOT / f'art/{art}/body_size.json').read_text())['size']
+    idle = Image.open(ROOT / f'art/{art}/IDLE0.png').convert('RGB')
+    irgb = np.asarray(idle)
+    ifg = mkanim.biggest_component(~mkanim.bg_mask(irgb))
+    iy = np.nonzero(ifg)[0]
+    idle_box = next(f['box'] for st in json.loads(LAYOUT.read_text())['sets'] if st['art'] == art for f in st['frames'] if f['name'] == 'IDLE0')
+    return (idle_box[3] - idle_box[1]) / (iy.max() - iy.min() + 1), sizes
+
 def render(art, frame):
     rgb = np.asarray(Image.open(ROOT / f'art/{art}/{frame["name"]}.png').convert('RGB'))
     mkanim.XLMODE = mkanim.STYLE3 = True
@@ -81,15 +93,20 @@ def render(art, frame):
     crop = rgb[sy.min():sy.max() + 1, sx.min():sx.max() + 1]
     alpha = mask[sy.min():sy.max() + 1, sx.min():sx.max() + 1].astype(np.float32)
     x0, y0, x1, y1 = frame['box']
-    # 기존 배치 영역 안에서 원화의 가로세로 비율을 유지한다.
-    scale = min((x1 - x0) / crop.shape[1], (y1 - y0) / crop.shape[0])
+    # 자세별 옛 경계 상자에 끼워 맞추지 않고 같은 뼈 길이로 크기를 맞춘다.
+    base_scale, sizes = body_reference(art)
+    scale = base_scale * sizes['IDLE0'] / sizes[frame['name']]
+    if not frame['name'].startswith(('DIG', 'DIVE', 'ROLL', 'PANCAKE')):
+        # 이번 수정 대상인 수비 자세 외에는 기존 몸 크기를 유지한다.
+        scale = min((x1 - x0) / crop.shape[1], (y1 - y0) / crop.shape[0])
+    scale = min(scale, 94 / crop.shape[1], 104 / crop.shape[0])
     size = (max(1, round(crop.shape[1] * scale)), max(1, round(crop.shape[0] * scale)))
     a = np.asarray(Image.fromarray(alpha).resize(size, Image.Resampling.LANCZOS)).clip(0, 1)
     premul = crop.astype(np.float32) * alpha[..., None]
     channels = [np.asarray(Image.fromarray(premul[..., k]).resize(size, Image.Resampling.LANCZOS)) for k in range(3)]
     color = (np.stack(channels, axis=2) / np.maximum(a[..., None], 1e-5)).clip(0, 255).astype(np.uint8)
     rgba = np.zeros((112, 96, 4), np.uint8)
-    ox, oy = x0 + (x1 - x0 - size[0]) // 2, y1 - size[1]
+    ox, oy = (96 - size[0]) // 2, 108 - size[1]
     rgba[oy:oy + size[1], ox:ox + size[0], :3] = color
     rgba[oy:oy + size[1], ox:ox + size[0], 3] = np.round(a * 7).astype(np.uint8)
     # 색을 단순화하지 않고 손 측정에만 기존 부위 판정을 사용한다.
