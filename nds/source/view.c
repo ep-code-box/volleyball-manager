@@ -324,9 +324,9 @@ static void anim(int t, int pi, int an, float contact_in) {
 // 다음 비트에서 공을 만질 선수의 동작 고르기
 // 텍셀당 m (선수 키에 맞춰 스프라이트를 늘린다)
 // 그림 키 = 실제 키 (예전엔 1.72/180 배라 4.5% 작게 그려져 코트가 커 보였다)
-// 중계 화면 과장: 코트가 넓어 보여 선수를 실제보다 12% 크게 그린다 (손·공 높이 계산도 같은 값이라 공이 손에 맞는다.
+// 중계 화면 과장: 선수를 실제보다 25% 크게 그린다 (기존 표시보다 약 12% 확대, 손·공 높이 계산도 같은 값이라 공이 손에 맞는다.
 // 엔진의 타점·블로킹 계산은 실제 키 그대로)
-#define BODY_SCALE 1.12f
+#define BODY_SCALE 1.25f
 #define BODY_M(p) ((p)->height / 100.0f * BODY_SCALE)
 // 텍셀 → 화면 크기 기준 (2026-11-26 "경기장이 커진 것 같아"): 머리 모양 4세트는 첫 칸(서 있는 그림)이 96~102텍셀로
 // 예전 세트(88)보다 커서, 그 키로 나눠 그리니 선수가 예전의 87% 로 작아지고 코트가 넓어 보였다.
@@ -475,13 +475,32 @@ static void handle_events(void) {
 
 // ─────────────────────────────── 진행
 
-// 선수마다 16색 팔레트: 피부·머리·유니폼(리베로 따로)·트림
-static uint16_t pals[32 * 16];
+// 선수마다 독립된 팔레트: 원화 명암을 유지하며 피부·머리·상의만 선수색으로 바꾼다
+static uint16_t pals[32 * SPR_PAL_COLORS];
 static uint16_t c15(int r, int g, int b) { return (uint16_t)((r >> 3) | ((g >> 3) << 5) | ((b >> 3) << 10)); }
 static uint16_t c15k(const uint8_t c[3], float k) {
     int r = (int)(c[0] * k), g = (int)(c[1] * k), b = (int)(c[2] * k);
     return c15(r > 255 ? 255 : r, g > 255 ? 255 : g, b > 255 ? 255 : b);
 }
+
+#if SPR_PAL_COLORS == 32
+static void original_palette(uint16_t *q, const uint8_t *jersey, const uint8_t *hair, int skin) {
+    static const int skin_rgb[3][3] = {{251, 228, 217}, {224, 176, 138}, {150, 100, 70}};
+    for (int k = 0; k < 32; k++) {
+        int rgb[3];
+        for (int c = 0; c < 3; c++) {
+            int v = SPR_RGB[k][c];
+            if (SPR_GROUP[k] == 6) v = jersey[c] * SPR_RGB[k][0] / 208;
+            else if (SPR_GROUP[k] == 4) {
+                static const int ref[3] = {77, 63, 88};
+                v = hair[c] * SPR_RGB[k][c] / ref[c];
+            } else if (SPR_GROUP[k] == 2 && skin > 0) v = v * skin_rgb[skin][c] / skin_rgb[0][c];
+            rgb[c] = v > 255 ? 255 : v;
+        }
+        q[k] = c15(rgb[0], rgb[1], rgb[2]);
+    }
+}
+#endif
 
 static void build_palettes(void) {
     static const uint8_t SK[3][2][3] = {{{241, 199, 165}, {205, 155, 122}}, {{224, 176, 138}, {186, 136, 102}}, {{150, 100, 70}, {112, 72, 50}}};
@@ -489,7 +508,7 @@ static void build_palettes(void) {
         for (int i = 0; i < M.teams[t].n; i++) {
             const Player *p = &M.teams[t].roster[i];
             const uint8_t *jc = p->pos == POS_L ? M.teams[t].lib_rgb : M.teams[t].rgb;
-            uint16_t *q = &pals[(t * 12 + i) * 16];
+            uint16_t *q = &pals[(t * 12 + i) * SPR_PAL_COLORS];
             q[0] = 0;
             q[1] = c15(26, 20, 30);
             q[2] = c15(SK[p->skin][0][0], SK[p->skin][0][1], SK[p->skin][0][2]);
@@ -506,11 +525,14 @@ static void build_palettes(void) {
             q[13] = c15(168, 168, 180);
             q[14] = c15(20, 14, 30);
             q[15] = c15(255, 255, 255);
+#if SPR_PAL_COLORS == 32
+            original_palette(q, jc, p->hair_rgb, p->skin);
+#endif
         }
     // 24: 감독(남색 트레이닝복), 25: 스태프(회색 정장)
     static const uint8_t COACH_J[3] = {40, 52, 96}, STAFF_J[3] = {96, 96, 104}, WHITE[3] = {235, 235, 240}, HAIR_K[3] = {28, 20, 18};
     for (int k = 0; k < 2; k++) {
-        uint16_t *q = &pals[(24 + k) * 16];
+        uint16_t *q = &pals[(24 + k) * SPR_PAL_COLORS];
         const uint8_t *jc = k == 0 ? COACH_J : STAFF_J;
         q[0] = 0; q[1] = c15(26, 20, 30);
         q[2] = c15(SK[0][0][0], SK[0][0][1], SK[0][0][2]); q[3] = c15(SK[0][1][0], SK[0][1][1], SK[0][1][2]);
@@ -519,6 +541,9 @@ static void build_palettes(void) {
         q[9] = c15k(jc, 0.85f); q[10] = c15k(jc, 0.6f);          // 긴 바지
         q[11] = c15k(jc, 0.85f);
         q[12] = c15(240, 240, 244); q[13] = c15(168, 168, 180); q[14] = c15(20, 14, 30); q[15] = c15(255, 255, 255);
+#if SPR_PAL_COLORS == 32
+        original_palette(q, jc, HAIR_K, 0);
+#endif
     }
     r3_pal_upload(pals, 32);
 }
@@ -2034,9 +2059,9 @@ void view_stage_actor(int i, int team, int pi, int frame, int frame2, float x, f
     bool pal_change = !a->on || a->team != team || a->pi != pi || a->lit != lit;
     *a = (Actor){true, lit, team, pi, frame, frame2, x, scale, flip};
     if (pal_change && !lit) {   // 말하지 않는 인물은 어둡게: 팔레트 26+i 에 어두운 사본
-        const uint16_t *src = &pals[actor_pal(a) * 16];
-        uint16_t *dst = &pals[(26 + i) * 16];
-        for (int k = 0; k < 16; k++) {
+        const uint16_t *src = &pals[actor_pal(a) * SPR_PAL_COLORS];
+        uint16_t *dst = &pals[(26 + i) * SPR_PAL_COLORS];
+        for (int k = 0; k < SPR_PAL_COLORS; k++) {
             int r = src[k] & 31, g = (src[k] >> 5) & 31, b = (src[k] >> 10) & 31;
             dst[k] = (uint16_t)((r * 3 / 5) | ((g * 3 / 5) << 5) | ((b * 3 / 5) << 10));
         }

@@ -2,6 +2,7 @@
 #include <math.h>
 #include <nds.h>
 #include "r3d.h"
+#include "sprite_data.h"
 
 static int zi;   // 그린 순서 → 깊이 (나중에 그린 것이 앞)
 static int cur_alpha = -1, trans_id = 1;
@@ -263,8 +264,8 @@ void r3_stream_flush(void) {
 
 void r3_pal_upload(const uint16_t *pals, int count) {
     vramSetBankE(VRAM_E_LCD);
-    DC_FlushRange(pals, count * 32);
-    dmaCopy(pals, VRAM_E, count * 32);
+    DC_FlushRange(pals, count * SPR_PAL_COLORS * 2);
+    dmaCopy(pals, VRAM_E, count * SPR_PAL_COLORS * 2);
     vramSetBankE(VRAM_E_TEX_PALETTE);
 }
 
@@ -278,7 +279,7 @@ void r3_sprite(const V2 q[4], float u0, float v0, float u1, float v1, int pal, i
     cur_alpha = -1;
     GFX_TEX_FORMAT = TEX_FMT | tex_base;
     tex_on = true;
-    GFX_PAL_FORMAT = pal * 2;       // 16색 팔레트는 16바이트 단위 주소
+    GFX_PAL_FORMAT = pal * (SPR_PAL_COLORS / 8);   // 팔레트 주소 단위는 16바이트
     v16 z = nextz();
     glBegin(GL_QUADS);
     glColor3b(255, 255, 255);

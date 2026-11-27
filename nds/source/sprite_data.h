@@ -105,3 +105,6 @@ enum {
 #define FR_SHUF3 FR_SIDE3
 // 방향별 프레임: SPR_DIR[프레임][0 NE, 1 N, 2 SE, 3 S] (그림이 없으면 그 프레임 그대로)
 extern const uint8_t SPR_DIR[][4];
+#define SPR_PAL_COLORS 32
+extern const uint8_t SPR_RGB[32][3];
+extern const uint8_t SPR_GROUP[32];   // 2 피부, 4 머리, 6 상의, 0 원화 고정색

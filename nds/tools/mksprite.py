@@ -615,6 +615,10 @@ def write_out(sets):
             h.append(f"#define FR_{new_} FR_{old_}")
     h += ["// 방향별 프레임: SPR_DIR[프레임][0 NE, 1 N, 2 SE, 3 S] (그림이 없으면 그 프레임 그대로)",
           "extern const uint8_t SPR_DIR[][4];"]
+    color32 = "palette" in sets[0]
+    h.append(f"#define SPR_PAL_COLORS {32 if color32 else 16}")
+    if color32:
+        h += ["extern const uint8_t SPR_RGB[32][3];", "extern const uint8_t SPR_GROUP[32];   // 2 피부, 4 머리, 6 상의, 0 원화 고정색"]
     open(os.path.join(ROOT, "source/sprite_data.h"), "w").write("\n".join(h) + "\n")
     c = ["// 자동 생성: tools/mksprite.py", '#include "sprite_data.h"', ""]
     def arr(name, data):
@@ -636,11 +640,21 @@ def write_out(sets):
         for name, u, v, hx, hy, ha, fx, nx, ny in st["table"]:
             c.append(f"    {{{round(hx)}, {round(hy)}, {round(ha)}, {fx}, {round(nx)}, {round(ny)}}},   // {name}")
     c.append("};")
+    if color32:
+        c.append("const uint8_t SPR_RGB[32][3] = {")
+        c += ["    {" + ",".join(map(str, rgb)) + "}," for rgb in sets[0]["palette"]]
+        c.append("};")
+        c.append("const uint8_t SPR_GROUP[32] = {" + ",".join(map(str, sets[0]["groups"])) + "};")
     open(os.path.join(ROOT, "source/sprite_data.c"), "w").write("\n".join(c) + "\n")
     print(f"세트 {len(sets)}개 × 프레임 {len(table)}개, 압축 {len(lib)}바이트 (원래 {raw_n}, {raw_n / max(1, len(lib)):.1f}배)")
 
 
 if __name__ == "__main__":
+    # 확정 원화는 원화색 보존 경로로. 옛 부위색 변환은 명시적으로만 실행한다.
+    if os.environ.get("SPRITE_COLOR", "1") != "0" and os.path.exists(os.path.join(ROOT, "tools", "sprite_layout.json")):
+        from mksprite_color import main as color_main
+        color_main()
+        raise SystemExit(0)
     sets = os.environ.get("SPRITE_SETS")   # 예: gpt_h0,gpt_h1,gpt_h2,gpt_h3 (헤어 모양 순서 = 엔진 hair_style)
     if sets:
         write_out([main(a, write=False) for a in sets.split(",")])

@@ -5,12 +5,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include "r3d.h"
+#include "sprite_data.h"
 
 int r3_scale = 3;
 static int FW, FH;
 static float *fb;                       // RGBA float (0~1), 미리 곱한 알파
 static uint8_t bank[2][512 * 256];      // 텍스처 뱅크 (A3I5)
-static uint16_t tpal[64 * 16];          // 텍스처 팔레트 (16색 단위)
+static uint16_t tpal[64 * SPR_PAL_COLORS];   // NDS와 같은 선수별 팔레트 간격
 static int cur_bank;
 uint32_t r3_flush_dbg[2];
 
@@ -43,7 +44,7 @@ static void sample(float u, float v, int pal, float out[4]) {   // 쌍선형, �
         int a3 = t >> 5;
         if (!a3) continue;
         float a = a3 / 7.0f;
-        uint16_t c = tpal[(pal * 16 + (t & 31)) & (64 * 16 - 1)];
+        uint16_t c = tpal[(pal * SPR_PAL_COLORS + (t & 31)) & (64 * SPR_PAL_COLORS - 1)];
         acc[0] += c15f(c, 0) * a * w; acc[1] += c15f(c, 5) * a * w; acc[2] += c15f(c, 10) * a * w; acc[3] += a * w;
     }
     memcpy(out, acc, sizeof(acc));
@@ -184,7 +185,7 @@ void r3_stream_flush(void) {}
 
 void r3_pal_upload(const uint16_t *pals, int count) {
     if (count > 64) count = 64;
-    memcpy(tpal, pals, (size_t)count * 16 * 2);
+    memcpy(tpal, pals, (size_t)count * SPR_PAL_COLORS * 2);
 }
 
 void r3_sprite_bank(int b) { cur_bank = b ? 1 : 0; }

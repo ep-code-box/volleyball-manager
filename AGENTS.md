@@ -28,7 +28,7 @@ PC 판: `native/`(libnds 대역 `shim/nds.h`, 소프트웨어 3D `r3d_host.c`, �
 
 ## 규칙
 - 사용자와의 대화·문서·주석은 한국어
-- 빌드: `cd nds && make` (대본을 고쳤으면 `make story && make`, 스프라이트는 `python3 tools/mksprite.py` — Blender 필요)
+- 빌드: `cd nds && make` (대본을 고쳤으면 `make story && make`, 스프라이트는 `python3 tools/mksprite.py` — 확정 원화의 색 보존 변환, Blender 불필요)
 - 자동 생성 파일은 손으로 고치지 않는다: `source/story_data.*`, `source/font_data.c`, `source/sprite_data.*`
 - `nds/mixamo/` (Mixamo 원본 FBX)는 재배포 금지라 저장소에 넣지 않는다. 목록은 `nds/mixamo.md`
 - 실존 인물·팀·방송 프로그램 이름을 쓰지 않는다 (모티브만, 이름·외모는 창작)
