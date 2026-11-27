@@ -43,3 +43,8 @@ sprite-check:
 replay-check:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -o /tmp/spike_replay_test $(filter-out gdext.c,$(SRC)) replay_test.c -lm && /tmp/spike_replay_test
 .PHONY: replay-check
+
+# 화면에 선 선수 그림과 3차원 공의 투영 일치 검사
+hand-check:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -o /tmp/spike_hand_test $(filter-out gdext.c $(NDS)/view.c,$(SRC)) hand_projection_test.c -lm && /tmp/spike_hand_test
+.PHONY: hand-check

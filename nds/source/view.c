@@ -44,6 +44,7 @@ typedef struct {
     bool leaving;      // 교체돼 나가는 중 (교체 장면 동안만 그린다)
     float hair_a, hair_w;   // 포니테일 흔들림 (스프링)
     uint8_t facing;    // 공을 다룰 때 보는 방향 0~7: 0 E(네트 쪽) 1 NE 2 N(등) 3 NW 4 W 5 SW 6 S(카메라) 7 SE (docs/POSE_CATALOG.md 1절)
+    bool gait_side;    // 대각선 이동에서 옆걸음·전진 자세가 매 프레임 바뀌지 않게 유지
     float wpx;         // 그리는 폭 (정수 픽셀, 0.6픽셀 넘게 바뀔 때만 갱신 — draw_player)
     bool toucher;      // 이 동작으로 실제로 공을 만진다 (못 받는 공에 날리는 다이빙은 false)
     float need_max;    // 계측: 이번 접촉까지 맞추느라 낸 가장 빠른 속력
@@ -392,11 +393,21 @@ static float arrive_lead(int an) {
     return a->n ? clampf(-a->k[0].t + 0.05f, 0.0f, 0.4f) : 0.0f;
 }
 
+// 선수는 화면에 선 직사각형이고 공은 3차원 투영된다. 두 좌표계를 맞춘 실제 손 위치.
+static V3 hand_world(const Player *p, V3 foot, float jump, const SprFrame *fr, float dir) {
+    float m=tex_m(p,fr), dz=foot.z-CAM_Z;
+    float h=(fr->ground-fr->ny)*m;
+    float y=(h*(dz*cos_t+CAM_H*sin_t)+jump*dz)/(dz+h*sin_t);
+    float df=dz*cos_t-(jump-CAM_H)*sin_t, db=dz*cos_t-(y-CAM_H)*sin_t;
+    return v3(cam_x+(foot.x-cam_x+dir*(fr->nx-fr->fx)*m)*db/df,y,foot.z);
+}
+
 // 접촉 순간 손이 공 높이에 오도록 점프 높이를 정한다
-static float jump_for(int team, int an, const Player *p, int facing, float ball_y) {
+static float jump_for(int team, int an, const Player *p, int facing, float ball_y, float ball_z) {
     float dx;
     const SprFrame *fr = contact_fr(team, p, an, facing, &dx);
-    return clampf(ball_y - (fr->ground - fr->ny) * tex_m(p, fr), 0.2f, 1.15f);
+    float dz=ball_z-CAM_Z, db=dz*cos_t-(ball_y-CAM_H)*sin_t;
+    return clampf(ball_y-(fr->ground-fr->ny)*tex_m(p,fr)*db/dz,0.2f,1.15f);
 }
 
 // 공 위치에 손이 오도록 서는 자리: 손이 몸(발)보다 앞(dirx 쪽)에 있는 만큼 뒤에 선다
@@ -706,13 +717,13 @@ static void start_beat(int i) {
             run_to(nb->team, nb->pi, stand_for_f(nb->team, nb->pi, b->to, an, fc), maxf(b->dur - arrive_lead(an), 0.15f));
             const Player *npl = &M.teams[nb->team].roster[nb->pi];
             float jump = 0;
-            if (nb->kind == BK_ATTACK && b->to.y > 2.0f) { np->jd = maxf(0, b->dur - 0.34f); jump = np->jh = jump_for(nb->team, an, npl, fc, b->to.y); }
-            if (an == AN_JUMPSET || an == AN_DUMP_TIP || an == AN_DUMP_PUSH) { np->jd = maxf(0, b->dur - 0.3f); jump = np->jh = jump_for(nb->team, an, npl, fc, b->to.y); }
+            if (nb->kind == BK_ATTACK && b->to.y > 2.0f) { np->jd = maxf(0, b->dur - 0.34f); jump = np->jh = jump_for(nb->team, an, npl, fc, b->to.y, b->to.z); }
+            if (an == AN_JUMPSET || an == AN_DUMP_TIP || an == AN_DUMP_PUSH) { np->jd = maxf(0, b->dur - 0.3f); jump = np->jh = jump_for(nb->team, an, npl, fc, b->to.y, b->to.z); }
             // 화면의 공은 실제 손 높이로 들어온다 (점프 높이 한계·자세마다 다른 손 높이 보정)
             float cdx;
             const SprFrame *cf = contact_fr(nb->team, npl, an, fc, &cdx);
             if (jump > 0) jump *= sinf(0.34f / JUMP_DUR * 3.14159f);
-            b->to.y = jump + (cf->ground - cf->ny) * tex_m(npl, cf);
+            b->to = hand_world(npl, np->to, jump, cf, cdx);
             anim(nb->team, nb->pi, an, b->dur);
             np->facing = fc;
             np->toucher = true;
@@ -1075,17 +1086,16 @@ static void update_setup(float dt) {
     const Player *svp = &M.teams[s].roster[R.server];
     const SprFrame *bf = &SPR_FRAMES[hair_frame(svp, FR_BOUNCE)];
     float mpt = tex_m(svp, bf);   // 텍셀당 m
-    float fwd = (bf->nx - bf->fx) * mpt * (side(s) == 0 ? 1.0f : -1.0f);
-    float hand_y = (bf->ground - bf->ny) * mpt;
+    V3 bounce_hand=hand_world(svp,sp,0,bf,side(s)==0?1.0f:-1.0f);
+    float fwd=bounce_hand.x-sp.x, hand_y=bounce_hand.y;
     if (toss_t < 0) {   // 서브 위치로 걸어가는 동안: 바라보는 쪽 옆구리(대기 자세의 손 자리)에 끼고 간다
-        // 걷기 그림의 손은 앞뒤로 크게 흔들려 공이 튀어 보인다 → 선수 키에 맞춘 고정 자리 + 걸음에 맞춘 작은 흔들림
+        // 공을 든 채 걸을 때도 지금 표시하는 걷기 프레임의 손에 붙인다.
         bool fl;
-        pick_frame(s, R.server, srv, &fl);
-        const SprFrame *idf = &SPR_FRAMES[hair_frame(svp, FR_IDLE0)];
+        int carry_frame=pick_frame(s, R.server, srv, &fl);
+        const SprFrame *idf = &SPR_FRAMES[hair_frame(svp, carry_frame)];
         mpt = tex_m(svp, idf);
         float dir = fl ? -1.0f : 1.0f;
-        float bob = sinf(srv->dist / 0.35f * 3.14159f) * 0.025f;
-        ball = v3(srv->pos.x + dir * (idf->nx - idf->fx) * mpt, (idf->ground - idf->ny) * mpt + bob, srv->pos.z - 0.05f);
+        ball=hand_world(svp,srv->pos,0,idf,dir);
         float dist = sqrtf((srv->pos.x - sp.x) * (srv->pos.x - sp.x) + (srv->pos.z - sp.z) * (srv->pos.z - sp.z));
         if (phase_t > 0.5f && (dist < 0.25f || phase_t > 2.6f)) { toss_t = 0; srv->pos = sp; }
         return;
@@ -1113,14 +1123,14 @@ static void update_setup(float dt) {
     if (prev < rt && toss_t >= rt) {
         run_to(s, R.server, stand_for(s, R.server, c, san), tdur * 0.8f);   // 타점이 손에 오게
         const Player *sv = &M.teams[s].roster[R.server];
-        float j = style == SV_FLOAT ? 0 : jump_for(s, san, sv, 0, c.y) * sinf(0.32f / JUMP_DUR * 3.14159f);
+        float j = style == SV_FLOAT ? 0 : jump_for(s, san, sv, 0, c.y, c.z) * sinf(0.32f / JUMP_DUR * 3.14159f);
         const SprFrame *sf = &SPR_FRAMES[hair_frame(sv, contact_frame(san))];
-        R.serve_contact.y = j + (sf->ground - sf->ny) * tex_m(sv, sf);
+        R.serve_contact = hand_world(sv, srv->to, j, sf, side(s)==0?1.0f:-1.0f);
         c = R.serve_contact;
-        if (R.nbeats > 0 && R.beats[0].has_from) R.beats[0].from.y = c.y;
+        if (R.nbeats > 0 && R.beats[0].has_from) R.beats[0].from = c;
     }
     float jump_at = rt + tdur - 0.32f;
-    if (style != SV_FLOAT && prev < jump_at && toss_t >= jump_at) { srv->jt = 0; srv->jh = jump_for(s, san, &M.teams[s].roster[R.server], 0, c.y); }
+    if (style != SV_FLOAT && prev < jump_at && toss_t >= jump_at) { srv->jt = 0; srv->jh = jump_for(s, san, &M.teams[s].roster[R.server], 0, c.y, c.z); }
     if (toss_t >= rt + tdur) {
         toss_t = -1;
         phase = PH_PLAY; phase_t = 0;
@@ -1146,7 +1156,8 @@ static void measure_contact(const Beat *b, const Beat *nb) {
     const SprFrame *fr = &SPR_FRAMES[hair_frame(pl, fi)];
     float m = tex_m(pl, fr), dir = flip ? -1.0f : 1.0f;
     float jy = st->jt >= 0 ? sinf(st->jt / JUMP_DUR * 3.14159f) * st->jh : 0;
-    float hx = st->pos.x + dir * (fr->nx - fr->fx) * m, hy = jy + (fr->ground - fr->ny) * m;
+    V3 hand=hand_world(pl, st->pos, jy, fr, dir);
+    float hx=hand.x, hy=hand.y;
     float dx = absf(hx - b->to.x), dy = absf(hy - b->to.y), dz = absf(st->pos.z - b->to.z);
     if (st->need_max > MAX_RUN) dbg_catch++;
     if (st->need_max > dbg_catch_max) dbg_catch_max = st->need_max;
@@ -1210,6 +1221,20 @@ static void update_play(float dt) {
     bt += dt;
     float u = clampf(bt / b->dur, 0, 1);
     V3 was = ball;
+    // 카메라가 이동해도 선 직사각형인 손과 공의 수평 투영을 일치시킨다.
+    if (bi+1<R.nbeats) {
+        const Beat *nb=&R.beats[bi+1];
+        if(nb->team>=0 && nb->team<2 && nb->pi>=0 && nb->kind!=BK_BLOCK && nb->kind!=BK_TOUCH) {
+            const PState *st=&ps[nb->team][nb->pi];
+            if(st->on && st->an && st->toucher) {
+                const Player *p=&M.teams[nb->team].roster[nb->pi]; float dir;
+                const SprFrame *fr=contact_fr(nb->team,p,st->an,st->facing,&dir);
+                float dz=b->to.z-CAM_Z, db=dz*cos_t-(b->to.y-CAM_H)*sin_t;
+                float jump=b->to.y-(fr->ground-fr->ny)*tex_m(p,fr)*db/dz;
+                b->to.x=hand_world(p,st->to,jump,fr,dir).x;
+            }
+        }
+    }
 #ifdef OLD_ARC
     ball = arc(ball_from, b->to, b->peak, u);
 #else
@@ -1482,7 +1507,10 @@ static int pick_frame(int t, int pi, PState *st, bool *flip) {
     if (sp > 0.22f) {
         float away = side(t) == 0 ? -st->vx : st->vx;
         bool in_play = phase == PH_PLAY;   // 경기 중 이동은 게걸음·가볍게·질주, 걷기는 랠리 사이만 (POSE_CATALOG)
-        if (absf(st->vx) >= absf(st->vz) * 0.7f) {
+        float ax=absf(st->vx), az=absf(st->vz);
+        if (st->gait_side) { if(ax>az*0.85f) st->gait_side=false; }
+        else if(ax<az*0.55f) st->gait_side=true;
+        if (!st->gait_side) {
             if (in_play && away > 0.3f && sp < 4.5f) {   // 짧게 뒤로: 네트를 본 채 뒷걸음
                 static const int BACK[4] = {FR_BACK0, FR_BACK1, FR_BACK2, FR_BACK3};
                 return BACK[(int)(st->dist / 0.3f) & 3];
