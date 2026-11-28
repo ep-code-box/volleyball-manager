@@ -1,9 +1,21 @@
 #!/usr/bin/env python3
 """기존 편집 도구를 보존하면서 새 대화 이동만 Safari 기본 명령으로 바꿔 실행한다."""
 from pathlib import Path
+import json
+import sys
 
 
 def main():
+    destination=Path(sys.argv[-1]).resolve()
+    folder=destination.parents[2]
+    policy=folder/'generation_policy.json'
+    if policy.exists():
+        settings=json.loads(policy.read_text())
+        plan=json.loads((folder/'plan.json').read_text())
+        matching=[j for j in plan['jobs'] if (folder/j['prompt']).read_text()==sys.argv[2]]
+        if not matching or any(j['id'] not in settings['required_jobs'] for j in matching):
+            print('필수 생성 범위 밖 작업: 새 그림 요청 없이 큐 전환',flush=True)
+            raise SystemExit(75)
     original=Path(__file__).with_name('gpt_edit.py')
     source=original.read_text()
     old='    osa(\'location.href="https://chatgpt.com/";"ok"\'); time.sleep(10)'
