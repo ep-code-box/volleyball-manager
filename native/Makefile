@@ -53,3 +53,8 @@ hand-check:
 camera-check:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -o /tmp/spike_camera_test $(filter-out gdext.c $(NDS)/view.c,$(SRC)) camera_test.c -lm && /tmp/spike_camera_test
 .PHONY: camera-check
+
+# 공 표면이 회전하며 바뀌고 구면 밖으로 벗어나지 않는지 검사
+ball-check:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -o /tmp/spike_ball_test $(filter-out gdext.c $(NDS)/view.c,$(SRC)) ball_surface_test.c -lm && /tmp/spike_ball_test
+.PHONY: ball-check

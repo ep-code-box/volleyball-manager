@@ -134,7 +134,7 @@ static bool cut_on = true;
 static int bi;
 static float bt;
 static V3 ball, ball_from, bounce_from, bounce_to;
-static float ball_ang, ball_spin;   // 공 무늬 각도·회전 속도 (rad, rad/s)
+static float ball_ang, ball_spin, ball_axis=0.5f;   // 공 표면 회전 각도·속도·화면상 회전축
 static V2 trail[6];
 static int ntrail;
 static char caption[96];
@@ -230,7 +230,7 @@ static void camera_keep_ball(void) {
 // 실제 화면 동작 기록. 경기 계산은 재실행하지 않고 위치·자세·공만 재생한다.
 #define REPLAY_N 96
 typedef struct { V3 pos; float jump; int16_t frame; uint8_t on, flip; } ReplayPlayer;
-typedef struct { ReplayPlayer players[2][MAX_ROSTER]; V3 ball; float time, zoom, cam; } ReplayFrame;
+typedef struct { ReplayPlayer players[2][MAX_ROSTER]; V3 ball; float time, zoom, cam, ball_angle, ball_axis; } ReplayFrame;
 static ReplayFrame *replay_frames;
 static int replay_write, replay_count, replay_first, replay_length, replay_index, replay_points;
 static float replay_clock, replay_time, replay_live_zoom, replay_live_cam;
@@ -632,6 +632,7 @@ static void view_begin(void) {
     if (!replay_frames) replay_frames = calloc(REPLAY_N, sizeof(*replay_frames));
     replay_on = false; replay_count = replay_write = replay_points = 0; replay_clock = 0;
     focus = v3(0, 0.6f, 4.5f); cam_x = 0; ball_v = v3(0,0,0);
+    ball_ang=ball_spin=0;ball_axis=0.5f;
     memset(ps, 0, sizeof(ps));
     static bool tex_loaded;
     if (!tex_loaded) { r3_tex_init(SPR_HAIR); tex_loaded = true; }
@@ -725,6 +726,8 @@ static void start_beat(int i) {
     ball_spin = b->kind == BK_SERVE ? (b->wobble > 0 ? 0.0f : 30.0f)
               : b->kind == BK_ATTACK ? (b->shot == SH_POWER ? 26.0f : 9.0f)
               : b->kind == BK_SET ? 3.0f : 7.0f;
+    V3 spin_from=proj_base(ball_from),spin_to=proj_base(b->to);
+    ball_axis=atan2f(spin_to.y-spin_from.y,spin_to.x-spin_from.x)+1.5707963f;
     if (i + 1 < R.nbeats) {
         Beat *nb = &R.beats[i + 1];
         if (nb->pi >= 0 && nb->kind != BK_BLOCK && nb->kind != BK_TOUCH && ps[nb->team][nb->pi].on) {
@@ -1146,12 +1149,14 @@ static void update_setup(float dt) {
         ball = v3(sp.x + fwd, hand_y - (hand_y - 0.11f) * sinf(u * 3.14159f), sp.z);
         srv->an = AN_NONE;
         bounce_frame = toss_t < bt;
+        if(bounce_frame) {ball_ang+=5.0f*dt;ball_axis=0.35f;}
         return;
     }
     if (prev < rt + 0.0001f && (toss_t >= rt || rt == 0) && srv->an != AN_SERVE_SPIKE && srv->an != AN_SERVE_JF && srv->an != AN_SERVE_FLOAT)
         anim(s, R.server, style == SV_SPIKE ? AN_SERVE_SPIKE : (style == SV_JFLOAT ? AN_SERVE_JF : AN_SERVE_FLOAT), rt + tdur - toss_t);
     float tpeak = style == SV_SPIKE ? 5.2f : (style == SV_JFLOAT ? 3.9f : 3.0f);
     ball = arc(v3(sp.x + fwd, hand_y, sp.z), c, tpeak, clampf((toss_t - rt) / tdur, 0, 1));
+    ball_ang+=(style==SV_SPIKE?5.0f:0.8f)*dt;
     int san = style == SV_SPIKE ? AN_SERVE_SPIKE : (style == SV_JFLOAT ? AN_SERVE_JF : AN_SERVE_FLOAT);
     if (prev < rt && toss_t >= rt) {
         run_to(s, R.server, stand_for(s, R.server, c, san), tdur * 0.8f);   // 타점이 손에 오게
@@ -1214,7 +1219,7 @@ void view_contact_stats(int *n, float *dx, float *dy, float *mx, int *badf) {
 void view_contact_stats2(float *dz, int *moving) { *dz = dbg_n ? dbg_dz / dbg_n : 0; *moving = dbg_moving; }
 static uint32_t pf_t[8];   // 그리기 구간별 시간 (us): 관중, 지우기, 바닥, 그림자, 선수·공, 효과, HUD
 const char *view_debug(void) {
-    snprintf(dbg_txt, sizeof(dbg_txt), "cr%lu cl%lu fl%lu sh%lu ob%lu im%lu hud%lu", pf_t[0], pf_t[1], pf_t[2], pf_t[3], pf_t[4], pf_t[5], pf_t[6]);
+    snprintf(dbg_txt, sizeof(dbg_txt), "ba%lu cr%lu cl%lu fl%lu sh%lu ob%lu hud%lu", pf_t[7], pf_t[0], pf_t[1], pf_t[2], pf_t[3], pf_t[4], pf_t[6]);
     return dbg_txt;
 }
 
@@ -1325,6 +1330,7 @@ void view_update(float rdt) {
     case PH_SETUP: update_setup(dt); break;
     case PH_PLAY: update_play(dt); break;
     case PH_AFTER:
+        ball_ang+=ball_spin*dt*0.6f;
         ball = arc(bounce_from, bounce_to, 0.9f, clampf(phase_t / 0.55f, 0, 1));
         if (phase_t >= 1.5f) after_done();
         break;
@@ -1601,6 +1607,7 @@ static void replay_record(float dt) {
     replay_clock += dt;
     ReplayFrame *f = &replay_frames[replay_write];
     f->time = replay_clock; f->ball = ball; f->zoom = zoom; f->cam = cam_x;
+    f->ball_angle=ball_ang;f->ball_axis=ball_axis;
     for (int t=0;t<2;t++) for (int i=0;i<MAX_ROSTER;i++) {
         PState *p=&ps[t][i]; ReplayPlayer *r=&f->players[t][i]; bool flip;
         r->pos=p->pos; r->on=p->on; r->jump=p->jt>=0?sinf(p->jt/JUMP_DUR*3.14159f)*p->jh:0;
@@ -1706,6 +1713,46 @@ static void draw_player(int t, int pi) {
     }
 }
 
+// 구면 패널은 처음 한 번만 만들고 매 프레임 회전한다. 가장자리에서 무늬가 압축돼 구르는 느낌을 낸다.
+static V3 ball_mesh[7][7];
+static bool ball_mesh_ready;
+static void draw_ball_surface(float x,float y,float r,float angle,float axis) {
+    if(!ball_mesh_ready) {
+        for(int j=0;j<=6;j++) {
+            float t=j*3.14159265f/6,st=sinf(t),ct=cosf(t);
+            for(int i=0;i<=6;i++) {
+                float p=i*6.2831853f/6+0.38f*ct;
+                ball_mesh[j][i]=v3(st*cosf(p),ct,st*sinf(p));
+            }
+        }
+        ball_mesh_ready=true;
+    }
+    V3 n[7][7];float ca=cosf(angle),sa=sinf(angle),cx=cosf(axis),sx=sinf(axis);
+    for(int j=0;j<=6;j++) for(int i=0;i<=6;i++) {
+        V3 a=ball_mesh[j][i];float b=a.y*ca-a.z*sa;
+        n[j][i]=v3(a.x*cx-b*sx,a.x*sx+b*cx,a.y*sa+a.z*ca);
+    }
+    static const uint32_t colors[6]={0x2863c8,0xf6d743,0xfff7dc,0x2863c8,0xf6d743,0xf6d743};
+    for(int j=0;j<6;j++) for(int i=0;i<6;i++) {
+        V3 q[4]={n[j][i],n[j][i+1],n[j+1][i+1],n[j+1][i]};
+        Col paint=col_hex(colors[(i+j/2)%6]);
+        float a0=(q[1].x-q[0].x)*(q[2].y-q[0].y)-(q[1].y-q[0].y)*(q[2].x-q[0].x);
+        float a1=(q[2].x-q[0].x)*(q[3].y-q[0].y)-(q[2].y-q[0].y)*(q[3].x-q[0].x);
+        if(a0>0.00001f && a1>0.00001f) {
+            float light=clampf(0.72f+0.07f*(q[0].z+q[1].z+q[2].z+q[3].z)-0.03f*(q[0].y+q[1].y+q[2].y+q[3].y)-0.02f*(q[0].x+q[1].x+q[2].x+q[3].x),0.54f,1.04f);
+            r3_quad(v2(x+q[0].x*r,y+q[0].y*r),v2(x+q[1].x*r,y+q[1].y*r),v2(x+q[2].x*r,y+q[2].y*r),v2(x+q[3].x*r,y+q[3].y*r),col_mul(paint,light),31);
+            continue;
+        }
+        for(int k=0;k<2;k++) {
+            V3 a=q[0],b=q[k+1],c=q[k+2];
+            float area=(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+            if(area<=0.00001f) continue;
+            float light=clampf(0.72f+0.28f*(a.z+b.z+c.z)/3-0.12f*(a.y+b.y+c.y)/3-0.08f*(a.x+b.x+c.x)/3,0.54f,1.04f);
+            r3_tri(v2(x+a.x*r,y+a.y*r),v2(x+b.x*r,y+b.y*r),v2(x+c.x*r,y+c.y*r),col_mul(paint,light),31);
+        }
+    }
+}
+
 static void draw_ball(void) {
     if (phase == PH_PLAY && bi < R.nbeats && R.beats[bi].kind == BK_ATTACK)
         for (int i = 1; i < ntrail; i++) r3_circle(trail[i].x, trail[i].y, maxf(1, 2.2f - i * 0.3f), col_hex(0xfff2a0), 12 - i * 2);
@@ -1715,8 +1762,9 @@ static void draw_ball(void) {
     r3_circle(f.x, f.y, r + 1.2f, col_hex(0x3a3000), 8);    // 바깥 테두리를 반투명 두 겹으로 (계단 대신 부드럽게)
     r3_circle(f.x, f.y, r + 0.6f, col_hex(0x3a3000), 18);
     r3_circle(f.x, f.y, r, col_hex(0xf6d743), 31);
-    float sp = ball_ang;
-    r3_circle(f.x + cosf(sp) * r * 0.45f, f.y + sinf(sp) * r * 0.45f, r * 0.38f, col_hex(0x2f6fd6), 31);
+    uint32_t surface_start=cpuGetTiming();
+    draw_ball_surface(f.x,f.y,r,ball_ang,ball_axis);
+    pf_t[7]=(cpuGetTiming()-surface_start)/34;
 }
 
 typedef struct { int side; float depth; int type, t, pi; } Item;
@@ -2106,7 +2154,7 @@ void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
     draw_frame_no++;
     if (stage_on) { stage_draw(hud, crowd, crowd_dirty); return; }
     static PState replay_saved[2][MAX_ROSTER];
-    V3 live_ball=ball; int live_phase=phase;
+    V3 live_ball=ball; float live_ball_angle=ball_ang,live_ball_axis=ball_axis;int live_phase=phase;
     if (replay_on) {
         const ReplayFrame *f=&replay_frames[(replay_first+replay_index)%REPLAY_N];
         const ReplayFrame *next=&replay_frames[(replay_first+(replay_index+1<replay_length?replay_index+1:replay_index)) % REPLAY_N];
@@ -2119,6 +2167,7 @@ void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
             ps[t][i].jt=jump>0?JUMP_DUR*0.5f:-1; ps[t][i].jh=jump;
         }
         ball=v3_lerp(f->ball,next->ball,mix); phase=PH_PLAY;
+        ball_ang=lerpf(f->ball_angle,next->ball_angle,mix);ball_axis=f->ball_axis;
         V3 at=ball;
         if(replay_team>=0 && replay_team<2 && replay_player>=0 && replay_player<MAX_ROSTER) {
             V3 p=ps[replay_team][replay_player].pos;
@@ -2193,7 +2242,7 @@ void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
         cv_text(hud,&FONT_COND,158,176,"A: 건너뛰기",C_WHITE,0);
     }
     r3_end();
-    if(replay_on) { memcpy(ps,replay_saved,sizeof(ps)); ball=live_ball; phase=live_phase; }
+    if(replay_on) { memcpy(ps,replay_saved,sizeof(ps)); ball=live_ball;ball_ang=live_ball_angle;ball_axis=live_ball_axis;phase=live_phase; }
 #undef PF
 }
 
