@@ -48,7 +48,8 @@ COMMON = ('첫 첨부 style_ok_sheet.png의 선화·셀 명암·색감이 절대
 BODY_RULE = ('공통 몸체와 얼굴만 있는 전신 한 명을 그린다. 머리카락·앞머리·묶음·머리 장식은 전혀 없는 '
              '매끈한 두피다. 얼굴·눈·코·입·귀는 남긴다. 대머리용 모자나 피부색 머리카락을 그리지 않는다. '
              '주 기준은 두 번째 첨부의 공통 선수다. 뒤의 기존 자세 그림은 동작만 참고하며 체형·머리 크기를 복사하지 않는다. '
-             '1024×1024 전체 캔버스, 오른쪽을 보는 옆모습, 전신과 사방 64픽셀 이상 여백, 투명 배경. '
+             '1024×1024 전체 캔버스, 오른쪽을 보는 옆모습, 전신과 사방 64픽셀 이상 여백, 순백 불투명 배경. '
+             '몸 둘레의 선·피부·유니폼 색은 깨끗하게 보존하고 투명 배경 효과·색 점·후광·격자무늬는 넣지 않는다. '
              '머리·손발이 캔버스에 닿지 않는다. 인물 경계 상자 높이를 맞추지 말고 굽힌 자세에도 같은 뼈 길이를 쓴다. '
              '네트 앞 동작은 몸을 곧게 세우며 팔을 네트 아래·앞으로 휘두르지 않는다. ')
 
@@ -112,8 +113,11 @@ def prepare(folder, views, reference, inbetweens=2):
             head = 'reference/head_'+view
             for layer, sways in [('front', ['rest']), ('back', ['rest', 'left', 'right'])]:
                 for sway in sways:
-                    layer_text = ('앞머리와 얼굴 앞쪽에 놓이는 옆머리만' if layer == 'front' else
-                                  '두개골 뒤를 덮는 머리와 뒤쪽 묶음만. 앞머리·얼굴 앞 옆머리는 제외')
+                    layer_text = ('민머리 두피 위를 덮는 정수리 머리 덮개와 앞머리·앞쪽 옆머리만. '
+                                  '똥머리·포니테일·뒤 묶음은 절대 포함하지 않는다. 이 부품에는 뒤 묶음이 없다'
+                                  if layer == 'front' else
+                                  '두개골 바깥으로 나오는 뒤 묶음·뒷머리 꼬리·목 뒤 머리만. '
+                                  '두피를 덮는 정수리 덮개·앞머리·얼굴 앞 옆머리는 제외')
                     motion = {'rest': '자연스럽게 멈춘 상태', 'left': '달릴 때 묶음 끝이 화면 왼쪽으로 휘날리는 상태',
                               'right': '반동으로 묶음 끝이 화면 오른쪽으로 움직이는 상태'}[sway]
                     add(f'hair/h{style_id}/{view}/{layer}_{sway}', 'hair',
@@ -307,19 +311,33 @@ def selected_jobs(plan, scope, only):
     return [j for j in plan['jobs'] if j['id'] in chosen]
 
 
-def track_selection(folder, tracks):
+def track_section(track, segment):
+    if segment is None:
+        return track
+    if not 0 <= segment < len(track['nodes'])-1:
+        raise ValueError('선택한 동작 구간 번호가 범위를 벗어남')
+    left, right = track['nodes'][segment:segment+2]
+    return dict(track, id=track['id']+f'_segment_{segment}', loop=False,
+                frames=[f for f in track['frames'] if left['time'] <= f['time'] <= right['time']],
+                contacts=[c for c in track['contacts'] if left['time'] <= c['time'] <= right['time']],
+                timing=track['timing']+f' 원래 동작의 {segment}번 구간만 검토하며 전체 동작이 아니다.')
+
+
+def track_selection(folder, tracks, segment=None):
     folder, plan, _ = load(folder)
     detail = json.loads((folder/'motion_detail.json').read_text())
     by_track = {t['id']: t for t in detail['tracks']}
     if any(name not in by_track for name in tracks):
         raise ValueError('계획에 없는 동작. motion-review 보고서에서 동작 이름을 확인한다.')
-    chosen = {f['job'] for name in tracks for f in by_track[name]['frames']}
+    if segment is not None and len(tracks) != 1:
+        raise ValueError('부분 구간은 동작 하나를 지정해야 한다.')
+    chosen = {f['job'] for name in tracks for f in track_section(by_track[name], segment)['frames']}
     poses = {j['pose'] for j in plan['jobs'] if j['id'] in chosen and j['pose']}
     chosen.update(j['id'] for j in plan['jobs'] if j['kind'] == 'occlusion' and j['pose'] in poses)
     return sorted(chosen)
 
 
-def motion_review(folder, selected=None):
+def motion_review(folder, selected=None, segment=None):
     folder, plan, state = load(folder)
     detail = json.loads((folder/'motion_detail.json').read_text())
     by_id = {j['id']: j for j in plan['jobs']}
@@ -330,9 +348,12 @@ def motion_review(folder, selected=None):
     engine_changed = any(digest(ROOT/p) != sha for p, sha in detail.get('engine_sources', {}).items())
     if selected and set(selected)-{t['id'] for t in detail['tracks']}:
         raise ValueError('계획에 없는 동작')
+    if segment is not None and (not selected or len(selected) != 1):
+        raise ValueError('부분 구간 검토는 동작 하나를 지정해야 한다.')
     for track in detail['tracks']:
         if selected and track['id'] not in selected:
             continue
+        track = track_section(track, segment)
         filename = output/(track['id']+'.gif')
         # 재시도 때문에 일부 원화가 빠졌을 때 이전 GIF를 새 검토 결과로 남기지 않는다.
         if filename.exists():
@@ -362,7 +383,9 @@ def motion_review(folder, selected=None):
                     terminal = max(track['frames'][-1]['time']+.15,
                                    max((c['time']+.12 for c in track['contacts']), default=-1e9))
                     next_time = track['frames'][i+1]['time'] if i+1 < len(track['frames']) else terminal
-                    durations.append(max(10, round((next_time-node['time'])*100)*10))
+                    start = track['frames'][0]['time']
+                    # 각 구간을 따로 반올림해 전체 동작이 길어지지 않도록 누적 경계를 양자화한다.
+                    durations.append(max(10, (round((next_time-start)*100)-round((node['time']-start)*100))*10))
                 options = {'loop': 0} if track['loop'] else {}
                 frames[0].save(filename, save_all=True, append_images=frames[1:], duration=durations,
                                disposal=2, **options)
@@ -531,7 +554,9 @@ def review(folder):
                 if info['size'] != job['requested_size']:
                     row['review'].append('요청 캔버스와 크기 다름. 자동 확대·축소하지 않음')
                 if job['kind'] != 'occlusion' and not info['transparent_pixels']:
-                    row['review'].append('투명 배경 아님. 배경 제거·테두리 확인 필요')
+                    body_source = job['kind'] in ('body', 'cheer', 'hifive', 'inbetween') or job['id'] == 'reference/body'
+                    row['review'].append('몸체는 흰 배경 원본. 선택 후 전경 분리·테두리 확인 필요'
+                                         if body_source else '투명 배경 아님. 배경 제거·테두리 확인 필요')
                 if job['kind'] == 'occlusion':
                     with Image.open(path) as im:
                         colors = im.convert('RGB').getcolors(3)
@@ -572,6 +597,7 @@ def main():
     p.add_argument('--scope', choices=['all', 'reference', 'hair', 'body', 'celebration', 'inbetween'], default='all')
     p.add_argument('--only', nargs='+', help='작업 이름 지정. 필요한 참조 작업도 포함')
     p.add_argument('--motion', nargs='+', help='walk, set, hifive 등 특정 동작의 중간 그림·양 끝·마스크')
+    p.add_argument('--segment', type=int, help='지정한 동작의 구간 번호 하나만 생성. 0부터 시작')
     p.add_argument('--limit', type=int, default=1, help='이번 실행 생성 수. 0이면 선택 범위 전부')
     sub.add_parser('status', help='계획·진행 상태')
     sub.add_parser('review', help='확대 시트와 수동 검토 항목 생성')
@@ -579,6 +605,7 @@ def main():
     p.add_argument('--samples', type=int, default=2, help='구간별 중간 그림 수 1~6')
     p = sub.add_parser('motion-review', help='양 끝·중간·접촉 타이밍을 포함한 동작 GIF 검토')
     p.add_argument('--motion', nargs='+', help='특정 동작만 검토')
+    p.add_argument('--segment', type=int, help='동작 하나의 부분 구간만 검토. 전체 동작으로 표시하지 않음')
     p = sub.add_parser('retry', help='기존 결과를 별도 보관하고 재시도 준비')
     p.add_argument('job')
     p.add_argument('--dependents', action='store_true', help='해당 참조에서 파생된 후보도 별도 보관')
@@ -591,12 +618,14 @@ def main():
                 raise ValueError('생성 수는 0 이상이어야 한다.')
             if args.motion and args.only:
                 raise ValueError('--motion과 --only는 함께 지정하지 않는다.')
-            only = track_selection(args.out, args.motion) if args.motion else args.only
+            if args.segment is not None and not args.motion:
+                raise ValueError('--segment는 --motion과 함께 지정한다.')
+            only = track_selection(args.out, args.motion, args.segment) if args.motion else args.only
             return run(args.out, args.scope, only, args.limit)
         elif args.command == 'motion':
             add_motion(args.out, args.samples)
         elif args.command == 'motion-review':
-            motion_review(args.out, args.motion)
+            motion_review(args.out, args.motion, args.segment)
         elif args.command == 'retry':
             retry(args.out, args.job, args.dependents)
         elif args.command == 'review':

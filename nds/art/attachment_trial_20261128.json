@@ -1,0 +1,85 @@
+{
+  "note": "생성 원화의 부착 시험. 몸체 원본은 변형하지 않으며 게임 적용·승인 없음. 뒤 부품의 불필요한 덮개는 몸체 뒤에서 가려지는지 검토한다.",
+  "frames": [
+    {
+      "file": "candidates/body/HIFIVE0.png",
+      "label": "시작"
+    },
+    {
+      "file": "candidates/inbetween/IB_HIFIVE0__HIFIVE1_1of2.png",
+      "label": "중간 1 · 수정 후"
+    },
+    {
+      "file": "candidates/inbetween/IB_HIFIVE0__HIFIVE1_2of2.png",
+      "label": "중간 2"
+    },
+    {
+      "file": "candidates/body/HIFIVE1.png",
+      "label": "끝"
+    }
+  ],
+  "source_folder": "art/attachment_trial_20261128",
+  "front": {
+    "file": "candidates/hair/h2/side_level/front_rest.png",
+    "pivot": [
+      550,
+      635
+    ],
+    "scale": 0.214
+  },
+  "back": {
+    "file": "candidates/hair/h2/side_level/back_rest.png",
+    "pivot": [
+      725,
+      715
+    ],
+    "scale": 0.206
+  },
+  "normal_durations_ms": [
+    50,
+    40,
+    50,
+    150
+  ],
+  "slow_durations_ms": [
+    190,
+    180,
+    190,
+    600
+  ],
+  "source_sha256": {
+    "candidates/hair/h2/side_level/front_rest.png": "65eaecb07ef089f81869b55bc6790ef4c84aecc0e9f21138a2e016417f0bb06c",
+    "candidates/hair/h2/side_level/back_rest.png": "d1f666ea08dd7f167433a1b2ff90de37d329ac80be2f72c7b6449d65f43de257",
+    "candidates/body/HIFIVE0.png": "1872382f92826bbd6eaaab43eed9ffcce7bc03a66bcc3e028ca536f4dd14ad82",
+    "candidates/inbetween/IB_HIFIVE0__HIFIVE1_1of2.png": "815300ac3ecabfd2ad082d8a4c86d6a93a61866797f7a92ba3b62bc607226acf",
+    "candidates/inbetween/IB_HIFIVE0__HIFIVE1_2of2.png": "a4f10d3e035f54c20b11a98011de5930af5085c277cf29281cfdd316cdca1c30",
+    "candidates/body/HIFIVE1.png": "7c49e1f75c751d8bdfd42fb7c5e6623598253c43b19ed6809193ee87165e6b8e"
+  },
+  "head_anchor_rule": {
+    "roi": [
+      470,
+      0,
+      730,
+      195
+    ],
+    "top_band": 10,
+    "offset_from_crown": [
+      -19,
+      89
+    ]
+  },
+  "elbow_degrees_before": [
+    90.5,
+    152,
+    135.9,
+    167.5
+  ],
+  "elbow_degrees_after": [
+    90.5,
+    121.3,
+    135.9,
+    167.5
+  ],
+  "selected_for_game": false,
+  "preview_folder": "gfx/attachment_trial_20261128"
+}

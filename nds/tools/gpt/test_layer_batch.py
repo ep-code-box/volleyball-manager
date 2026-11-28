@@ -16,11 +16,17 @@ class BatchTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.folder = Path(self.tmp.name)/'후보 폴더'
+        # 운송 대역 검사는 실제 생성 중인 사파리 잠금과 분리한다.
+        original_lock = batch.safari_lock
+        self.lock_patch = patch.object(batch, 'safari_lock',
+            side_effect=lambda path=None: original_lock(path or Path(self.tmp.name)/'검사용.lock'))
+        self.lock_patch.start()
         with contextlib.redirect_stdout(io.StringIO()):
             self.plan = batch.prepare(self.folder, ['side_level'], batch.ROOT/'art/gpt_h1/IDLE0.png', inbetweens=0)
         self.calls = []
 
     def tearDown(self):
+        self.lock_patch.stop()
         self.tmp.cleanup()
 
     def generate(self, inputs, prompt, destination, log):
@@ -51,6 +57,8 @@ class BatchTests(unittest.TestCase):
         hooks = json.loads((self.folder/'attachment_hooks.json').read_text())
         self.assertIsNone(hooks['poses']['HIFIVE0']['head_pivot'])
         self.assertFalse(hooks['poses']['HIFIVE0']['occlusion_reviewed'])
+        self.assertIn('순백 불투명 배경', (self.folder/by_id['reference/body']['prompt']).read_text())
+        self.assertIn('이 부품에는 뒤 묶음이 없다', (self.folder/hair['prompt']).read_text())
 
     def test_resume_generates_dependencies_once(self):
         self.run_jobs(['body/HIFIVE1'], limit=1)
@@ -271,6 +279,8 @@ class MotionTests(unittest.TestCase):
         with Image.open(self.folder/row['gif']) as gif:
             self.assertEqual(gif.info['loop'], 0)
             self.assertEqual(gif.n_frames, len(track['frames'])-1)
+            from PIL import ImageSequence
+            self.assertEqual(sum(frame.info['duration'] for frame in ImageSequence.Iterator(gif)), 1080)
 
     def test_mismatched_canvas_is_not_warped_into_motion_preview(self):
         chosen = batch.track_selection(self.folder, ['hifive_idle'])
@@ -292,6 +302,23 @@ class MotionTests(unittest.TestCase):
             plan = batch.prepare(folder, ['side_level'], batch.ROOT/'art/gpt_h1/IDLE0.png')
         self.assertEqual(plan['motion_detail']['samples_per_interval'], 2)
         self.assertTrue(any(j['kind'] == 'inbetween' for j in plan['jobs']))
+
+    def test_partial_motion_requests_only_that_interval_and_labels_preview(self):
+        selected = batch.track_selection(self.folder, ['hifive'], segment=0)
+        actual = batch.selected_jobs(self.plan, 'all', selected)
+        self.assertNotIn('body/HIFIVE2', {j['id'] for j in actual})
+        self.run_jobs(selected)
+        with contextlib.redirect_stdout(io.StringIO()):
+            batch.motion_review(self.folder, ['hifive'], segment=0)
+        row = json.loads((self.folder/'review/motion/report.json').read_text())[0]
+        self.assertEqual(row['track'], 'hifive_segment_0')
+        self.assertIn('전체 동작이 아니다', row['timing'])
+        self.assertFalse(row['missing'])
+        self.assertTrue((self.folder/row['gif']).exists())
+        with self.assertRaises(ValueError):
+            batch.track_selection(self.folder, ['walk', 'hifive'], segment=0)
+        with self.assertRaises(ValueError):
+            batch.track_selection(self.folder, ['hifive'], segment=99)
 
 
 if __name__ == '__main__':

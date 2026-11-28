@@ -1,0 +1,244 @@
+{
+  "note": "실제 사파리 ChatGPT 생성 후보. 선택·게임 적용 없음. 원본은 incoming에 보관. 관절 추정 오차·속도·몸 비율은 남은 검토 대상.",
+  "candidates": {
+    "reference/body": {
+      "sha256": "941d86fea19b0d0493847be796f856f510520d23289345cf1191a499d81a8fca",
+      "image": {
+        "size": [
+          1254,
+          1254
+        ],
+        "transparent_pixels": false,
+        "visible_pixels": true,
+        "color_count": 3
+      },
+      "log": "attempts/20261128T094458619878Z/generation.log"
+    },
+    "body/HIFIVE0": {
+      "sha256": "1872382f92826bbd6eaaab43eed9ffcce7bc03a66bcc3e028ca536f4dd14ad82",
+      "image": {
+        "size": [
+          1254,
+          1254
+        ],
+        "transparent_pixels": false,
+        "visible_pixels": true,
+        "color_count": 3
+      },
+      "log": "attempts/20261128T094654882133Z/generation.log"
+    },
+    "body/HIFIVE1": {
+      "sha256": "7c49e1f75c751d8bdfd42fb7c5e6623598253c43b19ed6809193ee87165e6b8e",
+      "image": {
+        "size": [
+          1254,
+          1254
+        ],
+        "transparent_pixels": false,
+        "visible_pixels": true,
+        "color_count": 3
+      },
+      "log": "attempts/20261128T094800693377Z/generation.log"
+    },
+    "inbetween/IB_HIFIVE0__HIFIVE1_2of2": {
+      "sha256": "a4f10d3e035f54c20b11a98011de5930af5085c277cf29281cfdd316cdca1c30",
+      "image": {
+        "size": [
+          1254,
+          1254
+        ],
+        "transparent_pixels": false,
+        "visible_pixels": true,
+        "color_count": 3
+      },
+      "log": "attempts/20261128T095043549387Z/generation.log"
+    },
+    "reference/head_side_level": {
+      "sha256": "2ca8dc62d3e642db9d9782e3ad580b480d10f600121d5f300afe77671177ed84",
+      "image": {
+        "size": [
+          1254,
+          1254
+        ],
+        "transparent_pixels": true,
+        "visible_pixels": true,
+        "color_count": 3
+      },
+      "log": "attempts/20261128T095235968254Z/generation.log"
+    },
+    "hair/h2/side_level/back_rest": {
+      "sha256": "d1f666ea08dd7f167433a1b2ff90de37d329ac80be2f72c7b6449d65f43de257",
+      "image": {
+        "size": [
+          1254,
+          1254
+        ],
+        "transparent_pixels": true,
+        "visible_pixels": true,
+        "color_count": 3
+      },
+      "log": "attempts/20261128T095510400247Z/generation.log"
+    },
+    "hair/h2/side_level/front_rest": {
+      "sha256": "65eaecb07ef089f81869b55bc6790ef4c84aecc0e9f21138a2e016417f0bb06c",
+      "image": {
+        "size": [
+          1254,
+          1254
+        ],
+        "transparent_pixels": true,
+        "visible_pixels": true,
+        "color_count": 3
+      },
+      "log": "attempts/20261128T095705355178Z/generation.log"
+    },
+    "inbetween/IB_HIFIVE0__HIFIVE1_1of2": {
+      "sha256": "815300ac3ecabfd2ad082d8a4c86d6a93a61866797f7a92ba3b62bc607226acf",
+      "image": {
+        "size": [
+          1254,
+          1254
+        ],
+        "transparent_pixels": false,
+        "visible_pixels": true,
+        "color_count": 3
+      },
+      "log": "attempts/20261128T095822761094Z/generation.log"
+    }
+  },
+  "composition": {
+    "note": "생성 원화의 부착 시험. 몸체 원본은 변형하지 않으며 게임 적용·승인 없음. 뒤 부품의 불필요한 덮개는 몸체 뒤에서 가려지는지 검토한다.",
+    "frames": [
+      {
+        "body": "candidates/body/HIFIVE0.png",
+        "head_anchor": [
+          584.0,
+          148
+        ],
+        "back_scale": 0.206,
+        "front_scale": 0.214,
+        "front_source_pivot": [
+          550,
+          635
+        ],
+        "back_source_pivot": [
+          725,
+          715
+        ]
+      },
+      {
+        "body": "candidates/inbetween/IB_HIFIVE0__HIFIVE1_1of2.png",
+        "head_anchor": [
+          584.0,
+          148
+        ],
+        "back_scale": 0.206,
+        "front_scale": 0.214,
+        "front_source_pivot": [
+          550,
+          635
+        ],
+        "back_source_pivot": [
+          725,
+          715
+        ]
+      },
+      {
+        "body": "candidates/inbetween/IB_HIFIVE0__HIFIVE1_2of2.png",
+        "head_anchor": [
+          583.0,
+          151
+        ],
+        "back_scale": 0.206,
+        "front_scale": 0.214,
+        "front_source_pivot": [
+          550,
+          635
+        ],
+        "back_source_pivot": [
+          725,
+          715
+        ]
+      },
+      {
+        "body": "candidates/body/HIFIVE1.png",
+        "head_anchor": [
+          583.0,
+          147
+        ],
+        "back_scale": 0.206,
+        "front_scale": 0.214,
+        "front_source_pivot": [
+          550,
+          635
+        ],
+        "back_source_pivot": [
+          725,
+          715
+        ]
+      }
+    ]
+  },
+  "elbow_degrees_before": [
+    90.5,
+    152,
+    135.9,
+    167.5
+  ],
+  "elbow_degrees_after": [
+    90.5,
+    121.3,
+    135.9,
+    167.5
+  ],
+  "conversations": [
+    {
+      "job": "reference/body",
+      "conversation_url": "https://chatgpt.com/c/6b0aa2a9-8844-83ee-b7e9-0480da80c8c0",
+      "driver": "/Users/lastep/Code/volleyball-manager/nds/tools/gpt/gpt_edit.py",
+      "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50"
+    },
+    {
+      "job": "body/HIFIVE0",
+      "conversation_url": "https://chatgpt.com/c/6b0aa322-ba64-83ee-b389-8ca49e9f54ae",
+      "driver": "/Users/lastep/Code/volleyball-manager/nds/tools/gpt/gpt_edit.py",
+      "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50"
+    },
+    {
+      "job": "body/HIFIVE1",
+      "conversation_url": "https://chatgpt.com/c/6b0aa36a-8a4c-83ee-ac5d-9861af7ce6de",
+      "driver": "/Users/lastep/Code/volleyball-manager/nds/tools/gpt/gpt_edit.py",
+      "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50"
+    },
+    {
+      "job": "inbetween/IB_HIFIVE0__HIFIVE1_2of2",
+      "conversation_url": "https://chatgpt.com/c/6b0aa413-d33c-83e8-b28b-642a46128ed1",
+      "driver": "/Users/lastep/Code/volleyball-manager/nds/tools/gpt/gpt_edit.py",
+      "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50"
+    },
+    {
+      "job": "reference/head_side_level",
+      "conversation_url": "https://chatgpt.com/c/6b0aa478-7748-83ec-be23-f423fd39aa5f",
+      "driver": "/Users/lastep/Code/volleyball-manager/nds/tools/gpt/gpt_edit.py",
+      "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50"
+    },
+    {
+      "job": "hair/h2/side_level/back_rest",
+      "conversation_url": "https://chatgpt.com/c/6b0aa50f-54f4-83ee-ba5e-259ebe2c45c5",
+      "driver": "/Users/lastep/Code/volleyball-manager/nds/tools/gpt/gpt_edit.py",
+      "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50"
+    },
+    {
+      "job": "hair/h2/side_level/front_rest",
+      "conversation_url": "https://chatgpt.com/c/6b0aa582-3984-83e8-a6e6-7573baac32e0",
+      "driver": "/Users/lastep/Code/volleyball-manager/nds/tools/gpt/gpt_edit.py",
+      "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50"
+    },
+    {
+      "job": "inbetween/IB_HIFIVE0__HIFIVE1_1of2",
+      "conversation_url": "https://chatgpt.com/c/6b0aa5e4-7ee8-83ee-a49f-3ed4684df108",
+      "driver": "/Users/lastep/Code/volleyball-manager/nds/tools/gpt/gpt_edit.py",
+      "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50"
+    }
+  ]
+}
