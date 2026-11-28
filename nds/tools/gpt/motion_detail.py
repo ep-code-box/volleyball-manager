@@ -60,11 +60,12 @@ def base_tracks(root, plan):
     for name, prefix, duration in [('walk', 'WALK', 1.08), ('carry', 'CARRY', 1.12), ('run', 'RUN', .66)]:
         times = phases if prefix != 'RUN' else [i/6 for i in range(7)]
         count = 8 if prefix != 'RUN' else 6
+        order = list(range(8)) if prefix != 'RUN' else [0,4,1,2,5,3]
         tracks.append(dict(id=name, kind='body', loop=True, contacts=[],
-                           nodes=[{'time': round(t*duration, 6), 'job': frame_job(f'{prefix}{i%count}')}
+                           nodes=[{'time': round(t*duration, 6), 'job': frame_job(f'{prefix}{order[i%count]}')}
                                   for i, t in enumerate(times)],
                            timing='검토용 시간. 실제 보행은 이동 거리 위상에 연결한다.',
-                           distance_per_cycle=1.08 if prefix == 'WALK' else (1.12 if prefix == 'CARRY' else None)))
+                           distance_per_cycle=1.08 if prefix == 'WALK' else (1.12 if prefix == 'CARRY' else 2.28)))
     tracks += [dict(id='cheer_new', kind='body', loop=False, contacts=[],
                     nodes=[{'time': t, 'job': frame_job(f'CHEER_NEW{i}')}
                            for i, t in enumerate([0, .15, .30, .43, .68, .95])],

@@ -601,6 +601,9 @@ def write_out(sets):
         for z in st["lz"]:
             offs.append(len(lib)); lib += z
     hair, stand_h = sets[0]["hair"], sets[0]["stand_h"]
+    builtin_hair = int(sets[0].get("builtin_hair", True))
+    assert all(int(st.get("builtin_hair", True)) == builtin_hair for st in sets)
+    direction_type = "uint16_t" if len(table) > 256 else "uint8_t"
     cache_bytes=(max(w*h for st in sets for w,h,g in st["geometry"])+31)//32*32
     h = ["// 자동 생성: tools/mksprite.py", "#pragma once", "#include <stdint.h>", "",
          "typedef struct { int16_t hx, hy, ha, fx, nx, ny; uint16_t scale_q12; uint8_t w, h, ground; } SprFrame;   // 머리 중심, 고개 각도(도), 발 x, 가까운 손, 표시 배율(Q12)",
@@ -611,7 +614,7 @@ def write_out(sets):
          "extern const uint16_t SPR_STORAGE_SCALE_Q12[];   // 자세 보정을 적용하기 전 저장 칸 복원 배율",
          f"#define SPR_W {width}", f"#define SPR_H {height}", f"#define SPR_GROUND {GROUND}", "#define SPR_BASE_W 96   // 무대 배율의 기존 기준 폭",
          f"#define SPR_BYTES {cache_bytes}   // 최대 압축 해제 크기, 캐시 행은 32바이트 정렬",
-         f"#define SPR_BUILTIN_HAIR 1   // 그림에 머리카락이 들어 있다: 머리 장식 타일을 얹지 않는다",
+         f"#define SPR_BUILTIN_HAIR {builtin_hair}   // 1이면 완성 그림, 0이면 분리 머리 부품을 실행 중 조립",
          f"#define SPR_SETS {len(sets)}   // 헤어 모양별 프레임 세트 ({', '.join(st['art'] for st in sets)}) — 선수 hair_style 로 고른다",
          f"#define SPR_STAND_H {stand_h}.0f   // IDLE0 서 있는 키(텍셀)", "", "enum {"]
     for name, *_ in table:
@@ -624,12 +627,13 @@ def write_out(sets):
         if new_ not in have:
             h.append(f"#define FR_{new_} FR_{old_}")
     h += ["// 방향별 프레임: SPR_DIR[프레임][0 NE, 1 N, 2 SE, 3 S] (그림이 없으면 그 프레임 그대로)",
-          "extern const uint8_t SPR_DIR[][4];"]
+          f"extern const {direction_type} SPR_DIR[][4];"]
     color32 = "palette" in sets[0]
     h.append(f"#define SPR_PAL_COLORS {32 if color32 else 16}")
     if color32:
         h += ["extern const uint8_t SPR_RGB[32][3];", "extern const uint8_t SPR_GROUP[32];   // 2 피부, 4 머리, 6 상의, 0 원화 고정색"]
-    open(os.path.join(ROOT, "source/sprite_data.h"), "w").write("\n".join(h) + "\n")
+    with open(os.path.join(ROOT, "source/sprite_data.h"), "w", encoding="utf-8") as output:
+        output.write("\n".join(h) + "\n")
     c = ["// 자동 생성: tools/mksprite.py", '#include "sprite_data.h"', ""]
     def arr(name, data):
         c.append(f"const uint8_t {name}[] __attribute__((aligned(4))) = {{")
@@ -640,7 +644,7 @@ def write_out(sets):
     c.append("const uint32_t SPR_LZ_OFF[] = {" + ",".join(map(str, offs)) + "};")
     arr("SPR_HAIR", hair)
     idx = {name: i for i, name in enumerate(names0)}
-    c.append("const uint8_t SPR_DIR[][4] = {")
+    c.append(f"const {direction_type} SPR_DIR[][4] = {{")
     for name in names0:
         c.append("    {" + ", ".join(str(idx.get(f"{name}_{d}", idx[name])) for d in _af.DRAW_DIRS) + f"}},   // {name}")
     c.append("};")
@@ -664,7 +668,8 @@ def write_out(sets):
         c += ["    {" + ",".join(map(str, rgb)) + "}," for rgb in sets[0]["palette"]]
         c.append("};")
         c.append("const uint8_t SPR_GROUP[32] = {" + ",".join(map(str, sets[0]["groups"])) + "};")
-    open(os.path.join(ROOT, "source/sprite_data.c"), "w").write("\n".join(c) + "\n")
+    with open(os.path.join(ROOT, "source/sprite_data.c"), "w", encoding="utf-8") as output:
+        output.write("\n".join(c) + "\n")
     print(f"세트 {len(sets)}개 × 프레임 {len(table)}개, 압축 {len(lib)}바이트 (원래 {raw_n}, {raw_n / max(1, len(lib)):.1f}배)")
 
 

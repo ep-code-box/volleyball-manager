@@ -230,6 +230,7 @@ void r3_tex_init(const uint8_t *hair) {
 
 void r3_slot_set(int slot, const uint8_t *frame, int w, int h) {
     if (slot >= 0 && slot < MAX_SLOTS && w > 0 && w <= SLOT_W && h > 0 && h <= SLOT_H) {
+        DC_FlushRange(frame, w * h);   // 압축 해제·부품 조립 결과를 모두 DMA 전송 전에 확정한다
         pending[slot] = frame; pending_w[slot] = w; pending_h[slot] = h;
     }
 }

@@ -1,0 +1,24 @@
+// 두 선수의 키·머리·좌우 방향이 달라도 실제 손 투영이 같은 곳에서 만나는지 검사한다.
+#include <assert.h>
+#include <stdio.h>
+#include "../nds/source/view.c"
+int main(void) {
+    float angle=38.0f*3.14159265f/180;cos_t=cosf(angle);sin_t=sinf(angle);
+    float worst=0;int n=0;
+    for(int hair=0;hair<SPR_SETS;hair++)for(int h1=155;h1<=205;h1+=10)for(int h2=155;h2<=205;h2+=10)
+    for(int side_=-1;side_<=1;side_+=2)for(int camera=-6;camera<=6;camera+=3) {
+        cam_x=camera;Player players[2]={{.height=h1,.hair_style=hair},{.height=h2,.hair_style=(hair+1)%SPR_SETS}};
+        const SprFrame *frames[2]={&SPR_FRAMES[hair_frame(&players[0],FR_CHEER1)],&SPR_FRAMES[hair_frame(&players[1],FR_CHEER1)]};
+        V3 meet=v3(side_*1.9f,0,-2);
+        for(int i=0;i<2;i++)meet.y=maxf(meet.y,hand_world(&players[i],v3(meet.x,0,meet.z),0,frames[i],i?-1:1).y);
+        for(int i=0;i<2;i++) {
+            float jump=highfive_jump(&players[i],frames[i],meet),direction=i?-1:1;
+            V3 stand=highfive_stand(&players[i],frames[i],direction,meet,jump);
+            V3 hand=hand_world(&players[i],stand,jump,frames[i],direction);
+            float error=sqrtf((hand.x-meet.x)*(hand.x-meet.x)+(hand.y-meet.y)*(hand.y-meet.y)+(hand.z-meet.z)*(hand.z-meet.z));
+            if(error>worst)worst=error;
+            assert(error<.0001f);assert(jump>=0 && jump<=1.15f);n++;
+        }
+    }
+    printf("두 선수 손 맞대기 %d조건, 최대 거리 오차 %.6fm\n",n,worst);return 0;
+}

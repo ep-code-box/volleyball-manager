@@ -23,7 +23,8 @@ argparse._ = lambda s: {'usage: ': '사용법: ', 'positional arguments': '명�
                         'show this help message and exit': '도움말을 표시하고 종료'}.get(s, s)
 
 ROOT = Path(__file__).resolve().parents[2]
-DRIVER = Path(__file__).with_name('gpt_edit.py')
+DRIVER = Path(__file__).with_name('gpt_edit_safe.py')
+BASE_DRIVER = Path(__file__).with_name('gpt_edit.py')
 DEFAULT_OUT = ROOT/'art/incoming/attachment_layers_20261128'
 VIEWS = {'side_level': '오른쪽 옆모습, 고개 수평',
          'side_up': '오른쪽 옆모습, 고개 30도 위',
@@ -450,7 +451,8 @@ def safari_generate(inputs, prompt, destination, log_path):
             url = ''
         atomic_json(log_path.with_name('provenance.json'),
                     {'conversation_url': url if url.startswith('https://chatgpt.com/') else None,
-                     'driver': str(DRIVER), 'driver_sha256': digest(DRIVER)})
+                     'driver': str(DRIVER), 'driver_sha256': digest(DRIVER),
+                     'base_driver': str(BASE_DRIVER), 'base_driver_sha256': digest(BASE_DRIVER)})
         return process.returncode
 
 

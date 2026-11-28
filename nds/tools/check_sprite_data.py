@@ -50,7 +50,7 @@ for i, row in enumerate(metas):
         errors.append(f'프레임 {i}: 발·손 기준점이 표시 영역 밖에 있음')
     if any(not -32768 <= row[j] <= 32767 for j in (0, 1, 3, 4, 5)):
         errors.append(f'프레임 {i}: 기준점 저장 범위 초과')
-body = re.search(r'const uint8_t SPR_DIR\[\]\[4\] = \{(.*?)\n\};', source, re.S)[1]
+body = re.search(r'const uint(?:8|16)_t SPR_DIR\[\]\[4\] = \{(.*?)\n\};', source, re.S)[1]
 dirs = [list(map(int, re.findall(r'\d+', row))) for row in re.findall(r'\{([^{}]+)\}', body)]
 if len(dirs) != len(names) or any(f < 0 or f >= len(names) for row in dirs for f in row):
     errors.append('방향 프레임 표 범위 오류')

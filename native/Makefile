@@ -68,3 +68,18 @@ presentation-check:
 gait-check:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -o /tmp/spike_gait_test $(filter-out gdext.c $(NDS)/view.c,$(SRC)) gait_integration_test.c -lm && /tmp/spike_gait_test
 .PHONY: gait-check
+
+# 머리 부품 실행 중 조립: 앞뒤 순서·가림·부착 변환·범위 검사
+attachment-check:
+	cc -O2 -std=gnu11 -I$(NDS) sprite_layers_test.c $(NDS)/sprite_layers.c -lm -o /tmp/spike_attachment_test && /tmp/spike_attachment_test
+.PHONY: attachment-check
+
+# 새 동작 키의 접촉 시각과 거리 기반 반복 주기 검사
+motion-check:
+	cc -O2 -std=gnu11 -I$(NDS) sprite_motion_test.c $(NDS)/sprite_motion.c -lm -o /tmp/spike_motion_test && /tmp/spike_motion_test
+.PHONY: motion-check
+
+# 키 차이가 있는 두 선수의 실제 손 투영 접촉 검사
+highfive-check:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -o /tmp/spike_highfive_test $(filter-out gdext.c $(NDS)/view.c,$(SRC)) highfive_test.c -lm && /tmp/spike_highfive_test
+.PHONY: highfive-check
