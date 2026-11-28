@@ -1564,25 +1564,21 @@ static int pick_frame(int t, int pi, PState *st, bool *flip) {
         // 경기 중이어도 급한 접촉·수비가 아닌 느린 자리 이동은 팔을 풀고 걷는다.
         if(!in_play && sp<WALK_MAX) {
             if(away>0.1f) *flip=!*flip;
-            static const int WALK[4]={FR_WALK0,FR_WALK1,FR_WALK2,FR_WALK3};
-            return WALK[(int)(st->dist/0.22f)&3];
+            static const int WALK[8]={FR_WALK0,FR_WALK1,FR_WALK2,FR_WALK3,FR_WALK4,FR_WALK5,FR_WALK6,FR_WALK7};
+            return WALK[(int)(st->dist/0.20f)&7];
         }
         float ax=absf(st->vx), az=absf(st->vz);
         if (st->gait_side) { if(ax>az*0.85f) st->gait_side=false; }
         else if(ax<az*0.55f) st->gait_side=true;
         if (!st->gait_side) {
             if (in_play && away > 0.3f && sp < 4.5f) {   // 짧게 뒤로: 네트를 본 채 뒷걸음
-                static const int BACK[4] = {FR_BACK0, FR_BACK1, FR_BACK2, FR_BACK3};
-                return BACK[(int)(st->dist / 0.3f) & 3];
+                static const int BACK[8] = {FR_WALK7,FR_WALK6,FR_WALK5,FR_WALK4,FR_WALK3,FR_WALK2,FR_WALK1,FR_WALK0};
+                return BACK[(int)(st->dist / 0.20f) & 7];
             }
             if (away > 1.0f) *flip = !*flip;   // 멀리 뒤로 가거나 랠리 사이엔 돌아서서
             if (sp < WALK_MAX) {
-                if (in_play) {   // 가볍게 뛰기: 달리기 그림을 보폭 길게
-                    static const int JOG[6] = {FR_JOG0, FR_JOG1, FR_JOG2, FR_JOG3, FR_JOG4, FR_JOG5};
-                    return JOG[(int)(st->dist / 0.3f) % 6];
-                }
-                static const int WALK[4] = {FR_WALK0, FR_WALK1, FR_WALK2, FR_WALK3};   // 걷기 4장: 한 걸음 0.35m
-                return WALK[(int)(st->dist / 0.35f) & 3];
+                static const int JOG[6] = {FR_JOG0, FR_JOG1, FR_JOG2, FR_JOG3, FR_JOG4, FR_JOG5};
+                return JOG[(int)(st->dist / 0.3f) % 6];
             }
             static const int RUN[6] = {FR_RUN0, FR_RUN4, FR_RUN1, FR_RUN2, FR_RUN5, FR_RUN3};
             return RUN[(int)(st->dist / 0.38f) % 6];

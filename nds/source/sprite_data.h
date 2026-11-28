@@ -112,6 +112,10 @@ enum {
     FR_CARRY5,
     FR_CARRY6,
     FR_CARRY7,
+    FR_WALK4,
+    FR_WALK5,
+    FR_WALK6,
+    FR_WALK7,
     FR_COUNT
 };
 // 대체 프레임: 그림이 생기면 FRAMES 에 들어와 이 줄이 사라진다

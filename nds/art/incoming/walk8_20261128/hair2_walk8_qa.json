@@ -1,0 +1,90 @@
+[
+  {
+    "frame": 1,
+    "box": [
+      40,
+      28,
+      339,
+      515
+    ],
+    "crosses_grid": false,
+    "edge_candidate": false
+  },
+  {
+    "frame": 2,
+    "box": [
+      418,
+      34,
+      638,
+      515
+    ],
+    "crosses_grid": false,
+    "edge_candidate": false
+  },
+  {
+    "frame": 3,
+    "box": [
+      818,
+      32,
+      961,
+      516
+    ],
+    "crosses_grid": false,
+    "edge_candidate": false
+  },
+  {
+    "frame": 4,
+    "box": [
+      1125,
+      21,
+      1399,
+      516
+    ],
+    "crosses_grid": false,
+    "edge_candidate": false
+  },
+  {
+    "frame": 5,
+    "box": [
+      34,
+      574,
+      351,
+      1060
+    ],
+    "crosses_grid": false,
+    "edge_candidate": false
+  },
+  {
+    "frame": 6,
+    "box": [
+      422,
+      579,
+      636,
+      1061
+    ],
+    "crosses_grid": false,
+    "edge_candidate": false
+  },
+  {
+    "frame": 7,
+    "box": [
+      809,
+      578,
+      953,
+      1062
+    ],
+    "crosses_grid": false,
+    "edge_candidate": false
+  },
+  {
+    "frame": 8,
+    "box": [
+      1121,
+      568,
+      1411,
+      1060
+    ],
+    "crosses_grid": false,
+    "edge_candidate": false
+  }
+]
