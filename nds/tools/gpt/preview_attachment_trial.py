@@ -33,7 +33,7 @@ def main():
     columns = min(4, len(recipe['frames']))
     rows = (len(recipe['frames'])+columns-1)//columns
     sheet = Image.new('RGB', (columns*320, rows*360+40), 'white')
-    animation, measured, characters = [], [], []
+    animation, measured, characters, heads = [], [], [], []
     for i, source in enumerate(recipe['frames']):
         body = Image.open(folder/source['file']).convert('RGBA')
         rgb = np.asarray(body)[..., :3]
@@ -73,14 +73,23 @@ def main():
         x, y = i % columns*320, i//columns*360
         sheet.paste(canvas.resize((320, 320), Image.Resampling.LANCZOS), (x, y+40))
         ImageDraw.Draw(sheet).text((x+15, y+12), source['label'], font=font, fill='black')
-        canvas.crop((440, 25, 760, 270)).resize((640, 490)).save(output/f'head_{i}.png')
+        head = canvas.crop((440, 25, 760, 270)).resize((640, 490))
+        head.save(output/f'head_{i}.png')
+        heads.append(head)
         frame = Image.new('RGB', (512, 552), 'white')
         frame.paste(canvas.resize((512, 512), Image.Resampling.LANCZOS), (0, 40))
         ImageDraw.Draw(frame).text((12, 10), recipe.get('title', '하이파이브 팔 뻗기 · 부착 시험'), font=font, fill='black')
         animation.append(frame)
-        measured.append({'source': source['file'], 'head_anchor': anchor})
+        measured.append({'source': source['file'], 'source_sha256': recipe['source_sha256'][source['file']], 'head_anchor': anchor})
     ImageDraw.Draw(sheet).text((15, rows*360+10), '공통 머리 부품 재사용 · 게임 적용 전 조립 미리보기', font=font, fill='black')
     sheet.save(output/'comparison.png')
+    head_sheet = Image.new('RGB', (columns*256, rows*230+40), 'white')
+    for i, head in enumerate(heads):
+        x, y = i % columns*256, i//columns*230
+        head_sheet.paste(head.resize((256, 196), Image.Resampling.LANCZOS), (x, y+28))
+        ImageDraw.Draw(head_sheet).text((x+10, y+5), f'{i+1:02d} · 같은 머리 부품', font=font, fill='black')
+    ImageDraw.Draw(head_sheet).text((12, rows*230+10), '수평 고개 각도의 부착 검토 · 얼굴은 프레임별 원화', font=font, fill='black')
+    head_sheet.save(output/'head_comparison.png')
     for speed in ['normal', 'slow']:
         animation[0].save(output/f'reach_{speed}.gif', save_all=True, append_images=animation[1:],
                           duration=recipe[f'{speed}_durations_ms'], disposal=2)

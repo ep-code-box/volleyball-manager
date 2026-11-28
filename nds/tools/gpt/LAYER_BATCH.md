@@ -159,3 +159,27 @@ python3 -m unittest discover -s nds/tools/gpt -p 'test_layer_batch.py'
 공통 대기 `body/IDLE0`·`body/HIFIVE5`는 `reference/body`를 원본 그대로 재사용한다. 실행 이력의 생성자에 재사용 여부와 원본을 기록하고, 같은 원본끼리 이어지는 구간에는 새 중간 그림을 요청하지 않는다. 구형 계획에 같은 끝점의 중간 작업이 남아 있으면 실행 시 원본 해시를 비교해 복사한다. 사용자 선택 여부는 여전히 미선택이다.
 
 전체 하이파이브 후보를 받았지만 중간 프레임의 손 궤적 역행·장비가 다른 팔로 옮겨가는 오류가 나와 미합격으로 남겼다. 한쪽 팔만 움직이라는 요청만으로 통일성을 보장할 수 없다. 원본·출처와 실제 문제는 [후보 검토 기록](../../art/attachment_trial_20261128/README.md)의 전체 검토 항목을 기준으로 한다. `attachment_hifive_20261128.json`으로 13장 조립·두 선수 접촉 시험을 재현한다. 엔진·게임 원화·롬은 바꾸지 않았다.
+
+
+### 관절 위치로 문제 프레임 수정하기
+
+`prepare_joint_guides.py`는 원본 해시와 관절 좌표가 담긴 `art/hifive_joint_targets_20261128.json`으로 파란 관절 가이드·정밀 수정 요청문을 준비한다. 그림 생성은 기존 사파리 배치로만 한다. 기준 원본이 바뀌면 가이드를 다시 측정해야 하며, 사파리 배치가 실행 중일 때는 요청을 바꾸지 않도록 잠금을 사용한다. 가이드의 파란 선·점은 검토 참조이며 게임 원화가 아니다.
+
+```bash
+# 생성 배치가 끝난 뒤 실행한다. 이 명령 자체는 그림을 요청하지 않는다.
+python3 nds/tools/gpt/prepare_joint_guides.py
+# 해당 작업의 기존 후보를 먼저 별도 보관한 뒤 다시 요청한다.
+zsh nds/tools/gpt/layer_queue.sh retry inbetween/IB_HIFIVE1__HIFIVE2_1of2
+zsh nds/tools/gpt/layer_queue.sh run --only inbetween/IB_HIFIVE1__HIFIVE2_1of2 --limit 1
+```
+
+가이드를 첨부해도 결과의 좌표·장비·체형이 정확히 유지된다는 보장은 없다. 실제 결과를 다시 측정하고 원래 속도로 재생해야 한다. 큰 팔 회전의 목표는 어깨 기준 손목의 각도·거리를 잇고 위팔·아래팔 길이를 유지해 정했다. 직선 보간으로 팔이 줄어드는 목표를 만들지 않았다.
+
+### 로컬 프레임 검토 화면
+
+```bash
+python3 nds/tools/gpt/preview_attachment_trial.py --recipe nds/art/attachment_hifive_20261128.json
+python3 nds/tools/gpt/make_attachment_review.py
+```
+
+`gfx/attachment_hifive_20261128/index.html`을 열면 전체 13장 선택·이전/다음·원래 속도/4배 느리게 재생·머리 확대·두 선수 접촉 조립을 볼 수 있다. 보고서와 조립 미리보기의 원본 해시가 서로 다르면 검토 화면 생성을 거부한다. 반복 재생은 처음에 꺼져 있고 사용자가 선택할 수 있다. 이 화면은 게임 엔진 재생이 아니다.
