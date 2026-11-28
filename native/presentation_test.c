@@ -29,6 +29,12 @@ int main(void) {
     phase=PH_AFTER;receiver=(PState){.vx=0.4f,.jt=-1};pick_frame(0,0,&receiver,&flip);
     receiver.vx=0.2f;pick_frame(0,0,&receiver,&flip);assert(receiver.gait_moving);
     receiver.vx=0.05f;assert(pick_frame(0,0,&receiver,&flip)==FR_IDLE0 && !receiver.gait_moving);
+    // 목표 속도 2.2m/s 근처의 오차로 걷기와 조깅이 매번 교체되지 않는다.
+    receiver=(PState){.vx=2.19f,.jt=-1};assert(walking_frame(pick_frame(0,0,&receiver,&flip)));
+    receiver.vx=2.21f;assert(walking_frame(pick_frame(0,0,&receiver,&flip)));
+    receiver.vx=2.6f;assert(!walking_frame(pick_frame(0,0,&receiver,&flip)));
+    receiver.vx=2.2f;assert(!walking_frame(pick_frame(0,0,&receiver,&flip)));
+    receiver.vx=1.9f;assert(walking_frame(pick_frame(0,0,&receiver,&flip)));
     for(int swap=0;swap<2;swap++)for(int t=0;t<2;t++)for(int d=-1;d<=1;d+=2) {
         match_swap=swap;int face=dive_facing(t,v3(0,0,4),v3(d*3,0,7));
         PState dive={.an=AN_DIVE,.at=0,.facing=face};

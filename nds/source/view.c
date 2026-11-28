@@ -44,8 +44,9 @@ typedef struct {
     bool leaving;      // 교체돼 나가는 중 (교체 장면 동안만 그린다)
     float hair_a, hair_w;   // 포니테일 흔들림 (스프링)
     uint8_t facing;    // 공을 다룰 때 보는 방향 0~7: 0 E(네트 쪽) 1 NE 2 N(등) 3 NW 4 W 5 SW 6 S(카메라) 7 SE (docs/POSE_CATALOG.md 1절)
-    bool gait_side;    // 대각선 이동에서 옆걸음·전진 자세가 매 프레임 바뀌지 않게 유지
     bool gait_moving;  // 느린 걸음의 시작·정지 경계에서 서기 자세가 끼어들지 않게 유지
+    uint8_t gait_kind; // 0 걷기, 1 조깅, 2 달리기. 속도 경계에서 그림이 반복 교체되지 않게 유지
+    bool gait_away;    // 이동의 좌우 방향도 작은 속도 흔들림만으로 뒤집지 않는다
     float wpx;         // 그리는 폭 (정수 픽셀, 0.6픽셀 넘게 바뀔 때만 갱신 — draw_player)
     bool toucher;      // 이 동작으로 실제로 공을 만진다 (못 받는 공에 날리는 다이빙은 false)
     float need_max;    // 계측: 이번 접촉까지 맞추느라 낸 가장 빠른 속력
@@ -1566,6 +1567,27 @@ static bool receiving_anim(int an) {
            an==AN_DIG || an==AN_DIGLOW || an==AN_DIGKNEE || an==AN_DIGSIDE || an==AN_DIGHIGH;
 }
 
+static int walk_phase_at(float distance,float cycle,bool backward) {
+    static const float starts[8]={0,0.14f,0.30f,0.46f,0.50f,0.64f,0.80f,0.96f};
+    float phase=distance/cycle;phase-=floorf(phase);
+    if(backward)phase=0.999999f-phase;
+    int k=0;for(int i=1;i<8;i++)if(phase>=starts[i])k=i;
+    return k;
+}
+
+static int walk_frame_at(float distance,bool backward) {
+    static const int frames[8]={FR_WALK0,FR_WALK1,FR_WALK2,FR_WALK3,FR_WALK4,FR_WALK5,FR_WALK6,FR_WALK7};
+    return frames[walk_phase_at(distance,1.08f,backward)];
+}
+
+static bool walking_frame(int f) {
+    switch(f) {
+    case FR_WALK0:case FR_WALK1:case FR_WALK2:case FR_WALK3:
+    case FR_WALK4:case FR_WALK5:case FR_WALK6:case FR_WALK7:return true;
+    default:return false;
+    }
+}
+
 static int pick_frame(int t, int pi, PState *st, bool *flip) {
     if (replay_on) {
         const ReplayPlayer *p = &replay_frames[(replay_first + replay_index) % REPLAY_N].players[t][pi];
@@ -1573,57 +1595,55 @@ static int pick_frame(int t, int pi, PState *st, bool *flip) {
     }
     *flip = side(t) == 1;    // 기본: 네트를 본다 (팀0 오른쪽, 팀1 왼쪽)
     float sp = sqrtf(st->vx * st->vx + st->vz * st->vz);
+    float motion_speed=maxf(sp,st->cs);
     if(phase==PH_SETUP && t==R.serving && pi==R.server && toss_t<0) {
         // 공을 든 양팔은 고정하고 전용 보행 주기만 진행한다. 공도 이 프레임의 받침점에 붙인다.
         if((side(t)==0?-st->vx:st->vx)>0.1f) *flip=!*flip;
         static const int CARRY[8]={FR_CARRY0,FR_CARRY1,FR_CARRY2,FR_CARRY3,FR_CARRY4,FR_CARRY5,FR_CARRY6,FR_CARRY7};
-        return sp<0.22f ? FR_CARRY2 : CARRY[(int)(st->dist/0.14f)&7];
+        return sp<0.22f ? FR_CARRY2 : CARRY[walk_phase_at(st->dist,1.12f,false)];
     }
     V3 move_target=st->run?st->to:st->home;
     float remaining=absf(move_target.x-st->pos.x)+absf(move_target.z-st->pos.z);
-    bool moving_receive=receiving_anim(st->an) && sp>0.45f && remaining>0.15f && (st->at< -0.08f || st->at>0.10f);
+    bool migrating=motion_speed>0.2f && remaining>0.04f;
+    bool moving_receive=receiving_anim(st->an) && migrating && (st->at< -0.035f || st->at>0.075f);
     if (st->an && !moving_receive && st->at >= ADEF[st->an].k[0].t) {
         const AnimDef *d = &ADEF[st->an];
         int f = d->k[0].f;
         for (int i = 0; i < d->n; i++) if (st->at >= d->k[i].t) f = d->k[i].f;
         // 도움닫기 첫 자세에서 아직 달리고 있으면 달리기 동작을 이어 간다
-        if (!(f == FR_APPR0 && sp > 2.0f && st->jt < 0)) return dir_frame(f, st->facing, flip);
+        bool upright_recovery=(f==FR_READY0 || f==FR_IDLE0) && migrating;
+        if(!upright_recovery && !(f==FR_APPR0 && sp>2.0f && st->jt<0))return dir_frame(f,st->facing,flip);
     }
     if (phase == PH_SETUP && t == R.serving && pi == R.server && toss_t >= 0 && bounce_frame) return FR_BOUNCE;
-    st->gait_moving=sp>(st->gait_moving?0.12f:0.28f);
+    st->gait_moving=motion_speed>(st->gait_moving?0.12f:0.28f);
     if (st->gait_moving) {
         float away = side(t) == 0 ? -st->vx : st->vx;
+        if(away>0.45f)st->gait_away=true;
+        else if(away< -0.45f)st->gait_away=false;
+        if(st->gait_kind==2 && sp<2.7f)st->gait_kind=1;
+        if(st->gait_kind==1 && sp<2.0f)st->gait_kind=0;
+        if(st->gait_kind==0 && sp>2.4f)st->gait_kind=1;
+        if(st->gait_kind==1 && sp>3.3f)st->gait_kind=2;
         bool urgent=st->an!=AN_NONE && st->at<0;
         bool in_play = defensive_wait(t,st) || urgent;
         // 경기 중이어도 급한 접촉·수비가 아닌 느린 자리 이동은 팔을 풀고 걷는다.
-        if(!in_play && sp<WALK_MAX) {
-            if(away>0.1f) *flip=!*flip;
-            static const int WALK[8]={FR_WALK0,FR_WALK1,FR_WALK2,FR_WALK3,FR_WALK4,FR_WALK5,FR_WALK6,FR_WALK7};
-            return WALK[(int)(st->dist/0.13f)&7];
+        if(!in_play && st->gait_kind==0) {
+            if(st->gait_away)*flip=!*flip;
+            return walk_frame_at(st->dist,false);
         }
-        float ax=absf(st->vx), az=absf(st->vz);
-        if (st->gait_side) { if(ax>az*0.85f) st->gait_side=false; }
-        else if(ax<az*0.55f) st->gait_side=true;
-        if (!st->gait_side) {
-            if (in_play && away > 0.3f && sp < 4.5f) {   // 짧게 뒤로: 네트를 본 채 뒷걸음
-                static const int BACK[8] = {FR_WALK7,FR_WALK6,FR_WALK5,FR_WALK4,FR_WALK3,FR_WALK2,FR_WALK1,FR_WALK0};
-                return BACK[(int)(st->dist / 0.13f) & 7];
-            }
-            if (away > 1.0f) *flip = !*flip;   // 멀리 뒤로 가거나 랠리 사이엔 돌아서서
-            if (sp < WALK_MAX) {
-                static const int JOG[6] = {FR_JOG0, FR_JOG1, FR_JOG2, FR_JOG3, FR_JOG4, FR_JOG5};
-                return JOG[(int)(st->dist / 0.3f) % 6];
-            }
-            static const int RUN[6] = {FR_RUN0, FR_RUN4, FR_RUN1, FR_RUN2, FR_RUN5, FR_RUN3};
-            return RUN[(int)(st->dist / 0.38f) % 6];
+        // 옆걸음·블로킹 이동 대체 그림은 손을 모은 정지 자세라 이동에 쓰지 않는다.
+        // 별도 이동 원화가 생기기 전까지는 이동 방향과 속도에 맞는 보행을 사용한다.
+        if(in_play && st->gait_away && st->gait_kind==0)return walk_frame_at(st->dist,true);
+        if(st->gait_away)*flip=!*flip;
+        if(st->gait_kind==0)return walk_frame_at(st->dist,false);
+        if(st->gait_kind==1) {
+            static const int JOG[6]={FR_JOG0,FR_JOG1,FR_JOG2,FR_JOG3,FR_JOG4,FR_JOG5};
+            return JOG[(int)(st->dist/0.20f)%6];
         }
-        if (in_play && absf(st->pos.x) < 1.6f) {   // 네트 앞 블로커가 네트를 따라: 블로킹 옆 이동
-            static const int SHUF[4] = {FR_SHUF0, FR_SHUF1, FR_SHUF2, FR_SHUF3};
-            return SHUF[(int)(st->dist / 0.32f) & 3];
-        }
-        static const int SIDE[4] = {FR_SIDE0, FR_SIDE2, FR_SIDE1, FR_SIDE3};
-        return SIDE[(int)(st->dist / 0.28f) & 3];
+        static const int RUN[6]={FR_RUN0,FR_RUN4,FR_RUN1,FR_RUN2,FR_RUN5,FR_RUN3};
+        return RUN[(int)(st->dist/0.38f)%6];
     }
+    st->gait_kind=0;
     // 접촉 준비가 시작되기 전에는 손을 벌려 둔다. 손을 모으는 단계는 동작 표에서만 부른다.
     if(receiving_anim(st->an) && st->at<0) return dir_frame(FR_DIG0,st->facing,flip);
     if(defensive_wait(t,st)) return absf(st->pos.x)<1.6f ? FR_BLOCKREADY : FR_DIG0;
@@ -1706,15 +1726,18 @@ static void draw_player(int t, int pi) {
     // 떨림 막기 (2026-11-26 "엔진 정밀도"): DS 3D 는 꼭짓점을 화면 픽셀에 맞춘다. 네 모서리가 따로 반올림되면
     // 폭·높이가 프레임마다 ±1픽셀 바뀌어 그림이 숨 쉬듯 떨렸다 → 폭을 정수로 정하고(0.6픽셀 넘게 변할 때만 갱신),
     // 높이도 정수, 위치는 왼쪽 위 한 점만 반올림한다
+    bool smooth_walk=walking_frame(fi) || (fi>=FR_CARRY0 && fi<=FR_CARRY7);
     float wpx = fr->w * s;
-    if (st->wpx < 1 || absf(wpx - st->wpx) > 0.6f) st->wpx = roundf(wpx);
-    s = st->wpx / fr->w;
-    float hpx = roundf(fr->h * s);
+    if(!smooth_walk) {
+        if(st->wpx<1 || absf(wpx-st->wpx)>0.6f)st->wpx=roundf(wpx);
+        wpx=st->wpx;s=wpx/fr->w;
+    }
+    float hpx=smooth_walk?fr->h*s:roundf(fr->h*s);
     float fx = flip ? (fr->w - fr->fx) : fr->fx;
     float left = f.x - fx * s, top = f.y - fr->ground * s;
     if (fi == FR_READY0 || fi == FR_IDLE0) { Quirk qk = quirk_of(d); top += sinf(tm_ * qk.bob_hz + pi * 1.7f + qk.sway) * qk.bob_amp * (s > 0.5f ? 1.0f : 0.5f); }   // 숨쉬기
-    left = roundf(left); top = roundf(top);
-    V2 q[4] = {v2(left, top), v2(left + st->wpx, top), v2(left + st->wpx, top + hpx), v2(left, top + hpx)};
+    if(!smooth_walk){left=roundf(left);top=roundf(top);}
+    V2 q[4] = {v2(left, top), v2(left + wpx, top), v2(left + wpx, top + hpx), v2(left, top + hpx)};
     int slot = slot_for(t * 12 + pi);
     if (slot_frame[slot] != fz) { r3_slot_set(slot, spr_unpack(slot, fz), fr->w, fr->h); slot_frame[slot] = fz; }
     float u0 = slot_u(slot), u1 = u0 + fr->w, v0 = slot_v(slot);

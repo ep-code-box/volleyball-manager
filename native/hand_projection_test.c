@@ -21,14 +21,15 @@ int main(void) {
     // 같은 경기에서도 느린 자리 이동과 급한 수비 이동은 다르게 골라야 한다.
     phase=PH_PLAY;bi=0;R.nbeats=1;R.beats[0].kind=BK_SET;R.beats[0].team=0;
     int walks[]={FR_WALK0,FR_WALK1,FR_WALK2,FR_WALK3,FR_WALK4,FR_WALK5,FR_WALK6,FR_WALK7};
+    const float phase_sample[8]={0.05f,0.20f,0.36f,0.48f,0.55f,0.72f,0.87f,0.98f};
     for(int k=0;k<8;k++) {
-        PState walk={.pos={-4,0,3},.vx=1,.vz=0.8f,.dist=0.13f*(k+0.1f),.jt=-1};
+        PState walk={.pos={-4,0,3},.vx=1,.vz=0.8f,.dist=1.08f*phase_sample[k],.jt=-1};
         assert(pick_frame(0,0,&walk,&flip)==walks[k]);
     }
     // 뒷걸음도 새 8장을 역순으로 쓰고 예전 4장 대체 이름으로 돌아가지 않는다.
     R.beats[0].team=1;
     for(int k=0;k<8;k++) {
-        PState back={.pos={-4,0,3},.vx=-1,.dist=0.13f*(k+0.1f),.jt=-1};
+        PState back={.pos={-4,0,3},.vx=-1,.dist=1.08f*(1-phase_sample[7-k]),.jt=-1};
         assert(pick_frame(0,0,&back,&flip)==walks[7-k] && !flip);
     }
     R.beats[0].team=0;
@@ -44,7 +45,7 @@ int main(void) {
     phase=PH_SETUP;wait.an=AN_NONE;R.serving=1;
     assert(pick_frame(0,0,&wait,&flip)==FR_DIG0);
     phase=PH_AFTER;assert(pick_frame(0,0,&wait,&flip)==FR_IDLE0);
-    phase=PH_SETUP;R.serving=1;st.gait_side=true; st.vx=0.69f; first=pick_frame(0,0,&st,&flip); st.vx=0.71f;
+    phase=PH_SETUP;R.serving=1; st.vx=0.69f; first=pick_frame(0,0,&st,&flip); st.vx=0.71f;
     assert(first==pick_frame(0,0,&st,&flip));
     phase=PH_PLAY;
     // 새 중간 자세를 넣어도 접촉 시각의 그림과 손 계산이 모든 머리·방향에서 같아야 한다.
@@ -67,7 +68,7 @@ int main(void) {
         M.teams[0].roster[0].hair_style=hair;
         V3 low=v3(99,99,99),high=v3(-99,-99,-99);
         for(int k=0;k<8;k++) {
-            PState *server=&ps[0][0];server->vx=-1;server->dist=0.14f*(k+0.1f);
+            PState *server=&ps[0][0];server->vx=-1;server->dist=1.12f*phase_sample[k];
             assert(pick_frame(0,0,server,&flip)==carry[k] && flip);
             update_setup(1.0f/60);
             const SprFrame *fr=&SPR_FRAMES[hair_frame(&M.teams[0].roster[0],carry[k])];

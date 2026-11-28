@@ -72,6 +72,7 @@ FPU가 없으므로 반복 계산은 표·캐시로 줄인다. 아래 화면은 
 
 | 명령 | 확인하는 것 |
 |---|---|
+| `make -C native gait-check` | 실제 경기의 정지 수비 그림 이동·접촉 구간 밖 미끄러짐 |
 | `make -C native presentation-check` | 서브 우선 통행·수비 이동 분리·걷기 문턱·다이빙 좌우·공 전경 표시 |
 | `make -C native hand-check` | 프레임별 손·공 투영과 자세 선택 |
 | `make -C native camera-check` | 경기 여백·서브 준비 안정성·드리블 최저점 |

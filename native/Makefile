@@ -63,3 +63,8 @@ ball-check:
 presentation-check:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -o /tmp/spike_presentation_test $(filter-out gdext.c $(NDS)/view.c,$(SRC)) presentation_test.c -lm && /tmp/spike_presentation_test
 .PHONY: presentation-check
+
+# 실제 경기에서 정지 수비 그림으로 이동하는 구간 검사
+gait-check:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -o /tmp/spike_gait_test $(filter-out gdext.c $(NDS)/view.c,$(SRC)) gait_integration_test.c -lm && /tmp/spike_gait_test
+.PHONY: gait-check
