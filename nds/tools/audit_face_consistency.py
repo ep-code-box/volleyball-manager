@@ -8,10 +8,12 @@
 from pathlib import Path
 import hashlib
 import json
+import re
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage
+from preview_sprite_color import array
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / 'art/face_audit_20261128/baseline.json'
@@ -37,15 +39,33 @@ def face_box(rgb, nose):
 
 def main():
     baseline = json.loads(BASELINE.read_text())
+    scale_ratios = {}
     if sha256(ROOT / 'source/sprite_data.c') != baseline['sprite_sha256']:
-        raise SystemExit('롬 데이터가 바뀌었으므로 실제 표시 배율과 측정 기준을 갱신해야 한다.')
+        source = (ROOT/'source/sprite_data.c').read_text()
+        header = (ROOT/'source/sprite_data.h').read_text()
+        names = re.findall(r'^\s+FR_(\w+),', header, re.M)
+        digest = hashlib.sha256(bytes(array(source, 'SPR_LZ'))).hexdigest()
+        if digest != baseline.get('compressed_sha256'):
+            raise SystemExit('롬 텍셀이 바뀌었으므로 실제 표시 배율과 측정 기준을 갱신해야 한다.')
+        body = re.search(r'const SprFrame SPR_FRAMES\[\] = \{(.*?)\n\};', source, re.S)[1]
+        metas = [list(map(int, re.findall(r'-?\d+', v))) for v in re.findall(r'\{([^{}]+)\}', body)]
+        if len(metas) != len(baseline['frames']):
+            raise SystemExit('프레임 수가 바뀌었으므로 재측정해야 한다.')
+        for frame in baseline['frames']:
+            current = metas[frame['hair']*len(names)+names.index(frame['pose'])]
+            old = frame['frame_meta']
+            if current[:6]+current[7:] != old[:6]+old[7:]:
+                raise SystemExit('표시 배율 외 프레임 기준점이 바뀌었으므로 재측정해야 한다.')
+            scale_ratios[frame['hair'], frame['pose']] = current[6]/old[6]
     out = ROOT / 'gfx/face_audit'
     out.mkdir(parents=True, exist_ok=True)
     font_path = Path('/System/Library/Fonts/AppleSDGothicNeo.ttc')
     font = ImageFont.truetype(str(font_path), 14) if font_path.exists() else ImageFont.load_default()
     results, crops = [], {}
     for frame in baseline['frames']:
+        frame = dict(frame)
         hair, pose = frame['hair'], frame['pose']
+        frame['scale'] *= scale_ratios.get((hair, pose), 1.0)
         path = ROOT / f'art/gpt_h{hair}/{pose}.png'
         if sha256(path) != frame['source_sha256']:
             raise SystemExit(f'원화가 바뀌었으므로 관절과 배율 재측정 필요: {path}')

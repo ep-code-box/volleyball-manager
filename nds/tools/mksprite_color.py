@@ -46,6 +46,8 @@ def retint(refresh=()):
     body = re.search(r'const SprFrame SPR_FRAMES\[\] = \{(.*?)\n\};', source, re.S)[1]
     metas = [list(map(int, re.findall(r'-?\d+', row))) for row in re.findall(r'\{([^{}]+)\}', body)]
     data, offsets = bytes(array(source, 'SPR_LZ')), array(source, 'SPR_LZ_OFF')
+    # 이미 보정된 표시 배율을 다시 곱하지 않도록 원래 저장 칸 배율을 읽는다.
+    storage_scales = array(source, 'SPR_STORAGE_SCALE_Q12') if 'const uint16_t SPR_STORAGE_SCALE_Q12[]' in source else [m[6] for m in metas]
     header=(ROOT/'source/sprite_data.h').read_text()
     old_names=re.findall(r'^\s+FR_(\w+),',header,re.M)
     old_index={name:i for i,name in enumerate(old_names)}
@@ -63,7 +65,7 @@ def retint(refresh=()):
                 meta=meta+[RENDER_SCALE[(st['art'],name)],w,h,g]
             else:
                 n=k*len(old_names)+old_index[name]
-                meta=metas[n];w,h,g=meta[7:10]
+                meta=metas[n].copy();meta[6]=storage_scales[n];w,h,g=meta[7:10]
                 packed=unpack(data,offsets[n],w,h)
             output_meta.append(meta)
             table.append((name,0,0,*meta[:6]))

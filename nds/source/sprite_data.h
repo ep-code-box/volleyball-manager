@@ -7,6 +7,7 @@ extern const uint8_t SPR_LZ[];       // 프레임마다 LZ77 압축 (풀면 해�
 extern const uint32_t SPR_LZ_OFF[];  // 프레임 → SPR_LZ 안 시작 위치 (세트 k 의 프레임 i = k*FR_COUNT+i)
 extern const uint8_t SPR_HAIR[];     // 64x16 (헤어 장식 4종, 예전 방식)
 extern const SprFrame SPR_FRAMES[];
+extern const uint16_t SPR_STORAGE_SCALE_Q12[];   // 자세 보정을 적용하기 전 저장 칸 복원 배율
 #define SPR_W 160
 #define SPR_H 128
 #define SPR_GROUND 108

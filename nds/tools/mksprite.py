@@ -583,6 +583,9 @@ def main(ART=None, write=True):
 
 def write_out(sets):
     """세트들(헤어 모양별 같은 프레임 묶음)을 이어 붙여 source/sprite_data.* 로. 세트 k 의 프레임 i = k*FR_COUNT + i"""
+    import json
+    correction_path = os.path.join(ROOT, 'tools', 'sprite_scale_corrections.json')
+    corrections = json.load(open(correction_path, encoding='utf-8'))['sets'] if os.path.exists(correction_path) else {}
     # 옛 변환 경로도 같은 최대 칸으로 포장하고 원래 표시 영역은 메타데이터에 남긴다.
     for st in sets:
         if 'width' not in st:
@@ -605,6 +608,7 @@ def write_out(sets):
          "extern const uint32_t SPR_LZ_OFF[];  // 프레임 → SPR_LZ 안 시작 위치 (세트 k 의 프레임 i = k*FR_COUNT+i)",
          "extern const uint8_t SPR_HAIR[];     // 64x16 (헤어 장식 4종, 예전 방식)",
          "extern const SprFrame SPR_FRAMES[];",
+         "extern const uint16_t SPR_STORAGE_SCALE_Q12[];   // 자세 보정을 적용하기 전 저장 칸 복원 배율",
          f"#define SPR_W {width}", f"#define SPR_H {height}", f"#define SPR_GROUND {GROUND}", "#define SPR_BASE_W 96   // 무대 배율의 기존 기준 폭",
          f"#define SPR_BYTES {cache_bytes}   // 최대 압축 해제 크기, 캐시 행은 32바이트 정렬",
          f"#define SPR_BUILTIN_HAIR 1   // 그림에 머리카락이 들어 있다: 머리 장식 타일을 얹지 않는다",
@@ -640,11 +644,16 @@ def write_out(sets):
     for name in names0:
         c.append("    {" + ", ".join(str(idx.get(f"{name}_{d}", idx[name])) for d in _af.DRAW_DIRS) + f"}},   // {name}")
     c.append("};")
+    storage_scales = [q for st in sets for q in st.get('scales', [4096]*len(st['table']))]
+    c.append('const uint16_t SPR_STORAGE_SCALE_Q12[] = {' + ','.join(map(str, storage_scales)) + '};')
     c.append("const SprFrame SPR_FRAMES[] = {")
     for st in sets:
         c.append(f"    // 세트 {st['art']}")
         for i, (name, u, v, hx, hy, ha, fx, nx, ny) in enumerate(st["table"]):
             q = st.get("scales", [4096] * len(st["table"]))[i]
+            factor = corrections.get(st['art'], {}).get(name, 1.0)
+            assert math.isfinite(factor) and 0.5 <= factor <= 1.5, f'{name}: 자세 보정 배율 범위 오류'
+            q = round(q * factor)
             assert 0 < q <= 65535, f"{name}: 표시 배율 저장 범위 초과"
             w, h_, ground = st["geometry"][i]
             assert 0 < w <= width and 0 < ground < h_ <= height

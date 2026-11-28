@@ -1,0 +1,386 @@
+[
+  {
+    "pose": "IDLE0",
+    "head_before": 1.0,
+    "factor": 1.0,
+    "head_after": 1.0,
+    "body_before": 1.0,
+    "body_after": 1.0
+  },
+  {
+    "pose": "IDLE1",
+    "head_before": 1.20399782896146,
+    "factor": 0.9349325397666894,
+    "head_after": 1.1256567481045179,
+    "body_before": 1.0054201346276546,
+    "body_after": 0.94
+  },
+  {
+    "pose": "READY0",
+    "head_before": 1.051583519350497,
+    "factor": 0.9622508977165521,
+    "head_after": 1.011887185518947,
+    "body_before": 1.0081649201393599,
+    "body_after": 0.9701075994504351
+  },
+  {
+    "pose": "READY1",
+    "head_before": 1.1370433863881049,
+    "factor": 0.9394971246579034,
+    "head_after": 1.06824899212291,
+    "body_before": 1.006357802692363,
+    "body_after": 0.9454702620065206
+  },
+  {
+    "pose": "BOUNCE",
+    "head_before": 0.9405872618863211,
+    "factor": 1.0314320505865817,
+    "head_after": 0.9701518482830264,
+    "body_before": 1.008044656151293,
+    "body_after": 1.039729566776974
+  },
+  {
+    "pose": "LAND",
+    "head_before": 0.9941973451157149,
+    "factor": 0.9980493862387101,
+    "head_after": 0.9922580500928943,
+    "body_before": 1.01267279360405,
+    "body_after": 1.010697460117162
+  },
+  {
+    "pose": "DIG0",
+    "head_before": 1.0780599885645625,
+    "factor": 0.9835649455479218,
+    "head_after": 1.0603420139498971,
+    "body_before": 1.0095051222035725,
+    "body_after": 0.992913850550505
+  },
+  {
+    "pose": "DIG_MID1",
+    "head_before": 1.0532827666761184,
+    "factor": 0.9974923281976379,
+    "head_after": 1.0506414791822107,
+    "body_before": 1.007241436554859,
+    "body_after": 1.0047156056062396
+  },
+  {
+    "pose": "DIG_MID2",
+    "head_before": 1.1046637167952387,
+    "factor": 0.9728106123824932,
+    "head_after": 1.0746285868122971,
+    "body_before": 1.0083263866370127,
+    "body_after": 0.9809106096657789
+  },
+  {
+    "pose": "DIG1",
+    "head_before": 1.0059783426278688,
+    "factor": 1.0061122325660428,
+    "head_after": 1.0121271162144125,
+    "body_before": 1.0053480902608782,
+    "body_after": 1.0114930115983796
+  },
+  {
+    "pose": "DIG_FOLLOW",
+    "head_before": 0.9735617227172854,
+    "factor": 1.0241929930759512,
+    "head_after": 0.9971150947339958,
+    "body_before": 1.0086056531197127,
+    "body_after": 1.0330068427020032
+  },
+  {
+    "pose": "DIG_RECOVER",
+    "head_before": 1.0191724055199711,
+    "factor": 1.001809443637368,
+    "head_after": 1.0210165405445202,
+    "body_before": 1.0099310478978145,
+    "body_after": 1.0117584612066135
+  },
+  {
+    "pose": "DIVE0",
+    "head_before": 1.0445574937114954,
+    "factor": 1.0001977543716394,
+    "head_after": 1.0447640595223056,
+    "body_before": 1.0112930877008088,
+    "body_after": 1.0114930753299103
+  },
+  {
+    "pose": "DIVE_PUSH",
+    "head_before": 1.0191724055199711,
+    "factor": 0.9997748819792591,
+    "head_after": 1.0189429714452467,
+    "body_before": 1.013110712361129,
+    "body_after": 1.0128826428827709
+  },
+  {
+    "pose": "DIVE_FLIGHT",
+    "head_before": 1.2533145619202697,
+    "factor": 0.9264368982489009,
+    "head_after": 1.1611168552755946,
+    "body_before": 1.0146400707665415,
+    "body_after": 0.94
+  },
+  {
+    "pose": "DIVE1",
+    "head_before": 1.161211233824526,
+    "factor": 0.9324458721524748,
+    "head_after": 1.0827666216767615,
+    "body_before": 1.0106783948490001,
+    "body_after": 0.9424028973506392
+  },
+  {
+    "pose": "DIVE_LAND",
+    "head_before": 1.2195372881296616,
+    "factor": 0.9327225210106977,
+    "head_after": 1.1374898938508475,
+    "body_before": 1.0078024051369707,
+    "body_after": 0.94
+  },
+  {
+    "pose": "DIVE2",
+    "head_before": 1.1549434542414907,
+    "factor": 0.9410500663658569,
+    "head_after": 1.086859614262767,
+    "body_before": 1.0104432202884086,
+    "body_after": 0.9508776595113371
+  },
+  {
+    "pose": "SET0",
+    "head_before": 0.9411463033989087,
+    "factor": 1.0405880797140024,
+    "head_after": 0.9793456245838023,
+    "body_before": 1.0076579239805044,
+    "body_after": 1.0485568241234713
+  },
+  {
+    "pose": "SET_RAISE",
+    "head_before": 0.9157664739435892,
+    "factor": 1.0357121452028213,
+    "head_after": 0.9484704592329384,
+    "body_before": 1.0137648969323376,
+    "body_after": 1.0499686161331083
+  },
+  {
+    "pose": "SET_CATCH",
+    "head_before": 0.8247435829991621,
+    "factor": 1.049717599656923,
+    "head_after": 0.8657478542783307,
+    "body_before": 1.0097953967299753,
+    "body_after": 1.06
+  },
+  {
+    "pose": "SET1",
+    "head_before": 0.883730973436191,
+    "factor": 1.0450940573920424,
+    "head_after": 0.9235819886714481,
+    "body_before": 1.0142627761611758,
+    "body_after": 1.06
+  },
+  {
+    "pose": "SET_FOLLOW",
+    "head_before": 0.8693291788059924,
+    "factor": 1.0466058382844485,
+    "head_after": 0.9098449939293769,
+    "body_before": 1.0127977135475439,
+    "body_after": 1.06
+  },
+  {
+    "pose": "SET_RECOVER",
+    "head_before": 0.9147320339189785,
+    "factor": 1.0399516221449772,
+    "head_after": 0.9512770625020159,
+    "body_before": 1.019278183165551,
+    "body_after": 1.06
+  },
+  {
+    "pose": "BLOCKREADY",
+    "head_before": 0.9925029300024959,
+    "factor": 1.0209648771492519,
+    "head_after": 1.0133106320002707,
+    "body_before": 1.0085427230070314,
+    "body_after": 1.0296866972946457
+  },
+  {
+    "pose": "BLOCK_CROUCH",
+    "head_before": 1.0722873338037997,
+    "factor": 0.9745620427634267,
+    "head_after": 1.0450105344611795,
+    "body_before": 1.0128985733395235,
+    "body_after": 0.9871325027459266
+  },
+  {
+    "pose": "BLOCK0",
+    "head_before": 1.051583519350497,
+    "factor": 0.9854194707854006,
+    "head_after": 1.036250875125016,
+    "body_before": 1.0134624632299138,
+    "body_after": 0.9986856441768902
+  },
+  {
+    "pose": "BLOCK1",
+    "head_before": 0.9087322131518512,
+    "factor": 1.0460533549183337,
+    "head_after": 0.9505823802898563,
+    "body_before": 1.0133326326196384,
+    "body_after": 1.06
+  },
+  {
+    "pose": "BLOCK_FALL",
+    "head_before": 0.902809044038603,
+    "factor": 1.044715561460761,
+    "head_after": 0.943178657334642,
+    "body_before": 1.0126327707398088,
+    "body_after": 1.0579132136370055
+  },
+  {
+    "pose": "BLOCK_LAND",
+    "head_before": 1.0589603450617084,
+    "factor": 0.9821375454685303,
+    "head_after": 1.0400447140474143,
+    "body_before": 1.0080752259283117,
+    "body_after": 0.9900685280408661
+  },
+  {
+    "pose": "BACKSWING",
+    "head_before": 0.8258907425439633,
+    "factor": 1.0476074421319344,
+    "head_after": 0.8652092882769253,
+    "body_before": 1.0118293908287308,
+    "body_after": 1.06
+  },
+  {
+    "pose": "SPIKE_ELBOW",
+    "head_before": 0.908732213151851,
+    "factor": 1.0456207293169046,
+    "head_after": 0.9501892394696033,
+    "body_before": 1.0093262873300124,
+    "body_after": 1.0553724886767313
+  },
+  {
+    "pose": "SPIKE_ACCEL",
+    "head_before": 0.908732213151851,
+    "factor": 1.057356926072612,
+    "head_after": 0.9608542995214028,
+    "body_before": 1.002499698883333,
+    "body_after": 1.06
+  },
+  {
+    "pose": "HIT",
+    "head_before": 0.8694501794578146,
+    "factor": 1.0466627308688956,
+    "head_after": 0.9100210991857676,
+    "body_before": 1.0127426617359656,
+    "body_after": 1.06
+  },
+  {
+    "pose": "FOLLOW",
+    "head_before": 0.8288151589114967,
+    "factor": 1.0453206527225212,
+    "head_after": 0.8663776028996858,
+    "body_before": 1.0140429132814384,
+    "body_after": 1.06
+  },
+  {
+    "pose": "SPIKE_LAND",
+    "head_before": 1.01844962473521,
+    "factor": 1.0069248313028114,
+    "head_after": 1.0255022165769128,
+    "body_before": 1.011327710846736,
+    "body_after": 1.018330984636208
+  },
+  {
+    "pose": "RUN0",
+    "head_before": 1.212183053462653,
+    "factor": 0.9336816788343096,
+    "head_after": 1.1317931084115096,
+    "body_before": 1.0067671041522188,
+    "body_after": 0.94
+  },
+  {
+    "pose": "RUN1",
+    "head_before": 1.2580061301607341,
+    "factor": 0.9336816788343096,
+    "head_after": 1.1745772755923274,
+    "body_before": 1.0107092665248743,
+    "body_after": 0.9436807247823383
+  },
+  {
+    "pose": "RUN2",
+    "head_before": 1.2257322401368236,
+    "factor": 0.9336816788343096,
+    "head_after": 1.1444437357722885,
+    "body_before": 1.0128422139747835,
+    "body_after": 0.9456722187382349
+  },
+  {
+    "pose": "RUN3",
+    "head_before": 1.298739455859321,
+    "factor": 0.9336816788343096,
+    "head_after": 1.2126092355150886,
+    "body_before": 1.0113181187838127,
+    "body_after": 0.9442491989816261
+  },
+  {
+    "pose": "RUN4",
+    "head_before": 1.2528948175895587,
+    "factor": 0.9336816788343096,
+    "head_after": 1.1698049366898253,
+    "body_before": 1.007563721251864,
+    "body_after": 0.9407437867909848
+  },
+  {
+    "pose": "RUN5",
+    "head_before": 1.3074580931196398,
+    "factor": 0.9336816788343096,
+    "head_after": 1.2207496673894505,
+    "body_before": 1.0080008619241676,
+    "body_after": 0.941151937027788
+  },
+  {
+    "pose": "SIDE0",
+    "head_before": 1.2363285609176515,
+    "factor": 0.9381033107063963,
+    "head_after": 1.1598039161177234,
+    "body_before": 1.0092403003241002,
+    "body_after": 0.946771667032356
+  },
+  {
+    "pose": "SIDE1",
+    "head_before": 1.298739455859321,
+    "factor": 0.9381033107063963,
+    "head_after": 1.2183517832866526,
+    "body_before": 1.0100506629224164,
+    "body_after": 0.9475318708687092
+  },
+  {
+    "pose": "SIDE2",
+    "head_before": 1.2665068313933074,
+    "factor": 0.9381033107063963,
+    "head_after": 1.1881142515623293,
+    "body_before": 1.0109148616078836,
+    "body_after": 0.948342578516654
+  },
+  {
+    "pose": "SIDE3",
+    "head_before": 1.317397226084039,
+    "factor": 0.9381033107063963,
+    "head_after": 1.2358546993048598,
+    "body_before": 1.0020218341327198,
+    "body_after": 0.94
+  },
+  {
+    "pose": "APPR0",
+    "head_before": 0.9481619855552603,
+    "factor": 1.0252109625768353,
+    "head_after": 0.9720660618898719,
+    "body_before": 1.0158443935759496,
+    "body_after": 1.0414548085662807
+  },
+  {
+    "pose": "APPR1",
+    "head_before": 0.9343031439646435,
+    "factor": 1.0253785454380668,
+    "head_after": 0.9580143987566789,
+    "body_before": 1.0094533125193517,
+    "body_after": 1.035071769278731
+  }
+]
