@@ -1,4 +1,4 @@
-// 근거리 바닥 공이 확대 화면 아래로 빠지지 않는지 검사한다.
+// 낮은 공과 빠른 좌우 이동을 실제 투영으로 검사한다.
 #include <assert.h>
 #include <stdio.h>
 #include "../nds/source/view.c"
@@ -16,6 +16,24 @@ int main(void) {
         V3 f=proj_base(focus);pf=v2(f.x,f.y);camera_keep_ball();
         V3 b=proj(ball);assert(b.y>=23.99f && b.y<=156.01f);n++;
     }
-    printf("카메라 공의 세로 여백 %d조건 통과: 화면 y=24~156\n",n);
+    // 추적 초점이 반대쪽에 남은 상태에서 속공·강타·배속을 양방향으로 재생한다.
+    for(int dir=-1;dir<=1;dir+=2) for(int rate=1;rate<=4;rate*=2)
+    for(int q=0;q<3;q++) {
+        zoom=1.35f+q;speed=rate;cam_x=0;focus=v3(-dir*4,1.8f,4.5f);
+        camera_guard_x=camera_guard_y=0;
+        for(int i=0;i<60;i++) {
+            ball=v3(dir*(-7+14*i/59.0f),4.5f*(1-i/59.0f),2+5*i/59.0f);
+            ball_v=v3(dir*30,-8,12);
+            V3 f=proj_base(focus);pf=v2(f.x,f.y);camera_keep_ball();
+            V3 b=proj(ball);
+            assert(b.x>=23.99f && b.x<=232.01f);
+            assert(b.y>=23.99f && b.y<=156.01f);n++;
+        }
+    }
+    // 중앙의 느린 공에서는 선읽기 때문에 불필요하게 화면을 흔들지 않는다.
+    camera_guard_x=camera_guard_y=0;ball=v3(0,2,4.5f);focus=ball;ball_v=v3(1,0,0);speed=1;
+    V3 f=proj_base(focus);pf=v2(f.x,f.y);camera_keep_ball();
+    assert(camera_guard_x==0);
+    printf("카메라 공의 가로·세로 여백 %d조건 통과: x=24~232, y=24~156\n",n);
     return 0;
 }

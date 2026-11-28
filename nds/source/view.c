@@ -175,8 +175,9 @@ static V3 impact_at;
 static V3 focus = {0, 0, 4.5f};
 static V2 pf;                 // 줌 전 화면에서 초점 위치 (프레임마다 갱신)
 static V2 shake_off;
-static float camera_guard_y, camera_frame_dt=1.0f/60.0f;
+static float camera_guard_x, camera_guard_y, camera_frame_dt=1.0f/60.0f;
 static bool stage_on;   // 무대 모드 (스토리 장면)
+static bool replay_on;
 #define SCR_CX 128.0f
 #define SCR_CY 112.0f
 
@@ -193,18 +194,31 @@ static V3 proj(V3 p) {
     return v3(SCR_CX + (b.x - pf.x) * zoom + shake_off.x, SCR_CY + (b.y - pf.y) * zoom + shake_off.y, b.z * zoom);
 }
 
-// 낮은 공을 놓치지 않도록 세계 좌표 추적 뒤에 화면 여백을 확인한다.
+// 빠른 좌우 이동과 낮은 공을 놓치지 않도록 실제 화면 여백을 확인한다.
 static void camera_keep_ball(void) {
-    float desired=0, sy=0;
+    float desired=0, desired_x=0, sx=0, sy=0;
     bool track=phase==PH_PLAY || phase==PH_SETUP;
     if(track) {
         V3 b=proj_base(ball);
+        sx=SCR_CX+(b.x-pf.x)*zoom;
         sy=SCR_CY+(b.y-pf.y)*zoom;
         desired=sy-clampf(sy,44.0f,140.0f);
+        // 배속에서도 화면에 보일 진행량을 미리 본다. 리플레이는 보간한 현재 공을 따른다.
+        float ahead=replay_on?0:minf(0.07f*speed,0.20f);
+        V3 next=proj_base(v3(ball.x+clampf(ball_v.x*ahead,-2,2),ball.y,
+                             ball.z+clampf(ball_v.z*ahead,-2,2)));
+        float lead=clampf((next.x-b.x)*zoom,-40,40);
+        float anticipated=sx+lead;
+        desired_x=anticipated-clampf(anticipated,56.0f,200.0f);
     }
+    camera_guard_x=lerpf(camera_guard_x,desired_x,1-expf(-camera_frame_dt*16.0f));
     camera_guard_y=lerpf(camera_guard_y,desired,1-expf(-camera_frame_dt*10.0f));
     // 안쪽 여백에서 먼저 반응하고, 빠른 공도 바깥쪽 한계 아래로 놓치지 않는다.
-    if(track) camera_guard_y=clampf(camera_guard_y,sy-156.0f,sy-24.0f);
+    if(track) {
+        camera_guard_x=clampf(camera_guard_x,sx-232.0f,sx-24.0f);
+        camera_guard_y=clampf(camera_guard_y,sy-156.0f,sy-24.0f);
+    }
+    pf.x+=camera_guard_x/maxf(zoom,0.1f);
     pf.y+=camera_guard_y/maxf(zoom,0.1f);
 }
 
@@ -214,7 +228,6 @@ typedef struct { V3 pos; float jump; int16_t frame; uint8_t on, flip; } ReplayPl
 typedef struct { ReplayPlayer players[2][MAX_ROSTER]; V3 ball; float time, zoom, cam; } ReplayFrame;
 static ReplayFrame *replay_frames;
 static int replay_write, replay_count, replay_first, replay_length, replay_index, replay_points;
-static bool replay_on;
 static float replay_clock, replay_time, replay_live_zoom, replay_live_cam;
 static V3 replay_live_focus;
 static int replay_team, replay_player;
@@ -610,7 +623,7 @@ static void view_begin(void) {
     float th = 38.0f * 3.14159265f / 180.0f;
     cos_t = cosf(th); sin_t = sinf(th);
     stage_on = false;
-    zoom = 1.0f; camera_guard_y=0;
+    zoom = 1.0f; camera_guard_x=camera_guard_y=0;
     if (!replay_frames) replay_frames = calloc(REPLAY_N, sizeof(*replay_frames));
     replay_on = false; replay_count = replay_write = replay_points = 0; replay_clock = 0;
     focus = v3(0, 0.6f, 4.5f); cam_x = 0; ball_v = v3(0,0,0);
