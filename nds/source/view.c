@@ -1120,8 +1120,8 @@ static void update_setup(float dt) {
     float mpt = tex_m(svp, bf);   // 텍셀당 m
     V3 bounce_hand=hand_world(svp,sp,0,bf,side(s)==0?1.0f:-1.0f);
     float fwd=bounce_hand.x-sp.x, hand_y=bounce_hand.y;
-    if (toss_t < 0) {   // 서브 위치로 걸어가는 동안: 바라보는 쪽 옆구리(대기 자세의 손 자리)에 끼고 간다
-        // 공을 든 채 걸을 때도 지금 표시하는 걷기 프레임의 손에 붙인다.
+    if (toss_t < 0) {   // 서브 위치로 걸어가는 동안: 전용 보행의 허리 앞 받침점에 공을 둔다
+        // 공을 든 채 걸을 때는 일반 걷기와 구분한 전용 프레임의 공 중심을 쓴다.
         bool fl;
         int carry_frame=pick_frame(s, R.server, srv, &fl);
         const SprFrame *idf = &SPR_FRAMES[hair_frame(svp, carry_frame)];
@@ -1543,6 +1543,12 @@ static int pick_frame(int t, int pi, PState *st, bool *flip) {
     }
     *flip = side(t) == 1;    // 기본: 네트를 본다 (팀0 오른쪽, 팀1 왼쪽)
     float sp = sqrtf(st->vx * st->vx + st->vz * st->vz);
+    if(phase==PH_SETUP && t==R.serving && pi==R.server && toss_t<0) {
+        // 공을 든 양팔은 고정하고 전용 보행 주기만 진행한다. 공도 이 프레임의 받침점에 붙인다.
+        if((side(t)==0?-st->vx:st->vx)>0.1f) *flip=!*flip;
+        static const int CARRY[8]={FR_CARRY0,FR_CARRY1,FR_CARRY2,FR_CARRY3,FR_CARRY4,FR_CARRY5,FR_CARRY6,FR_CARRY7};
+        return sp<0.22f ? FR_CARRY2 : CARRY[(int)(st->dist/0.14f)&7];
+    }
     if (st->an && st->at >= ADEF[st->an].k[0].t) {   // 첫 키프레임 전에는 아직 달려가는 중
         const AnimDef *d = &ADEF[st->an];
         int f = d->k[0].f;

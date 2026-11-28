@@ -6,6 +6,18 @@
   ],
   "conversation": "https://chatgpt.com/c/6b0a2007-4b44-83ec-bbcd-b66e2ca4c4a6",
   "tool": "사파리 ChatGPT",
-  "state": "생성 완료, 사용자 선택 대기, 게임 미적용",
-  "sha256": "86d19cd3868371fe080897ef7f18e5342271ae5de31a3ee0b61f6c406b79e42f"
+  "state": "사용자 승인 후 네 머리 세트 적용 완료",
+  "sha256": "86d19cd3868371fe080897ef7f18e5342271ae5de31a3ee0b61f6c406b79e42f",
+  "approved": true,
+  "game_applied": true,
+  "frames": [
+    "CARRY0",
+    "CARRY1",
+    "CARRY2",
+    "CARRY3",
+    "CARRY4",
+    "CARRY5",
+    "CARRY6",
+    "CARRY7"
+  ]
 }

@@ -39,6 +39,7 @@ int main(void) {
     phase=PH_AFTER;assert(pick_frame(0,0,&wait,&flip)==FR_IDLE0);
     phase=PH_SETUP;R.serving=1;st.gait_side=true; st.vx=0.69f; first=pick_frame(0,0,&st,&flip); st.vx=0.71f;
     assert(first==pick_frame(0,0,&st,&flip));
+    phase=PH_PLAY;
     // 새 중간 자세를 넣어도 접촉 시각의 그림과 손 계산이 모든 머리·방향에서 같아야 한다.
     int animations[]={AN_PASS,AN_DIG,AN_DIVE,AN_SET,AN_JUMPSET,AN_BLOCK,AN_SPIKE,AN_QUICK,AN_PASSSIDE,AN_PASSLOW,AN_PASSCHEST,AN_DIGKNEE,AN_DIGLOW,AN_DIGSIDE,AN_DIGHIGH};
     for(unsigned ai=0;ai<sizeof(animations)/sizeof(animations[0]);ai++) {
@@ -54,6 +55,22 @@ int main(void) {
     // 서브 위치까지 오래 걸려도 남은 거리를 순간이동으로 건너뛰지 않는다.
     phase=PH_SETUP;phase_t=3;R.serving=0;R.server=0;R.serve_pos=v3(-9,0,2);toss_t=-1;
     M.teams[0].roster[0].height=180;ps[0][0]=(PState){.pos={-6,0,2},.jt=-1};
+    int carry[]={FR_CARRY0,FR_CARRY1,FR_CARRY2,FR_CARRY3,FR_CARRY4,FR_CARRY5,FR_CARRY6,FR_CARRY7};
+    for(int hair=0;hair<SPR_SETS;hair++) {
+        M.teams[0].roster[0].hair_style=hair;
+        V3 low=v3(99,99,99),high=v3(-99,-99,-99);
+        for(int k=0;k<8;k++) {
+            PState *server=&ps[0][0];server->vx=-1;server->dist=0.14f*(k+0.1f);
+            assert(pick_frame(0,0,server,&flip)==carry[k] && flip);
+            update_setup(1.0f/60);
+            const SprFrame *fr=&SPR_FRAMES[hair_frame(&M.teams[0].roster[0],carry[k])];
+            V3 attached=hand_world(&M.teams[0].roster[0],server->pos,0,fr,-1);
+            assert(absf(ball.x-attached.x)<0.00001f && absf(ball.y-attached.y)<0.00001f);
+            low.x=minf(low.x,ball.x);high.x=maxf(high.x,ball.x);low.y=minf(low.y,ball.y);high.y=maxf(high.y,ball.y);
+        }
+        printf("머리%d 공 받침 보행 주기 흔들림 가로 %.3fm 세로 %.3fm\n",hair,high.x-low.x,high.y-low.y);
+        assert(high.x-low.x<0.12f && high.y-low.y<0.12f);
+    }
     update_setup(1.0f/60);assert(toss_t<0 && ps[0][0].pos.x==-6);
     ps[0][0].pos=R.serve_pos;update_setup(1.0f/60);assert(toss_t==0);
     printf("실제 화면 손·공 투영 %d조건 검증, 최대 오차 %.5f픽셀\n",n,worst);

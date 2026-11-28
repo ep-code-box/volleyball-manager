@@ -46,26 +46,30 @@ def retint(refresh=()):
     body = re.search(r'const SprFrame SPR_FRAMES\[\] = \{(.*?)\n\};', source, re.S)[1]
     metas = [list(map(int, re.findall(r'-?\d+', row))) for row in re.findall(r'\{([^{}]+)\}', body)]
     data, offsets = bytes(array(source, 'SPR_LZ')), array(source, 'SPR_LZ_OFF')
-    offsets.append(len(data))
+    header=(ROOT/'source/sprite_data.h').read_text()
+    old_names=re.findall(r'^\s+FR_(\w+),',header,re.M)
+    old_index={name:i for i,name in enumerate(old_names)}
     sets = []
     for k, st in enumerate(json.loads(LAYOUT.read_text())['sets']):
-        table, compressed = [], []
-        for i, frame in enumerate(st['frames']):
-            n = k * len(st['frames']) + i
-            if st['art']+'/'+frame['name'] in refresh:
+        table, compressed, output_meta = [], [], []
+        for frame in st['frames']:
+            name=frame['name']
+            if st['art']+'/'+name in refresh or name not in old_index:
                 rgba,meta=render(st['art'],frame)
-                w,h,g=GEOMETRY[(st['art'],frame['name'])]
+                w,h,g=GEOMETRY[(st['art'],name)]
                 delta=rgba[...,:3].astype(np.int32)[...,None,:]-palette[None,None,1:].astype(np.int32)
                 idx=((delta**2).sum(3).argmin(2)+1).astype(np.uint8)
                 packed=(rgba[...,3]<<5)|idx;packed[rgba[...,3]==0]=0;packed=packed[:h,:w]
-                metas[n]=meta+[RENDER_SCALE[(st['art'],frame['name'])],w,h,g]
+                meta=meta+[RENDER_SCALE[(st['art'],name)],w,h,g]
             else:
-                w,h,g=metas[n][7:10]
+                n=k*len(old_names)+old_index[name]
+                meta=metas[n];w,h,g=meta[7:10]
                 packed=unpack(data,offsets[n],w,h)
-            table.append((frame['name'], 0, 0, *metas[n][:6]))
+            output_meta.append(meta)
+            table.append((name,0,0,*meta[:6]))
             z=bytearray(lz10.compress(packed.copy().tobytes()));z.extend(bytes((-len(z))%4))
             compressed.append(bytes(z))
-        sets.append(dict(table=table, lz=compressed, raw_n=sum(metas[k * len(table) + i][7]*metas[k * len(table) + i][8] for i in range(len(table))), stand_h=101, hair=bytes(512), art=st['art'], palette=palette.tolist(), groups=palette_groups(palette).tolist(), width=FRAME_W, height=FRAME_H, geometry=[metas[k * len(table) + i][7:10] for i in range(len(table))], scales=[metas[k * len(table) + i][6] if len(metas[k * len(table) + i]) > 6 else 4096 for i in range(len(table))]))
+        sets.append(dict(table=table,lz=compressed,raw_n=sum(m[7]*m[8] for m in output_meta),stand_h=101,hair=bytes(512),art=st['art'],palette=palette.tolist(),groups=palette_groups(palette).tolist(),width=FRAME_W,height=FRAME_H,geometry=[m[7:10] for m in output_meta],scales=[m[6] for m in output_meta]))
     mksprite.write_out(sets)
 
 
@@ -148,6 +152,8 @@ def render(art, frame):
         meta[0] = round(ox + (frame['head_xy'][0] - sx.min()) * scale)
         meta[1] = round(oy + (frame['head_xy'][1] - sy.min()) * scale)
     meta[4:] = mkanim.hand_xy(labels, mode)
+    if 'hand_xy' in frame:
+        meta[4:] = [round(ox+(frame['hand_xy'][0]-sx.min())*scale),round(oy+(frame['hand_xy'][1]-sy.min())*scale)]
     return rgba, meta
 
 
