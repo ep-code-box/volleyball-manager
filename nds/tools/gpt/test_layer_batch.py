@@ -145,6 +145,16 @@ class BatchTests(unittest.TestCase):
             batch.prepare(self.folder, ['side_level'], batch.ROOT/'art/gpt_h1/IDLE0.png')
         self.assertEqual(batch.digest(self.folder/'plan.json'), digest)
 
+    def test_rest_and_idle_reuse_common_body_without_new_image_request(self):
+        self.run_jobs(['body/HIFIVE5', 'body/IDLE0'])
+        self.assertEqual(len(self.calls), 1)
+        original = batch.digest(self.folder/'candidates/reference/body.png')
+        state = json.loads((self.folder/'state.json').read_text())
+        for name in ['HIFIVE5', 'IDLE0']:
+            self.assertEqual(batch.digest(self.folder/f'candidates/body/{name}.png'), original)
+            self.assertEqual(state['jobs']['body/'+name]['producer'], {'kind': 'reuse', 'source_job': 'reference/body'})
+            self.assertIsNone(state['jobs']['body/'+name]['driver_sha256'])
+
     def test_safari_transport_flattens_only_references_and_records_provenance(self):
         source = Path(self.tmp.name)/'투명,참조.png'
         Image.new('RGBA', (96, 96), (0, 0, 0, 0)).save(source)
@@ -283,7 +293,7 @@ class MotionTests(unittest.TestCase):
             self.assertEqual(sum(frame.info['duration'] for frame in ImageSequence.Iterator(gif)), 1080)
 
     def test_mismatched_canvas_is_not_warped_into_motion_preview(self):
-        chosen = batch.track_selection(self.folder, ['hifive_idle'])
+        chosen = batch.track_selection(self.folder, ['walk_idle'])
         def different_sizes(inputs, prompt, destination, log):
             result = self.generate(inputs, prompt, destination, log)
             with Image.open(destination) as im:
@@ -291,7 +301,7 @@ class MotionTests(unittest.TestCase):
             return result
         self.run_jobs(chosen, generate=different_sizes)
         with contextlib.redirect_stdout(io.StringIO()):
-            batch.motion_review(self.folder, ['hifive_idle'])
+            batch.motion_review(self.folder, ['walk_idle'])
         row = json.loads((self.folder/'review/motion/report.json').read_text())[0]
         self.assertNotIn('gif', row)
         self.assertTrue(any('캔버스' in note for note in row['review']))
@@ -319,6 +329,24 @@ class MotionTests(unittest.TestCase):
             batch.track_selection(self.folder, ['walk', 'hifive'], segment=0)
         with self.assertRaises(ValueError):
             batch.track_selection(self.folder, ['hifive'], segment=99)
+
+    def test_identical_rest_endpoints_have_no_extra_inbetween_requests(self):
+        track = next(t for t in self.detail['tracks'] if t['id'] == 'hifive_idle')
+        self.assertFalse(any(f['generated'] for f in track['frames']))
+
+    def test_legacy_identical_endpoints_copy_without_new_generation(self):
+        plan = json.loads((self.folder/'plan.json').read_text())
+        job = dict(next(j for j in plan['jobs'] if j['kind'] == 'inbetween'))
+        job.update(id='inbetween/legacy_rest', output='candidates/inbetween/legacy_rest.png',
+                   prompt='prompts/legacy_rest.txt', dependencies=['reference/body', 'body/HIFIVE5', 'body/IDLE0'],
+                   inputs=[{'file': str(batch.ROOT/'art/ref/style_ok_sheet.png')},
+                           {'job': 'reference/body'}, {'job': 'body/HIFIVE5'}, {'job': 'body/IDLE0'}])
+        (self.folder/'prompts/legacy_rest.txt').write_text('같은 대기 자세 사이')
+        plan['jobs'].append(job)
+        batch.atomic_json(self.folder/'plan.json', plan)
+        self.run_jobs(['inbetween/legacy_rest'])
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(batch.digest(self.folder/job['output']), batch.digest(self.folder/'candidates/reference/body.png'))
 
 
 if __name__ == '__main__':

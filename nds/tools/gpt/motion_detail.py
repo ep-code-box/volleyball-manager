@@ -96,6 +96,11 @@ def build_detail(root, plan, samples, common, body_rule):
     existing = {j['id']: j for j in plan['jobs']}
     style = str(root/'art/ref/style_ok_sheet.png')
 
+    def original(key):
+        while existing[key].get('reuse'):
+            key = existing[key]['reuse']
+        return key
+
     def add(key, kind, prompt, dependencies, pose):
         job = dict(id=key, kind=kind, dependencies=dependencies,
                    references=[style], inputs=[{'file': style}]+[{'job': dep} for dep in dependencies],
@@ -112,6 +117,8 @@ def build_detail(root, plan, samples, common, body_rule):
             expanded.append(dict(left, generated=False))
             if right['time'] <= left['time']:
                 raise ValueError(f'{track["id"]}: 키 시간 역전')
+            if original(left['job']) == original(right['job']):
+                continue
             # 60Hz보다 촘촘한 그림을 만들려고 원래 짧은 착지 시간을 늘리지 않는다.
             steps = min(samples, max(0, int((right['time']-left['time']+1e-8)*60)-1))
             for sample in range(1, steps+1):
@@ -142,6 +149,9 @@ def build_detail(root, plan, samples, common, body_rule):
                               '비행과 착지에서는 몸을 접었다 펴며 충격을 흡수한다. 루트 이동·점프 높이는 엔진이 담당하므로 '
                               '그림 전체를 옮기거나 확대·축소해 동작을 만들지 않는다. 손·다리·얼굴의 잔상이나 중복 윤곽은 없다. ')
                     if track['kind'] == 'body':
+                        if track['id'] in ('hifive', 'hifive_idle'):
+                            body_motion += (' 하이파이브는 앞뒤 그림에서 같은 한쪽 팔만 움직인다. '
+                                            '내려둔 반대 팔은 몸 옆 아래에 유지한다. 양팔 만세나 자기 두 손 맞대기로 바꾸지 않는다.')
                         add(key, 'inbetween', body_rule+intent+body_motion, deps, pose)
                         add('occlusion/'+pose, 'occlusion',
                             '둘째 첨부 중간 몸체와 같은 캔버스의 흑백 가림 마스크만 그린다. '

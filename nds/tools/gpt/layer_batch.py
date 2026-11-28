@@ -38,8 +38,9 @@ CHEER = ['무릎을 살짝 굽힌 편한 대기, 양손은 가슴 앞', '다리�
          '만세한 채 내려와 무릎을 굽혀 착지', '팔을 내리며 편한 대기로 복귀']
 HIFIVE = ['동료를 향해 편하게 서서 한 손을 어깨 옆으로 들기', '손바닥을 펴고 동료 쪽으로 팔꿈치를 펴기',
           '한 손바닥이 머리 높이에서 가상의 동료 손에 닿기 직전',
-          '같은 높이에서 손바닥을 맞댄 순간, 손가락은 자연스럽게 펴기',
-          '손을 떼고 팔꿈치를 부드럽게 굽히기', '팔을 내리고 편한 대기로 복귀']
+          '같은 한 손으로 동료에게 손바닥을 맞댄 순간, 반대쪽 팔은 몸 옆 아래에 그대로 유지',
+          '같은 한 손만 떼고 그 팔꿈치를 부드럽게 굽히기, 반대 팔은 몸 옆 아래에 고정',
+          '움직였던 한 팔만 내리고 편한 대기로 복귀, 반대 팔은 계속 몸 옆 아래에 유지']
 COMMON = ('첫 첨부 style_ok_sheet.png의 선화·셀 명암·색감이 절대 기준이다. 같은 성인 여자배구 선수, '
           '같은 얼굴과 두개골 크기, 몸통·허벅지·종아리 뼈 길이, 건강하고 탄탄한 8등신 체형을 유지한다. '
           '빨강·검정 민소매 유니폼, 몸에 붙는 짧은 검정 스판 하의, 검정 무릎 보호대, 흰 운동화. '
@@ -139,10 +140,17 @@ def prepare(folder, views, reference, inbetweens=2):
         elif kind in previous:
             deps.append(previous[kind])
             text += ' 마지막 첨부는 직전 동작이다. 같은 인물 크기와 이동 궤적을 유지해 그 다음 순간을 그린다.'
+        reuse = name in ('IDLE0', 'HIFIVE5')
+        if reuse:
+            refs, deps = [style], ['reference/body']
         key = 'body/'+name
         add(key, kind, BODY_RULE+text+
-            (' 동료는 그리지 않고 상대 손이 닿을 지점만 생각해 한 명만 그린다.' if kind == 'hifive' else ''),
+            (' 동료는 그리지 않고 상대 손이 닿을 지점만 생각해 한 명만 그린다. '
+             '처음부터 끝까지 같은 한쪽 팔만 움직인다. 첫 동작에서 아래로 내려둔 반대 팔은 계속 몸 옆에 고정한다. '
+             '양팔 만세·자기 두 손 맞대기로 바꾸지 않는다.' if kind == 'hifive' else ''),
             dependencies=deps, references=refs, pose=name)
+        if reuse:
+            jobs[-1]['reuse'] = 'reference/body'
         previous[kind] = key
         add('occlusion/'+name, 'occlusion',
             '둘째 첨부의 몸체와 픽셀 배치를 바꾸지 말고 흑백 가림 마스크만 그린다. '
@@ -245,6 +253,8 @@ def load(folder):
     for j in plan['jobs']:
         if not set(j['dependencies']) <= seen:
             raise ValueError('의존 작업 순서 오류')
+        if j.get('reuse') and (j['reuse'] not in seen or j['dependencies'] != [j['reuse']]):
+            raise ValueError('재사용 원본 또는 의존 관계 오류')
         seen.add(j['id'])
         target(folder, j['output'])
         target(folder, j['prompt'])
@@ -475,9 +485,22 @@ def run(folder, scope='all', only=None, limit=1, generate=safari_generate):
             log = attempt/'generation.log'
             signature = fingerprint(folder, job, by_id)
             prompt = target(folder, job['prompt']).read_text()
-            print(f'생성 중: {job["id"]}', flush=True)
+            reuse = job.get('reuse')
+            if not reuse and job['kind'] in ('inbetween', 'hair_between') and len(job['dependencies']) >= 3:
+                a, b = job['dependencies'][1:3]
+                if digest(target(folder, by_id[a]['output'])) == digest(target(folder, by_id[b]['output'])):
+                    reuse = a
+            print(f'{"기존 후보 재사용" if reuse else "생성 중"}: {job["id"]}', flush=True)
             try:
-                code = generate(input_paths(folder, job, by_id), prompt, temporary, log)
+                if reuse:
+                    source = target(folder, by_id[reuse]['output'])
+                    temporary.write_bytes(source.read_bytes())
+                    log.write_text(f'기존 후보 재사용: {reuse}\n원본 해시: {digest(source)}\n', encoding='utf-8')
+                    atomic_json(attempt/'provenance.json', {'producer': 'reuse', 'source_job': reuse,
+                                                          'source_sha256': digest(source)})
+                    code = 0
+                else:
+                    code = generate(input_paths(folder, job, by_id), prompt, temporary, log)
                 log_text = log.read_text(errors='replace') if log.exists() else ''
                 if code == 9 or 'ERR 이미지 생성 한도' in log_text:
                     state['jobs'][job['id']] = {'state': 'rate_limited', 'log': str(log.relative_to(folder))}
@@ -498,7 +521,9 @@ def run(folder, scope='all', only=None, limit=1, generate=safari_generate):
                 temporary.replace(destination)
                 state['jobs'][job['id']] = dict(state='candidate', input_sha256=signature,
                     output_sha256=digest(destination), image=info, log=str(log.relative_to(folder)),
-                    driver_sha256=digest(DRIVER), selected_for_game=False)
+                    driver_sha256=None if reuse else digest(DRIVER),
+                    producer={'kind': 'reuse', 'source_job': reuse} if reuse else {'kind': 'safari_chatgpt'},
+                    selected_for_game=False)
                 atomic_json(folder/'state.json', state)
             except Exception as exc:
                 state['jobs'][job['id']] = {'state': 'failed', 'error': str(exc), 'log': str(log.relative_to(folder))}

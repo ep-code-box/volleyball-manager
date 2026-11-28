@@ -1,0 +1,786 @@
+{
+  "selected_for_game": false,
+  "note": "전체 후보 검토용. 손 궤적·체형·가림 검사 미합격. 대기는 기존 공통 몸체 재사용.",
+  "jobs": {
+    "body/HIFIVE0": {
+      "job": {
+        "id": "body/HIFIVE0",
+        "kind": "hifive",
+        "dependencies": [
+          "reference/body"
+        ],
+        "references": [
+          "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+        ],
+        "output": "candidates/body/HIFIVE0.png",
+        "prompt": "prompts/body/HIFIVE0.txt",
+        "pose": "HIFIVE0",
+        "requested_size": [
+          1024,
+          1024
+        ],
+        "inputs": [
+          {
+            "file": "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+          },
+          {
+            "job": "reference/body"
+          }
+        ]
+      },
+      "state": {
+        "state": "candidate",
+        "input_sha256": "cde7b078c6080be273d8e312273104ffe9849de5e93a553724d92e272fe93bea",
+        "output_sha256": "1872382f92826bbd6eaaab43eed9ffcce7bc03a66bcc3e028ca536f4dd14ad82",
+        "image": {
+          "size": [
+            1254,
+            1254
+          ],
+          "transparent_pixels": false,
+          "visible_pixels": true,
+          "color_count": 3
+        },
+        "log": "attempts/20261128T094654882133Z/generation.log",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50",
+        "selected_for_game": false
+      },
+      "log_text": "첨부 attached\n입력 ok\n보냄 sent\n내 메시지 확인 no\n받음 /Users/lastep/Code/volleyball-manager/nds/art/incoming/attachment_layers_20261128/attempts/20261128T094654882133Z/candidate.png\n",
+      "attempt": {
+        "conversation_url": "https://chatgpt.com/c/6b0aa322-ba64-83ee-b389-8ca49e9f54ae",
+        "driver": "/Users/lastep/Code/volleyball-manager/nds/tools/gpt/gpt_edit.py",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50"
+      },
+      "prompt_text": "첫 첨부 style_ok_sheet.png의 선화·셀 명암·색감이 절대 기준이다. 같은 성인 여자배구 선수, 같은 얼굴과 두개골 크기, 몸통·허벅지·종아리 뼈 길이, 건강하고 탄탄한 8등신 체형을 유지한다. 빨강·검정 민소매 유니폼, 몸에 붙는 짧은 검정 스판 하의, 검정 무릎 보호대, 흰 운동화. 실존 인물·팀·로고·등번호·글자·공·효과·바닥 그림자는 없다. 화면에 지정한 부품 한 개 또는 인물 한 명만 그린다. 다른 칸의 조각이나 추가 팔다리는 없다. 공통 몸체와 얼굴만 있는 전신 한 명을 그린다. 머리카락·앞머리·묶음·머리 장식은 전혀 없는 매끈한 두피다. 얼굴·눈·코·입·귀는 남긴다. 대머리용 모자나 피부색 머리카락을 그리지 않는다. 주 기준은 두 번째 첨부의 공통 선수다. 뒤의 기존 자세 그림은 동작만 참고하며 체형·머리 크기를 복사하지 않는다. 1024×1024 전체 캔버스, 오른쪽을 보는 옆모습, 전신과 사방 64픽셀 이상 여백, 순백 불투명 배경. 몸 둘레의 선·피부·유니폼 색은 깨끗하게 보존하고 투명 배경 효과·색 점·후광·격자무늬는 넣지 않는다. 머리·손발이 캔버스에 닿지 않는다. 인물 경계 상자 높이를 맞추지 말고 굽힌 자세에도 같은 뼈 길이를 쓴다. 네트 앞 동작은 몸을 곧게 세우며 팔을 네트 아래·앞으로 휘두르지 않는다. 동료를 향해 편하게 서서 한 손을 어깨 옆으로 들기 동료는 그리지 않고 상대 손이 닿을 지점만 생각해 한 명만 그린다."
+    },
+    "inbetween/IB_HIFIVE0__HIFIVE1_1of2": {
+      "job": {
+        "id": "inbetween/IB_HIFIVE0__HIFIVE1_1of2",
+        "kind": "inbetween",
+        "dependencies": [
+          "reference/body",
+          "body/HIFIVE0",
+          "body/HIFIVE1"
+        ],
+        "references": [
+          "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png",
+          "/Users/lastep/Code/volleyball-manager/nds/art/incoming/attachment_layers_20261128/review/generated_geometry/hifive_33_joint_guide.png"
+        ],
+        "inputs": [
+          {
+            "file": "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+          },
+          {
+            "job": "reference/body"
+          },
+          {
+            "job": "body/HIFIVE0"
+          },
+          {
+            "job": "body/HIFIVE1"
+          },
+          {
+            "file": "/Users/lastep/Code/volleyball-manager/nds/art/incoming/attachment_layers_20261128/review/generated_geometry/hifive_33_joint_guide.png"
+          }
+        ],
+        "output": "candidates/inbetween/IB_HIFIVE0__HIFIVE1_1of2.png",
+        "prompt": "prompts/inbetween/IB_HIFIVE0__HIFIVE1_1of2.txt",
+        "pose": "IB_HIFIVE0__HIFIVE1_1of2",
+        "requested_size": [
+          1024,
+          1024
+        ],
+        "motion_tracks": [
+          "hifive"
+        ]
+      },
+      "state": {
+        "state": "candidate",
+        "input_sha256": "4865720e7decff7f62d2315282f6c1f142c1e0a5c2499a2a1658fda1bc8001ae",
+        "output_sha256": "815300ac3ecabfd2ad082d8a4c86d6a93a61866797f7a92ba3b62bc607226acf",
+        "image": {
+          "size": [
+            1254,
+            1254
+          ],
+          "transparent_pixels": false,
+          "visible_pixels": true,
+          "color_count": 3
+        },
+        "log": "attempts/20261128T095822761094Z/generation.log",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50",
+        "selected_for_game": false
+      },
+      "log_text": "첨부 attached\n입력 ok\n보냄 sent\n내 메시지 확인 no\n받음 /Users/lastep/Code/volleyball-manager/nds/art/incoming/attachment_layers_20261128/attempts/20261128T095822761094Z/candidate.png\n",
+      "attempt": {
+        "conversation_url": "https://chatgpt.com/c/6b0aa5e4-7ee8-83ee-a49f-3ed4684df108",
+        "driver": "/Users/lastep/Code/volleyball-manager/nds/tools/gpt/gpt_edit.py",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50"
+      },
+      "prompt_text": "첫 첨부 style_ok_sheet.png의 선화·셀 명암·색감이 절대 기준이다. 같은 성인 여자배구 선수, 같은 얼굴과 두개골 크기, 몸통·허벅지·종아리 뼈 길이, 건강하고 탄탄한 8등신 체형을 유지한다. 빨강·검정 민소매 유니폼, 몸에 붙는 짧은 검정 스판 하의, 검정 무릎 보호대, 흰 운동화. 실존 인물·팀·로고·등번호·글자·공·효과·바닥 그림자는 없다. 화면에 지정한 부품 한 개 또는 인물 한 명만 그린다. 다른 칸의 조각이나 추가 팔다리는 없다. 공통 몸체와 얼굴만 있는 전신 한 명을 그린다. 머리카락·앞머리·묶음·머리 장식은 전혀 없는 매끈한 두피다. 얼굴·눈·코·입·귀는 남긴다. 대머리용 모자나 피부색 머리카락을 그리지 않는다. 주 기준은 두 번째 첨부의 공통 선수다. 뒤의 기존 자세 그림은 동작만 참고하며 체형·머리 크기를 복사하지 않는다. 1024×1024 전체 캔버스, 오른쪽을 보는 옆모습, 전신과 사방 64픽셀 이상 여백, 순백 불투명 배경. 몸 둘레의 선·피부·유니폼 색은 깨끗하게 보존하고 투명 배경 효과·색 점·후광·격자무늬는 넣지 않는다. 머리·손발이 캔버스에 닿지 않는다. 인물 경계 상자 높이를 맞추지 말고 굽힌 자세에도 같은 뼈 길이를 쓴다. 네트 앞 동작은 몸을 곧게 세우며 팔을 네트 아래·앞으로 휘두르지 않는다. 셋째 첨부가 시작, 넷째 첨부가 끝 자세다. 그 사이 시간의 33.33% 지점 한 장만 그린다. 두 그림을 반투명으로 겹치거나 픽셀을 늘이는 보간이 아니다. 실제 관절이 이어지는 중간 자세다. 시작과 끝의 인물·두개골·뼈 길이·캔버스·부착 기준점은 유지한다. 중간 키마다 멈췄다 출발하는 완급을 새로 넣지 않는다. 속도와 체중 이동을 연속으로 잇는다. 손목·팔꿈치·발끝은 자연스러운 곡선을 따라 움직이고, 무릎·팔꿈치를 반대로 꺾지 않는다. 지지발이 바닥에 붙어 있는 동안 발 위치를 미끄러뜨리지 말고 뒤꿈치→발바닥→발끝 순서를 지킨다. 비행과 착지에서는 몸을 접었다 펴며 충격을 흡수한다. 루트 이동·점프 높이는 엔진이 담당하므로 그림 전체를 옮기거나 확대·축소해 동작을 만들지 않는다. 손·다리·얼굴의 잔상이나 중복 윤곽은 없다. \n수정 지시: 마지막 첨부는 같은 캔버스에 파란 선으로 그린 움직이는 팔의 관절 목표다. 파란 선·점은 완성 그림에서 완전히 없애고 그 관절 위치대로 실제 팔만 그려라. 시작 팔꿈치는 약 90도, 끝은 약 167도다. 이번 1/3 지점은 약 115도로 살짝만 펴야 한다. 150도 이상 거의 다 편 팔을 그리면 다음 중간 자세보다 먼저 펴져 역행하므로 틀린 결과다. 이 이미지의 실제 크기는 1254×1254이고 목표 어깨·팔꿈치·손목은 {5: [662, 249], 6: [791, 271], 7: [871, 176]}다. 동일 캔버스에서 몸통·머리·발 위치는 그대로 유지한다. 접촉하지 않는 반대 팔은 시작 자세처럼 유지한다. 팔꿈치 보호대 유무도 시작·끝과 같게 유지하며 새 장비를 만들지 않는다."
+    },
+    "inbetween/IB_HIFIVE0__HIFIVE1_2of2": {
+      "job": {
+        "id": "inbetween/IB_HIFIVE0__HIFIVE1_2of2",
+        "kind": "inbetween",
+        "dependencies": [
+          "reference/body",
+          "body/HIFIVE0",
+          "body/HIFIVE1"
+        ],
+        "references": [
+          "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+        ],
+        "inputs": [
+          {
+            "file": "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+          },
+          {
+            "job": "reference/body"
+          },
+          {
+            "job": "body/HIFIVE0"
+          },
+          {
+            "job": "body/HIFIVE1"
+          }
+        ],
+        "output": "candidates/inbetween/IB_HIFIVE0__HIFIVE1_2of2.png",
+        "prompt": "prompts/inbetween/IB_HIFIVE0__HIFIVE1_2of2.txt",
+        "pose": "IB_HIFIVE0__HIFIVE1_2of2",
+        "requested_size": [
+          1024,
+          1024
+        ],
+        "motion_tracks": [
+          "hifive"
+        ]
+      },
+      "state": {
+        "state": "candidate",
+        "input_sha256": "16d3658888a706d6ebaf99b969f91f87902325c9d9c0dfbde469365cc6b98d69",
+        "output_sha256": "a4f10d3e035f54c20b11a98011de5930af5085c277cf29281cfdd316cdca1c30",
+        "image": {
+          "size": [
+            1254,
+            1254
+          ],
+          "transparent_pixels": false,
+          "visible_pixels": true,
+          "color_count": 3
+        },
+        "log": "attempts/20261128T095043549387Z/generation.log",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50",
+        "selected_for_game": false
+      },
+      "log_text": "첨부 attached\n입력 ok\n보냄 sent\n내 메시지 확인 no\n받음 /Users/lastep/Code/volleyball-manager/nds/art/incoming/attachment_layers_20261128/attempts/20261128T095043549387Z/candidate.png\n",
+      "attempt": {
+        "conversation_url": "https://chatgpt.com/c/6b0aa413-d33c-83e8-b28b-642a46128ed1",
+        "driver": "/Users/lastep/Code/volleyball-manager/nds/tools/gpt/gpt_edit.py",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50"
+      },
+      "prompt_text": "첫 첨부 style_ok_sheet.png의 선화·셀 명암·색감이 절대 기준이다. 같은 성인 여자배구 선수, 같은 얼굴과 두개골 크기, 몸통·허벅지·종아리 뼈 길이, 건강하고 탄탄한 8등신 체형을 유지한다. 빨강·검정 민소매 유니폼, 몸에 붙는 짧은 검정 스판 하의, 검정 무릎 보호대, 흰 운동화. 실존 인물·팀·로고·등번호·글자·공·효과·바닥 그림자는 없다. 화면에 지정한 부품 한 개 또는 인물 한 명만 그린다. 다른 칸의 조각이나 추가 팔다리는 없다. 공통 몸체와 얼굴만 있는 전신 한 명을 그린다. 머리카락·앞머리·묶음·머리 장식은 전혀 없는 매끈한 두피다. 얼굴·눈·코·입·귀는 남긴다. 대머리용 모자나 피부색 머리카락을 그리지 않는다. 주 기준은 두 번째 첨부의 공통 선수다. 뒤의 기존 자세 그림은 동작만 참고하며 체형·머리 크기를 복사하지 않는다. 1024×1024 전체 캔버스, 오른쪽을 보는 옆모습, 전신과 사방 64픽셀 이상 여백, 순백 불투명 배경. 몸 둘레의 선·피부·유니폼 색은 깨끗하게 보존하고 투명 배경 효과·색 점·후광·격자무늬는 넣지 않는다. 머리·손발이 캔버스에 닿지 않는다. 인물 경계 상자 높이를 맞추지 말고 굽힌 자세에도 같은 뼈 길이를 쓴다. 네트 앞 동작은 몸을 곧게 세우며 팔을 네트 아래·앞으로 휘두르지 않는다. 셋째 첨부가 시작, 넷째 첨부가 끝 자세다. 그 사이 시간의 66.67% 지점 한 장만 그린다. 두 그림을 반투명으로 겹치거나 픽셀을 늘이는 보간이 아니다. 실제 관절이 이어지는 중간 자세다. 시작과 끝의 인물·두개골·뼈 길이·캔버스·부착 기준점은 유지한다. 중간 키마다 멈췄다 출발하는 완급을 새로 넣지 않는다. 속도와 체중 이동을 연속으로 잇는다. 손목·팔꿈치·발끝은 자연스러운 곡선을 따라 움직이고, 무릎·팔꿈치를 반대로 꺾지 않는다. 지지발이 바닥에 붙어 있는 동안 발 위치를 미끄러뜨리지 말고 뒤꿈치→발바닥→발끝 순서를 지킨다. 비행과 착지에서는 몸을 접었다 펴며 충격을 흡수한다. 루트 이동·점프 높이는 엔진이 담당하므로 그림 전체를 옮기거나 확대·축소해 동작을 만들지 않는다. 손·다리·얼굴의 잔상이나 중복 윤곽은 없다. "
+    },
+    "body/HIFIVE1": {
+      "job": {
+        "id": "body/HIFIVE1",
+        "kind": "hifive",
+        "dependencies": [
+          "reference/body",
+          "body/HIFIVE0"
+        ],
+        "references": [
+          "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+        ],
+        "output": "candidates/body/HIFIVE1.png",
+        "prompt": "prompts/body/HIFIVE1.txt",
+        "pose": "HIFIVE1",
+        "requested_size": [
+          1024,
+          1024
+        ],
+        "inputs": [
+          {
+            "file": "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+          },
+          {
+            "job": "reference/body"
+          },
+          {
+            "job": "body/HIFIVE0"
+          }
+        ]
+      },
+      "state": {
+        "state": "candidate",
+        "input_sha256": "e2de4e75c18168ee38dc8b406cad9639c8abbbb1cedd8f4061cfcf2fdeb5e0f7",
+        "output_sha256": "7c49e1f75c751d8bdfd42fb7c5e6623598253c43b19ed6809193ee87165e6b8e",
+        "image": {
+          "size": [
+            1254,
+            1254
+          ],
+          "transparent_pixels": false,
+          "visible_pixels": true,
+          "color_count": 3
+        },
+        "log": "attempts/20261128T094800693377Z/generation.log",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50",
+        "selected_for_game": false
+      },
+      "log_text": "첨부 attached\n입력 ok\n보냄 sent\n내 메시지 확인 no\n받음 /Users/lastep/Code/volleyball-manager/nds/art/incoming/attachment_layers_20261128/attempts/20261128T094800693377Z/candidate.png\n",
+      "attempt": {
+        "conversation_url": "https://chatgpt.com/c/6b0aa36a-8a4c-83ee-ac5d-9861af7ce6de",
+        "driver": "/Users/lastep/Code/volleyball-manager/nds/tools/gpt/gpt_edit.py",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50"
+      },
+      "prompt_text": "첫 첨부 style_ok_sheet.png의 선화·셀 명암·색감이 절대 기준이다. 같은 성인 여자배구 선수, 같은 얼굴과 두개골 크기, 몸통·허벅지·종아리 뼈 길이, 건강하고 탄탄한 8등신 체형을 유지한다. 빨강·검정 민소매 유니폼, 몸에 붙는 짧은 검정 스판 하의, 검정 무릎 보호대, 흰 운동화. 실존 인물·팀·로고·등번호·글자·공·효과·바닥 그림자는 없다. 화면에 지정한 부품 한 개 또는 인물 한 명만 그린다. 다른 칸의 조각이나 추가 팔다리는 없다. 공통 몸체와 얼굴만 있는 전신 한 명을 그린다. 머리카락·앞머리·묶음·머리 장식은 전혀 없는 매끈한 두피다. 얼굴·눈·코·입·귀는 남긴다. 대머리용 모자나 피부색 머리카락을 그리지 않는다. 주 기준은 두 번째 첨부의 공통 선수다. 뒤의 기존 자세 그림은 동작만 참고하며 체형·머리 크기를 복사하지 않는다. 1024×1024 전체 캔버스, 오른쪽을 보는 옆모습, 전신과 사방 64픽셀 이상 여백, 순백 불투명 배경. 몸 둘레의 선·피부·유니폼 색은 깨끗하게 보존하고 투명 배경 효과·색 점·후광·격자무늬는 넣지 않는다. 머리·손발이 캔버스에 닿지 않는다. 인물 경계 상자 높이를 맞추지 말고 굽힌 자세에도 같은 뼈 길이를 쓴다. 네트 앞 동작은 몸을 곧게 세우며 팔을 네트 아래·앞으로 휘두르지 않는다. 손바닥을 펴고 동료 쪽으로 팔꿈치를 펴기 마지막 첨부는 직전 동작이다. 같은 인물 크기와 이동 궤적을 유지해 그 다음 순간을 그린다. 동료는 그리지 않고 상대 손이 닿을 지점만 생각해 한 명만 그린다."
+    },
+    "inbetween/IB_HIFIVE1__HIFIVE2_1of2": {
+      "job": {
+        "id": "inbetween/IB_HIFIVE1__HIFIVE2_1of2",
+        "kind": "inbetween",
+        "dependencies": [
+          "reference/body",
+          "body/HIFIVE1",
+          "body/HIFIVE2"
+        ],
+        "references": [
+          "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+        ],
+        "inputs": [
+          {
+            "file": "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+          },
+          {
+            "job": "reference/body"
+          },
+          {
+            "job": "body/HIFIVE1"
+          },
+          {
+            "job": "body/HIFIVE2"
+          }
+        ],
+        "output": "candidates/inbetween/IB_HIFIVE1__HIFIVE2_1of2.png",
+        "prompt": "prompts/inbetween/IB_HIFIVE1__HIFIVE2_1of2.txt",
+        "pose": "IB_HIFIVE1__HIFIVE2_1of2",
+        "requested_size": [
+          1024,
+          1024
+        ],
+        "motion_tracks": [
+          "hifive"
+        ]
+      },
+      "state": {
+        "state": "candidate",
+        "input_sha256": "80958963bb4dd345f5d17d0021ecf13318dd781e629684f2c1d15a91373e22b9",
+        "output_sha256": "15365b8466aaf18303d12b41f261276e6b27416ab6df6e3021c795268a5634e7",
+        "image": {
+          "size": [
+            1254,
+            1254
+          ],
+          "transparent_pixels": false,
+          "visible_pixels": true,
+          "color_count": 3
+        },
+        "log": "attempts/20261128T102055094993Z/generation.log",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50",
+        "producer": {
+          "kind": "safari_chatgpt"
+        },
+        "selected_for_game": false
+      },
+      "log_text": "첨부 attached\n입력 ok\n보냄 sent\n내 메시지 확인 no\n받음 /Users/lastep/Code/volleyball-manager/nds/art/incoming/attachment_layers_20261128/attempts/20261128T102055094993Z/candidate.png\n",
+      "attempt": {
+        "conversation_url": "https://chatgpt.com/c/6b0aab27-5dc0-83ee-9eba-b99cad818ac2",
+        "driver": "/Users/lastep/Code/volleyball-manager/nds/tools/gpt/gpt_edit.py",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50"
+      },
+      "prompt_text": "첫 첨부 style_ok_sheet.png의 선화·셀 명암·색감이 절대 기준이다. 같은 성인 여자배구 선수, 같은 얼굴과 두개골 크기, 몸통·허벅지·종아리 뼈 길이, 건강하고 탄탄한 8등신 체형을 유지한다. 빨강·검정 민소매 유니폼, 몸에 붙는 짧은 검정 스판 하의, 검정 무릎 보호대, 흰 운동화. 실존 인물·팀·로고·등번호·글자·공·효과·바닥 그림자는 없다. 화면에 지정한 부품 한 개 또는 인물 한 명만 그린다. 다른 칸의 조각이나 추가 팔다리는 없다. 공통 몸체와 얼굴만 있는 전신 한 명을 그린다. 머리카락·앞머리·묶음·머리 장식은 전혀 없는 매끈한 두피다. 얼굴·눈·코·입·귀는 남긴다. 대머리용 모자나 피부색 머리카락을 그리지 않는다. 주 기준은 두 번째 첨부의 공통 선수다. 뒤의 기존 자세 그림은 동작만 참고하며 체형·머리 크기를 복사하지 않는다. 1024×1024 전체 캔버스, 오른쪽을 보는 옆모습, 전신과 사방 64픽셀 이상 여백, 순백 불투명 배경. 몸 둘레의 선·피부·유니폼 색은 깨끗하게 보존하고 투명 배경 효과·색 점·후광·격자무늬는 넣지 않는다. 머리·손발이 캔버스에 닿지 않는다. 인물 경계 상자 높이를 맞추지 말고 굽힌 자세에도 같은 뼈 길이를 쓴다. 네트 앞 동작은 몸을 곧게 세우며 팔을 네트 아래·앞으로 휘두르지 않는다. 셋째 첨부가 시작, 넷째 첨부가 끝 자세다. 그 사이 시간의 33.33% 지점 한 장만 그린다. 두 그림을 반투명으로 겹치거나 픽셀을 늘이는 보간이 아니다. 실제 관절이 이어지는 중간 자세다. 시작과 끝의 인물·두개골·뼈 길이·캔버스·부착 기준점은 유지한다. 중간 키마다 멈췄다 출발하는 완급을 새로 넣지 않는다. 속도와 체중 이동을 연속으로 잇는다. 손목·팔꿈치·발끝은 자연스러운 곡선을 따라 움직이고, 무릎·팔꿈치를 반대로 꺾지 않는다. 지지발이 바닥에 붙어 있는 동안 발 위치를 미끄러뜨리지 말고 뒤꿈치→발바닥→발끝 순서를 지킨다. 비행과 착지에서는 몸을 접었다 펴며 충격을 흡수한다. 루트 이동·점프 높이는 엔진이 담당하므로 그림 전체를 옮기거나 확대·축소해 동작을 만들지 않는다. 손·다리·얼굴의 잔상이나 중복 윤곽은 없다. \n하이파이브에서는 앞뒤 그림의 같은 한쪽 팔만 움직인다. 아래로 내려둔 반대 팔·손은 몸 옆에 그대로 둔다. 양팔을 올리거나 자기 두 손을 맞대는 동작으로 바꾸지 않는다."
+    },
+    "inbetween/IB_HIFIVE1__HIFIVE2_2of2": {
+      "job": {
+        "id": "inbetween/IB_HIFIVE1__HIFIVE2_2of2",
+        "kind": "inbetween",
+        "dependencies": [
+          "reference/body",
+          "body/HIFIVE1",
+          "body/HIFIVE2"
+        ],
+        "references": [
+          "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+        ],
+        "inputs": [
+          {
+            "file": "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+          },
+          {
+            "job": "reference/body"
+          },
+          {
+            "job": "body/HIFIVE1"
+          },
+          {
+            "job": "body/HIFIVE2"
+          }
+        ],
+        "output": "candidates/inbetween/IB_HIFIVE1__HIFIVE2_2of2.png",
+        "prompt": "prompts/inbetween/IB_HIFIVE1__HIFIVE2_2of2.txt",
+        "pose": "IB_HIFIVE1__HIFIVE2_2of2",
+        "requested_size": [
+          1024,
+          1024
+        ],
+        "motion_tracks": [
+          "hifive"
+        ]
+      },
+      "state": {
+        "state": "candidate",
+        "input_sha256": "1625f38ac4e62a1fe214fdee0b700367e2d5da5a5e4df675e5021b7b9bd836bc",
+        "output_sha256": "de261d82087a5fafba1a8bd07ca0cdcd4a8b59234fedbcb30d381d0e374f45fc",
+        "image": {
+          "size": [
+            1254,
+            1254
+          ],
+          "transparent_pixels": false,
+          "visible_pixels": true,
+          "color_count": 3
+        },
+        "log": "attempts/20261128T102232278630Z/generation.log",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50",
+        "producer": {
+          "kind": "safari_chatgpt"
+        },
+        "selected_for_game": false
+      },
+      "log_text": "첨부 attached\n입력 ok\n보냄 sent\n내 메시지 확인 no\n받음 /Users/lastep/Code/volleyball-manager/nds/art/incoming/attachment_layers_20261128/attempts/20261128T102232278630Z/candidate.png\n",
+      "attempt": {
+        "conversation_url": "https://chatgpt.com/c/6b0aab88-6664-83e8-80bb-897b84c6483a",
+        "driver": "/Users/lastep/Code/volleyball-manager/nds/tools/gpt/gpt_edit.py",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50"
+      },
+      "prompt_text": "첫 첨부 style_ok_sheet.png의 선화·셀 명암·색감이 절대 기준이다. 같은 성인 여자배구 선수, 같은 얼굴과 두개골 크기, 몸통·허벅지·종아리 뼈 길이, 건강하고 탄탄한 8등신 체형을 유지한다. 빨강·검정 민소매 유니폼, 몸에 붙는 짧은 검정 스판 하의, 검정 무릎 보호대, 흰 운동화. 실존 인물·팀·로고·등번호·글자·공·효과·바닥 그림자는 없다. 화면에 지정한 부품 한 개 또는 인물 한 명만 그린다. 다른 칸의 조각이나 추가 팔다리는 없다. 공통 몸체와 얼굴만 있는 전신 한 명을 그린다. 머리카락·앞머리·묶음·머리 장식은 전혀 없는 매끈한 두피다. 얼굴·눈·코·입·귀는 남긴다. 대머리용 모자나 피부색 머리카락을 그리지 않는다. 주 기준은 두 번째 첨부의 공통 선수다. 뒤의 기존 자세 그림은 동작만 참고하며 체형·머리 크기를 복사하지 않는다. 1024×1024 전체 캔버스, 오른쪽을 보는 옆모습, 전신과 사방 64픽셀 이상 여백, 순백 불투명 배경. 몸 둘레의 선·피부·유니폼 색은 깨끗하게 보존하고 투명 배경 효과·색 점·후광·격자무늬는 넣지 않는다. 머리·손발이 캔버스에 닿지 않는다. 인물 경계 상자 높이를 맞추지 말고 굽힌 자세에도 같은 뼈 길이를 쓴다. 네트 앞 동작은 몸을 곧게 세우며 팔을 네트 아래·앞으로 휘두르지 않는다. 셋째 첨부가 시작, 넷째 첨부가 끝 자세다. 그 사이 시간의 66.67% 지점 한 장만 그린다. 두 그림을 반투명으로 겹치거나 픽셀을 늘이는 보간이 아니다. 실제 관절이 이어지는 중간 자세다. 시작과 끝의 인물·두개골·뼈 길이·캔버스·부착 기준점은 유지한다. 중간 키마다 멈췄다 출발하는 완급을 새로 넣지 않는다. 속도와 체중 이동을 연속으로 잇는다. 손목·팔꿈치·발끝은 자연스러운 곡선을 따라 움직이고, 무릎·팔꿈치를 반대로 꺾지 않는다. 지지발이 바닥에 붙어 있는 동안 발 위치를 미끄러뜨리지 말고 뒤꿈치→발바닥→발끝 순서를 지킨다. 비행과 착지에서는 몸을 접었다 펴며 충격을 흡수한다. 루트 이동·점프 높이는 엔진이 담당하므로 그림 전체를 옮기거나 확대·축소해 동작을 만들지 않는다. 손·다리·얼굴의 잔상이나 중복 윤곽은 없다. \n하이파이브에서는 앞뒤 그림의 같은 한쪽 팔만 움직인다. 아래로 내려둔 반대 팔·손은 몸 옆에 그대로 둔다. 양팔을 올리거나 자기 두 손을 맞대는 동작으로 바꾸지 않는다."
+    },
+    "body/HIFIVE2": {
+      "job": {
+        "id": "body/HIFIVE2",
+        "kind": "hifive",
+        "dependencies": [
+          "reference/body",
+          "body/HIFIVE1"
+        ],
+        "references": [
+          "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+        ],
+        "output": "candidates/body/HIFIVE2.png",
+        "prompt": "prompts/body/HIFIVE2.txt",
+        "pose": "HIFIVE2",
+        "requested_size": [
+          1024,
+          1024
+        ],
+        "inputs": [
+          {
+            "file": "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+          },
+          {
+            "job": "reference/body"
+          },
+          {
+            "job": "body/HIFIVE1"
+          }
+        ]
+      },
+      "state": {
+        "state": "candidate",
+        "input_sha256": "91b2c52f1870ba87cd0fcc6de292e426ee0d930285310451fbf8e2976bb3185f",
+        "output_sha256": "890d4e46e64772d4bc27d87a65aed790000314dbbbc08dabd72bdf34ed721225",
+        "image": {
+          "size": [
+            1254,
+            1254
+          ],
+          "transparent_pixels": false,
+          "visible_pixels": true,
+          "color_count": 3
+        },
+        "log": "attempts/20261128T100833634150Z/generation.log",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50",
+        "selected_for_game": false
+      },
+      "log_text": "첨부 attached\n입력 ok\n보냄 sent\n내 메시지 확인 no\n받음 /Users/lastep/Code/volleyball-manager/nds/art/incoming/attachment_layers_20261128/attempts/20261128T100833634150Z/candidate.png\n",
+      "attempt": {
+        "conversation_url": "https://chatgpt.com/c/6b0aa83c-0d10-83e8-90dc-b996cbf07027",
+        "driver": "/Users/lastep/Code/volleyball-manager/nds/tools/gpt/gpt_edit.py",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50"
+      },
+      "prompt_text": "첫 첨부 style_ok_sheet.png의 선화·셀 명암·색감이 절대 기준이다. 같은 성인 여자배구 선수, 같은 얼굴과 두개골 크기, 몸통·허벅지·종아리 뼈 길이, 건강하고 탄탄한 8등신 체형을 유지한다. 빨강·검정 민소매 유니폼, 몸에 붙는 짧은 검정 스판 하의, 검정 무릎 보호대, 흰 운동화. 실존 인물·팀·로고·등번호·글자·공·효과·바닥 그림자는 없다. 화면에 지정한 부품 한 개 또는 인물 한 명만 그린다. 다른 칸의 조각이나 추가 팔다리는 없다. 공통 몸체와 얼굴만 있는 전신 한 명을 그린다. 머리카락·앞머리·묶음·머리 장식은 전혀 없는 매끈한 두피다. 얼굴·눈·코·입·귀는 남긴다. 대머리용 모자나 피부색 머리카락을 그리지 않는다. 주 기준은 두 번째 첨부의 공통 선수다. 뒤의 기존 자세 그림은 동작만 참고하며 체형·머리 크기를 복사하지 않는다. 1024×1024 전체 캔버스, 오른쪽을 보는 옆모습, 전신과 사방 64픽셀 이상 여백, 순백 불투명 배경. 몸 둘레의 선·피부·유니폼 색은 깨끗하게 보존하고 투명 배경 효과·색 점·후광·격자무늬는 넣지 않는다. 머리·손발이 캔버스에 닿지 않는다. 인물 경계 상자 높이를 맞추지 말고 굽힌 자세에도 같은 뼈 길이를 쓴다. 네트 앞 동작은 몸을 곧게 세우며 팔을 네트 아래·앞으로 휘두르지 않는다. 한 손바닥이 머리 높이에서 가상의 동료 손에 닿기 직전 마지막 첨부는 직전 동작이다. 같은 인물 크기와 이동 궤적을 유지해 그 다음 순간을 그린다. 동료는 그리지 않고 상대 손이 닿을 지점만 생각해 한 명만 그린다."
+    },
+    "body/HIFIVE3": {
+      "job": {
+        "id": "body/HIFIVE3",
+        "kind": "hifive",
+        "dependencies": [
+          "reference/body",
+          "body/HIFIVE2"
+        ],
+        "references": [
+          "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+        ],
+        "output": "candidates/body/HIFIVE3.png",
+        "prompt": "prompts/body/HIFIVE3.txt",
+        "pose": "HIFIVE3",
+        "requested_size": [
+          1024,
+          1024
+        ],
+        "inputs": [
+          {
+            "file": "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+          },
+          {
+            "job": "reference/body"
+          },
+          {
+            "job": "body/HIFIVE2"
+          }
+        ]
+      },
+      "state": {
+        "state": "candidate",
+        "input_sha256": "267171274298de297538f971b5bf0bdf08993c8a3684721709d0f7d097d00407",
+        "output_sha256": "27aba0d11bdf6434a4ffdf4b71cbe3d47d6216a9a9e939de6858213fd31b1c85",
+        "image": {
+          "size": [
+            1254,
+            1254
+          ],
+          "transparent_pixels": false,
+          "visible_pixels": true,
+          "color_count": 3
+        },
+        "log": "attempts/20261128T101315823574Z/generation.log",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50",
+        "selected_for_game": false
+      },
+      "log_text": "첨부 attached\n입력 ok\n보냄 sent\n내 메시지 확인 no\n받음 /Users/lastep/Code/volleyball-manager/nds/art/incoming/attachment_layers_20261128/attempts/20261128T101315823574Z/candidate.png\n",
+      "attempt": {
+        "conversation_url": "https://chatgpt.com/c/6b0aa955-b554-83ec-856c-bab839a2f624",
+        "driver": "/Users/lastep/Code/volleyball-manager/nds/tools/gpt/gpt_edit.py",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50"
+      },
+      "prompt_text": "첫 첨부 style_ok_sheet.png의 선화·셀 명암·색감이 절대 기준이다. 같은 성인 여자배구 선수, 같은 얼굴과 두개골 크기, 몸통·허벅지·종아리 뼈 길이, 건강하고 탄탄한 8등신 체형을 유지한다. 빨강·검정 민소매 유니폼, 몸에 붙는 짧은 검정 스판 하의, 검정 무릎 보호대, 흰 운동화. 실존 인물·팀·로고·등번호·글자·공·효과·바닥 그림자는 없다. 화면에 지정한 부품 한 개 또는 인물 한 명만 그린다. 다른 칸의 조각이나 추가 팔다리는 없다. 공통 몸체와 얼굴만 있는 전신 한 명을 그린다. 머리카락·앞머리·묶음·머리 장식은 전혀 없는 매끈한 두피다. 얼굴·눈·코·입·귀는 남긴다. 대머리용 모자나 피부색 머리카락을 그리지 않는다. 주 기준은 두 번째 첨부의 공통 선수다. 뒤의 기존 자세 그림은 동작만 참고하며 체형·머리 크기를 복사하지 않는다. 1024×1024 전체 캔버스, 오른쪽을 보는 옆모습, 전신과 사방 64픽셀 이상 여백, 순백 불투명 배경. 몸 둘레의 선·피부·유니폼 색은 깨끗하게 보존하고 투명 배경 효과·색 점·후광·격자무늬는 넣지 않는다. 머리·손발이 캔버스에 닿지 않는다. 인물 경계 상자 높이를 맞추지 말고 굽힌 자세에도 같은 뼈 길이를 쓴다. 네트 앞 동작은 몸을 곧게 세우며 팔을 네트 아래·앞으로 휘두르지 않는다. 같은 한 손바닥이 동료 손에 닿은 순간. 앞 프레임에서 움직였던 맨팔 한쪽만 그대로 뻗는다. 흰 팔꿈치 보호대가 보이는 카메라 가까운 반대 팔은 몸 옆 아래에 고정 마지막 첨부는 직전 동작이다. 같은 인물 크기와 이동 궤적을 유지해 그 다음 순간을 그린다. 동료는 그리지 않고 상대 손이 닿을 지점만 생각해 한 명만 그린다.\n한 손 하이파이브를 유지한다. 직전 자세에서 내려둔 반대 팔은 올리거나 뻗지 않는다. 양팔 만세·자기 두 손 맞대기는 틀린 동작이다. 맨팔 한쪽 손만 상대방을 향하고, 흰 팔꿈치 보호대가 있는 카메라 가까운 팔과 손은 계속 몸 옆 아래에 둔다."
+    },
+    "inbetween/IB_HIFIVE3__HIFIVE4_2of2": {
+      "job": {
+        "id": "inbetween/IB_HIFIVE3__HIFIVE4_2of2",
+        "kind": "inbetween",
+        "dependencies": [
+          "reference/body",
+          "body/HIFIVE3",
+          "body/HIFIVE4"
+        ],
+        "references": [
+          "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+        ],
+        "inputs": [
+          {
+            "file": "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+          },
+          {
+            "job": "reference/body"
+          },
+          {
+            "job": "body/HIFIVE3"
+          },
+          {
+            "job": "body/HIFIVE4"
+          }
+        ],
+        "output": "candidates/inbetween/IB_HIFIVE3__HIFIVE4_2of2.png",
+        "prompt": "prompts/inbetween/IB_HIFIVE3__HIFIVE4_2of2.txt",
+        "pose": "IB_HIFIVE3__HIFIVE4_2of2",
+        "requested_size": [
+          1024,
+          1024
+        ],
+        "motion_tracks": [
+          "hifive"
+        ]
+      },
+      "state": {
+        "state": "candidate",
+        "input_sha256": "08923ab5299c03a97b2bd932312bcd499afd28b97e8bfa4f178a9021a1dbbb0d",
+        "output_sha256": "bc9d6aa4578ad3f8b29d77d85ddb2ed8005c4509c593e38f7a5982edf2b61575",
+        "image": {
+          "size": [
+            1254,
+            1254
+          ],
+          "transparent_pixels": false,
+          "visible_pixels": true,
+          "color_count": 3
+        },
+        "log": "attempts/20261128T102358626269Z/generation.log",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50",
+        "producer": {
+          "kind": "safari_chatgpt"
+        },
+        "selected_for_game": false
+      },
+      "log_text": "첨부 attached\n입력 ok\n보냄 sent\n내 메시지 확인 no\n받음 /Users/lastep/Code/volleyball-manager/nds/art/incoming/attachment_layers_20261128/attempts/20261128T102358626269Z/candidate.png\n",
+      "attempt": {
+        "conversation_url": "https://chatgpt.com/c/6b0aabde-e040-83e8-a91a-42c975c99c9b",
+        "driver": "/Users/lastep/Code/volleyball-manager/nds/tools/gpt/gpt_edit.py",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50"
+      },
+      "prompt_text": "첫 첨부 style_ok_sheet.png의 선화·셀 명암·색감이 절대 기준이다. 같은 성인 여자배구 선수, 같은 얼굴과 두개골 크기, 몸통·허벅지·종아리 뼈 길이, 건강하고 탄탄한 8등신 체형을 유지한다. 빨강·검정 민소매 유니폼, 몸에 붙는 짧은 검정 스판 하의, 검정 무릎 보호대, 흰 운동화. 실존 인물·팀·로고·등번호·글자·공·효과·바닥 그림자는 없다. 화면에 지정한 부품 한 개 또는 인물 한 명만 그린다. 다른 칸의 조각이나 추가 팔다리는 없다. 공통 몸체와 얼굴만 있는 전신 한 명을 그린다. 머리카락·앞머리·묶음·머리 장식은 전혀 없는 매끈한 두피다. 얼굴·눈·코·입·귀는 남긴다. 대머리용 모자나 피부색 머리카락을 그리지 않는다. 주 기준은 두 번째 첨부의 공통 선수다. 뒤의 기존 자세 그림은 동작만 참고하며 체형·머리 크기를 복사하지 않는다. 1024×1024 전체 캔버스, 오른쪽을 보는 옆모습, 전신과 사방 64픽셀 이상 여백, 순백 불투명 배경. 몸 둘레의 선·피부·유니폼 색은 깨끗하게 보존하고 투명 배경 효과·색 점·후광·격자무늬는 넣지 않는다. 머리·손발이 캔버스에 닿지 않는다. 인물 경계 상자 높이를 맞추지 말고 굽힌 자세에도 같은 뼈 길이를 쓴다. 네트 앞 동작은 몸을 곧게 세우며 팔을 네트 아래·앞으로 휘두르지 않는다. 셋째 첨부가 시작, 넷째 첨부가 끝 자세다. 그 사이 시간의 66.67% 지점 한 장만 그린다. 두 그림을 반투명으로 겹치거나 픽셀을 늘이는 보간이 아니다. 실제 관절이 이어지는 중간 자세다. 시작과 끝의 인물·두개골·뼈 길이·캔버스·부착 기준점은 유지한다. 중간 키마다 멈췄다 출발하는 완급을 새로 넣지 않는다. 속도와 체중 이동을 연속으로 잇는다. 손목·팔꿈치·발끝은 자연스러운 곡선을 따라 움직이고, 무릎·팔꿈치를 반대로 꺾지 않는다. 지지발이 바닥에 붙어 있는 동안 발 위치를 미끄러뜨리지 말고 뒤꿈치→발바닥→발끝 순서를 지킨다. 비행과 착지에서는 몸을 접었다 펴며 충격을 흡수한다. 루트 이동·점프 높이는 엔진이 담당하므로 그림 전체를 옮기거나 확대·축소해 동작을 만들지 않는다. 손·다리·얼굴의 잔상이나 중복 윤곽은 없다. \n하이파이브에서는 앞뒤 그림의 같은 한쪽 팔만 움직인다. 아래로 내려둔 반대 팔·손은 몸 옆에 그대로 둔다. 양팔을 올리거나 자기 두 손을 맞대는 동작으로 바꾸지 않는다."
+    },
+    "body/HIFIVE4": {
+      "job": {
+        "id": "body/HIFIVE4",
+        "kind": "hifive",
+        "dependencies": [
+          "reference/body",
+          "body/HIFIVE3"
+        ],
+        "references": [
+          "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+        ],
+        "output": "candidates/body/HIFIVE4.png",
+        "prompt": "prompts/body/HIFIVE4.txt",
+        "pose": "HIFIVE4",
+        "requested_size": [
+          1024,
+          1024
+        ],
+        "inputs": [
+          {
+            "file": "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+          },
+          {
+            "job": "reference/body"
+          },
+          {
+            "job": "body/HIFIVE3"
+          }
+        ]
+      },
+      "state": {
+        "state": "candidate",
+        "input_sha256": "bdf1eca6313bbdf395dc0cefad6f6790d7f1726a598dfebc072430b3b79d4d1e",
+        "output_sha256": "d7133651c5c6c91371cab81047ddee9fd63b2503560efee2f62cffe68b34b9f0",
+        "image": {
+          "size": [
+            1254,
+            1254
+          ],
+          "transparent_pixels": false,
+          "visible_pixels": true,
+          "color_count": 3
+        },
+        "log": "attempts/20261128T101453291482Z/generation.log",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50",
+        "selected_for_game": false
+      },
+      "log_text": "첨부 attached\n입력 ok\n보냄 sent\n내 메시지 확인 no\n받음 /Users/lastep/Code/volleyball-manager/nds/art/incoming/attachment_layers_20261128/attempts/20261128T101453291482Z/candidate.png\n",
+      "attempt": {
+        "conversation_url": "https://chatgpt.com/c/6b0aa9b7-4cc8-83ec-95a0-6c8acba101be",
+        "driver": "/Users/lastep/Code/volleyball-manager/nds/tools/gpt/gpt_edit.py",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50"
+      },
+      "prompt_text": "첫 첨부 style_ok_sheet.png의 선화·셀 명암·색감이 절대 기준이다. 같은 성인 여자배구 선수, 같은 얼굴과 두개골 크기, 몸통·허벅지·종아리 뼈 길이, 건강하고 탄탄한 8등신 체형을 유지한다. 빨강·검정 민소매 유니폼, 몸에 붙는 짧은 검정 스판 하의, 검정 무릎 보호대, 흰 운동화. 실존 인물·팀·로고·등번호·글자·공·효과·바닥 그림자는 없다. 화면에 지정한 부품 한 개 또는 인물 한 명만 그린다. 다른 칸의 조각이나 추가 팔다리는 없다. 공통 몸체와 얼굴만 있는 전신 한 명을 그린다. 머리카락·앞머리·묶음·머리 장식은 전혀 없는 매끈한 두피다. 얼굴·눈·코·입·귀는 남긴다. 대머리용 모자나 피부색 머리카락을 그리지 않는다. 주 기준은 두 번째 첨부의 공통 선수다. 뒤의 기존 자세 그림은 동작만 참고하며 체형·머리 크기를 복사하지 않는다. 1024×1024 전체 캔버스, 오른쪽을 보는 옆모습, 전신과 사방 64픽셀 이상 여백, 순백 불투명 배경. 몸 둘레의 선·피부·유니폼 색은 깨끗하게 보존하고 투명 배경 효과·색 점·후광·격자무늬는 넣지 않는다. 머리·손발이 캔버스에 닿지 않는다. 인물 경계 상자 높이를 맞추지 말고 굽힌 자세에도 같은 뼈 길이를 쓴다. 네트 앞 동작은 몸을 곧게 세우며 팔을 네트 아래·앞으로 휘두르지 않는다. 손을 떼고 팔꿈치를 부드럽게 굽히기 마지막 첨부는 직전 동작이다. 같은 인물 크기와 이동 궤적을 유지해 그 다음 순간을 그린다. 동료는 그리지 않고 상대 손이 닿을 지점만 생각해 한 명만 그린다.\n한 손 하이파이브를 유지한다. 직전 자세에서 내려둔 반대 팔은 올리거나 뻗지 않는다. 양팔 만세·자기 두 손 맞대기는 틀린 동작이다. 맨팔 한쪽 손만 상대방을 향하고, 흰 팔꿈치 보호대가 있는 카메라 가까운 팔과 손은 계속 몸 옆 아래에 둔다."
+    },
+    "inbetween/IB_HIFIVE4__HIFIVE5_1of2": {
+      "job": {
+        "id": "inbetween/IB_HIFIVE4__HIFIVE5_1of2",
+        "kind": "inbetween",
+        "dependencies": [
+          "reference/body",
+          "body/HIFIVE4",
+          "body/HIFIVE5"
+        ],
+        "references": [
+          "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+        ],
+        "inputs": [
+          {
+            "file": "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+          },
+          {
+            "job": "reference/body"
+          },
+          {
+            "job": "body/HIFIVE4"
+          },
+          {
+            "job": "body/HIFIVE5"
+          }
+        ],
+        "output": "candidates/inbetween/IB_HIFIVE4__HIFIVE5_1of2.png",
+        "prompt": "prompts/inbetween/IB_HIFIVE4__HIFIVE5_1of2.txt",
+        "pose": "IB_HIFIVE4__HIFIVE5_1of2",
+        "requested_size": [
+          1024,
+          1024
+        ],
+        "motion_tracks": [
+          "hifive"
+        ]
+      },
+      "state": {
+        "state": "candidate",
+        "input_sha256": "398a3f3dc79566413b5ff29379c2ca4a00fed23a0f1914e17b704d7bd6b80518",
+        "output_sha256": "6f885d3f3e4d7fd61290b65c21085fd6979693a3c468e77dca0e2b89bcc1de9e",
+        "image": {
+          "size": [
+            1254,
+            1254
+          ],
+          "transparent_pixels": false,
+          "visible_pixels": true,
+          "color_count": 3
+        },
+        "log": "attempts/20261128T102534910768Z/generation.log",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50",
+        "producer": {
+          "kind": "safari_chatgpt"
+        },
+        "selected_for_game": false
+      },
+      "log_text": "첨부 attached\n입력 ok\n보냄 sent\n내 메시지 확인 no\n받음 /Users/lastep/Code/volleyball-manager/nds/art/incoming/attachment_layers_20261128/attempts/20261128T102534910768Z/candidate.png\n",
+      "attempt": {
+        "conversation_url": "https://chatgpt.com/c/6b0aac3e-b46c-83ec-9ae0-aa78849521b9",
+        "driver": "/Users/lastep/Code/volleyball-manager/nds/tools/gpt/gpt_edit.py",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50"
+      },
+      "prompt_text": "첫 첨부 style_ok_sheet.png의 선화·셀 명암·색감이 절대 기준이다. 같은 성인 여자배구 선수, 같은 얼굴과 두개골 크기, 몸통·허벅지·종아리 뼈 길이, 건강하고 탄탄한 8등신 체형을 유지한다. 빨강·검정 민소매 유니폼, 몸에 붙는 짧은 검정 스판 하의, 검정 무릎 보호대, 흰 운동화. 실존 인물·팀·로고·등번호·글자·공·효과·바닥 그림자는 없다. 화면에 지정한 부품 한 개 또는 인물 한 명만 그린다. 다른 칸의 조각이나 추가 팔다리는 없다. 공통 몸체와 얼굴만 있는 전신 한 명을 그린다. 머리카락·앞머리·묶음·머리 장식은 전혀 없는 매끈한 두피다. 얼굴·눈·코·입·귀는 남긴다. 대머리용 모자나 피부색 머리카락을 그리지 않는다. 주 기준은 두 번째 첨부의 공통 선수다. 뒤의 기존 자세 그림은 동작만 참고하며 체형·머리 크기를 복사하지 않는다. 1024×1024 전체 캔버스, 오른쪽을 보는 옆모습, 전신과 사방 64픽셀 이상 여백, 순백 불투명 배경. 몸 둘레의 선·피부·유니폼 색은 깨끗하게 보존하고 투명 배경 효과·색 점·후광·격자무늬는 넣지 않는다. 머리·손발이 캔버스에 닿지 않는다. 인물 경계 상자 높이를 맞추지 말고 굽힌 자세에도 같은 뼈 길이를 쓴다. 네트 앞 동작은 몸을 곧게 세우며 팔을 네트 아래·앞으로 휘두르지 않는다. 셋째 첨부가 시작, 넷째 첨부가 끝 자세다. 그 사이 시간의 33.33% 지점 한 장만 그린다. 두 그림을 반투명으로 겹치거나 픽셀을 늘이는 보간이 아니다. 실제 관절이 이어지는 중간 자세다. 시작과 끝의 인물·두개골·뼈 길이·캔버스·부착 기준점은 유지한다. 중간 키마다 멈췄다 출발하는 완급을 새로 넣지 않는다. 속도와 체중 이동을 연속으로 잇는다. 손목·팔꿈치·발끝은 자연스러운 곡선을 따라 움직이고, 무릎·팔꿈치를 반대로 꺾지 않는다. 지지발이 바닥에 붙어 있는 동안 발 위치를 미끄러뜨리지 말고 뒤꿈치→발바닥→발끝 순서를 지킨다. 비행과 착지에서는 몸을 접었다 펴며 충격을 흡수한다. 루트 이동·점프 높이는 엔진이 담당하므로 그림 전체를 옮기거나 확대·축소해 동작을 만들지 않는다. 손·다리·얼굴의 잔상이나 중복 윤곽은 없다. \n하이파이브에서는 앞뒤 그림의 같은 한쪽 팔만 움직인다. 아래로 내려둔 반대 팔·손은 몸 옆에 그대로 둔다. 양팔을 올리거나 자기 두 손을 맞대는 동작으로 바꾸지 않는다."
+    },
+    "inbetween/IB_HIFIVE4__HIFIVE5_2of2": {
+      "job": {
+        "id": "inbetween/IB_HIFIVE4__HIFIVE5_2of2",
+        "kind": "inbetween",
+        "dependencies": [
+          "reference/body",
+          "body/HIFIVE4",
+          "body/HIFIVE5"
+        ],
+        "references": [
+          "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+        ],
+        "inputs": [
+          {
+            "file": "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+          },
+          {
+            "job": "reference/body"
+          },
+          {
+            "job": "body/HIFIVE4"
+          },
+          {
+            "job": "body/HIFIVE5"
+          }
+        ],
+        "output": "candidates/inbetween/IB_HIFIVE4__HIFIVE5_2of2.png",
+        "prompt": "prompts/inbetween/IB_HIFIVE4__HIFIVE5_2of2.txt",
+        "pose": "IB_HIFIVE4__HIFIVE5_2of2",
+        "requested_size": [
+          1024,
+          1024
+        ],
+        "motion_tracks": [
+          "hifive"
+        ]
+      },
+      "state": {
+        "state": "candidate",
+        "input_sha256": "aca1d247609d4cfe904e37a3da0ddcb95811a477b794a6f6bba1e6ad014af6ff",
+        "output_sha256": "180547be1ac5bd34f76c226b0d3c0fd53f774e78d20d4b19da019cc0bdfa9016",
+        "image": {
+          "size": [
+            1254,
+            1254
+          ],
+          "transparent_pixels": false,
+          "visible_pixels": true,
+          "color_count": 3
+        },
+        "log": "attempts/20261128T102701088451Z/generation.log",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50",
+        "producer": {
+          "kind": "safari_chatgpt"
+        },
+        "selected_for_game": false
+      },
+      "log_text": "첨부 attached\n입력 ok\n보냄 sent\n내 메시지 확인 no\n받음 /Users/lastep/Code/volleyball-manager/nds/art/incoming/attachment_layers_20261128/attempts/20261128T102701088451Z/candidate.png\n",
+      "attempt": {
+        "conversation_url": "https://chatgpt.com/c/6b0aac94-1098-83ec-ae51-c4ccb20c3ec8",
+        "driver": "/Users/lastep/Code/volleyball-manager/nds/tools/gpt/gpt_edit.py",
+        "driver_sha256": "7f15190507c2a12809b99cab785c5d3b362ea2edb2e3fa08e2c613f18ca6ee50"
+      },
+      "prompt_text": "첫 첨부 style_ok_sheet.png의 선화·셀 명암·색감이 절대 기준이다. 같은 성인 여자배구 선수, 같은 얼굴과 두개골 크기, 몸통·허벅지·종아리 뼈 길이, 건강하고 탄탄한 8등신 체형을 유지한다. 빨강·검정 민소매 유니폼, 몸에 붙는 짧은 검정 스판 하의, 검정 무릎 보호대, 흰 운동화. 실존 인물·팀·로고·등번호·글자·공·효과·바닥 그림자는 없다. 화면에 지정한 부품 한 개 또는 인물 한 명만 그린다. 다른 칸의 조각이나 추가 팔다리는 없다. 공통 몸체와 얼굴만 있는 전신 한 명을 그린다. 머리카락·앞머리·묶음·머리 장식은 전혀 없는 매끈한 두피다. 얼굴·눈·코·입·귀는 남긴다. 대머리용 모자나 피부색 머리카락을 그리지 않는다. 주 기준은 두 번째 첨부의 공통 선수다. 뒤의 기존 자세 그림은 동작만 참고하며 체형·머리 크기를 복사하지 않는다. 1024×1024 전체 캔버스, 오른쪽을 보는 옆모습, 전신과 사방 64픽셀 이상 여백, 순백 불투명 배경. 몸 둘레의 선·피부·유니폼 색은 깨끗하게 보존하고 투명 배경 효과·색 점·후광·격자무늬는 넣지 않는다. 머리·손발이 캔버스에 닿지 않는다. 인물 경계 상자 높이를 맞추지 말고 굽힌 자세에도 같은 뼈 길이를 쓴다. 네트 앞 동작은 몸을 곧게 세우며 팔을 네트 아래·앞으로 휘두르지 않는다. 셋째 첨부가 시작, 넷째 첨부가 끝 자세다. 그 사이 시간의 66.67% 지점 한 장만 그린다. 두 그림을 반투명으로 겹치거나 픽셀을 늘이는 보간이 아니다. 실제 관절이 이어지는 중간 자세다. 시작과 끝의 인물·두개골·뼈 길이·캔버스·부착 기준점은 유지한다. 중간 키마다 멈췄다 출발하는 완급을 새로 넣지 않는다. 속도와 체중 이동을 연속으로 잇는다. 손목·팔꿈치·발끝은 자연스러운 곡선을 따라 움직이고, 무릎·팔꿈치를 반대로 꺾지 않는다. 지지발이 바닥에 붙어 있는 동안 발 위치를 미끄러뜨리지 말고 뒤꿈치→발바닥→발끝 순서를 지킨다. 비행과 착지에서는 몸을 접었다 펴며 충격을 흡수한다. 루트 이동·점프 높이는 엔진이 담당하므로 그림 전체를 옮기거나 확대·축소해 동작을 만들지 않는다. 손·다리·얼굴의 잔상이나 중복 윤곽은 없다. \n하이파이브에서는 앞뒤 그림의 같은 한쪽 팔만 움직인다. 아래로 내려둔 반대 팔·손은 몸 옆에 그대로 둔다. 양팔을 올리거나 자기 두 손을 맞대는 동작으로 바꾸지 않는다."
+    },
+    "body/HIFIVE5": {
+      "job": {
+        "id": "body/HIFIVE5",
+        "kind": "hifive",
+        "dependencies": [
+          "reference/body"
+        ],
+        "references": [
+          "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+        ],
+        "output": "candidates/body/HIFIVE5.png",
+        "prompt": "prompts/body/HIFIVE5.txt",
+        "pose": "HIFIVE5",
+        "requested_size": [
+          1024,
+          1024
+        ],
+        "inputs": [
+          {
+            "file": "/Users/lastep/Code/volleyball-manager/nds/art/ref/style_ok_sheet.png"
+          },
+          {
+            "job": "reference/body"
+          }
+        ],
+        "reuse": "reference/body"
+      },
+      "state": {
+        "state": "candidate",
+        "input_sha256": "8a52c1f715c35557a8bf3e06605b25d7e6d92d8e749ec6f846d25387d945d686",
+        "output_sha256": "941d86fea19b0d0493847be796f856f510520d23289345cf1191a499d81a8fca",
+        "image": {
+          "size": [
+            1254,
+            1254
+          ],
+          "transparent_pixels": false,
+          "visible_pixels": true,
+          "color_count": 3
+        },
+        "log": "attempts/20261128T101923001029Z/generation.log",
+        "driver_sha256": null,
+        "producer": {
+          "kind": "reuse",
+          "source_job": "reference/body"
+        },
+        "selected_for_game": false
+      },
+      "log_text": "기존 후보 재사용: reference/body\n원본 해시: 941d86fea19b0d0493847be796f856f510520d23289345cf1191a499d81a8fca\n",
+      "attempt": {
+        "producer": "reuse",
+        "source_job": "reference/body",
+        "source_sha256": "941d86fea19b0d0493847be796f856f510520d23289345cf1191a499d81a8fca"
+      },
+      "prompt_text": "첫 첨부 style_ok_sheet.png의 선화·셀 명암·색감이 절대 기준이다. 같은 성인 여자배구 선수, 같은 얼굴과 두개골 크기, 몸통·허벅지·종아리 뼈 길이, 건강하고 탄탄한 8등신 체형을 유지한다. 빨강·검정 민소매 유니폼, 몸에 붙는 짧은 검정 스판 하의, 검정 무릎 보호대, 흰 운동화. 실존 인물·팀·로고·등번호·글자·공·효과·바닥 그림자는 없다. 화면에 지정한 부품 한 개 또는 인물 한 명만 그린다. 다른 칸의 조각이나 추가 팔다리는 없다. 공통 몸체와 얼굴만 있는 전신 한 명을 그린다. 머리카락·앞머리·묶음·머리 장식은 전혀 없는 매끈한 두피다. 얼굴·눈·코·입·귀는 남긴다. 대머리용 모자나 피부색 머리카락을 그리지 않는다. 주 기준은 두 번째 첨부의 공통 선수다. 뒤의 기존 자세 그림은 동작만 참고하며 체형·머리 크기를 복사하지 않는다. 1024×1024 전체 캔버스, 오른쪽을 보는 옆모습, 전신과 사방 64픽셀 이상 여백, 순백 불투명 배경. 몸 둘레의 선·피부·유니폼 색은 깨끗하게 보존하고 투명 배경 효과·색 점·후광·격자무늬는 넣지 않는다. 머리·손발이 캔버스에 닿지 않는다. 인물 경계 상자 높이를 맞추지 말고 굽힌 자세에도 같은 뼈 길이를 쓴다. 네트 앞 동작은 몸을 곧게 세우며 팔을 네트 아래·앞으로 휘두르지 않는다. 팔을 내리고 편한 대기로 복귀 마지막 첨부는 직전 동작이다. 같은 인물 크기와 이동 궤적을 유지해 그 다음 순간을 그린다. 동료는 그리지 않고 상대 손이 닿을 지점만 생각해 한 명만 그린다.\n한 손 하이파이브를 유지한다. 직전 자세에서 내려둔 반대 팔은 올리거나 뻗지 않는다. 양팔 만세·자기 두 손 맞대기는 틀린 동작이다. 맨팔 한쪽 손만 상대방을 향하고, 흰 팔꿈치 보호대가 있는 카메라 가까운 팔과 손은 계속 몸 옆 아래에 둔다."
+    }
+  }
+}

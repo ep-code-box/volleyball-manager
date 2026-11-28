@@ -1,0 +1,170 @@
+{
+  "note": "생성 원화의 부착 시험. 몸체 원본은 변형하지 않으며 게임 적용·승인 없음. 뒤 부품의 불필요한 덮개는 몸체 뒤에서 가려지는지 검토한다.",
+  "frames": [
+    {
+      "file": "candidates/body/HIFIVE0.png",
+      "label": "01 · HIFIVE0",
+      "time": -0.32
+    },
+    {
+      "file": "candidates/inbetween/IB_HIFIVE0__HIFIVE1_1of2.png",
+      "label": "02 · 중간",
+      "time": -0.273333
+    },
+    {
+      "file": "candidates/inbetween/IB_HIFIVE0__HIFIVE1_2of2.png",
+      "label": "03 · 중간",
+      "time": -0.226667
+    },
+    {
+      "file": "candidates/body/HIFIVE1.png",
+      "label": "04 · HIFIVE1",
+      "time": -0.18
+    },
+    {
+      "file": "candidates/inbetween/IB_HIFIVE1__HIFIVE2_1of2.png",
+      "label": "05 · 수정 필요",
+      "time": -0.143333,
+      "review_issue": "손이 시작보다 뒤로 물러남"
+    },
+    {
+      "file": "candidates/inbetween/IB_HIFIVE1__HIFIVE2_2of2.png",
+      "label": "06 · 수정 필요",
+      "time": -0.106667,
+      "review_issue": "팔꿈치가 다시 굽어 손 궤적 역행"
+    },
+    {
+      "file": "candidates/body/HIFIVE2.png",
+      "label": "07 · HIFIVE2",
+      "time": -0.07
+    },
+    {
+      "file": "candidates/body/HIFIVE3.png",
+      "label": "08 · HIFIVE3",
+      "time": 0
+    },
+    {
+      "file": "candidates/inbetween/IB_HIFIVE3__HIFIVE4_2of2.png",
+      "label": "09 · 수정 필요",
+      "time": 0.08,
+      "review_issue": "기준 복귀 자세보다 먼저 더 굽는 역행"
+    },
+    {
+      "file": "candidates/body/HIFIVE4.png",
+      "label": "10 · HIFIVE4",
+      "time": 0.12
+    },
+    {
+      "file": "candidates/inbetween/IB_HIFIVE4__HIFIVE5_1of2.png",
+      "label": "11 · 수정 필요",
+      "time": 0.196667,
+      "review_issue": "움직이는 팔에 반대 팔의 흰 장비가 생김"
+    },
+    {
+      "file": "candidates/inbetween/IB_HIFIVE4__HIFIVE5_2of2.png",
+      "label": "12 · 수정 필요",
+      "time": 0.273333,
+      "review_issue": "팔 내리기 대신 손이 다시 올라가며 장비 위치 변경"
+    },
+    {
+      "file": "candidates/body/HIFIVE5.png",
+      "label": "13 · HIFIVE5",
+      "time": 0.35
+    }
+  ],
+  "source_folder": "art/attachment_trial_20261128",
+  "front": {
+    "file": "candidates/hair/h2/side_level/front_rest.png",
+    "pivot": [
+      550,
+      635
+    ],
+    "scale": 0.214
+  },
+  "back": {
+    "file": "candidates/hair/h2/side_level/back_rest.png",
+    "pivot": [
+      725,
+      715
+    ],
+    "scale": 0.206
+  },
+  "normal_durations_ms": [
+    50,
+    40,
+    50,
+    40,
+    30,
+    40,
+    70,
+    80,
+    40,
+    80,
+    70,
+    80,
+    150
+  ],
+  "slow_durations_ms": [
+    190,
+    180,
+    190,
+    150,
+    140,
+    150,
+    280,
+    320,
+    160,
+    310,
+    300,
+    310,
+    600
+  ],
+  "source_sha256": {
+    "candidates/hair/h2/side_level/front_rest.png": "65eaecb07ef089f81869b55bc6790ef4c84aecc0e9f21138a2e016417f0bb06c",
+    "candidates/hair/h2/side_level/back_rest.png": "d1f666ea08dd7f167433a1b2ff90de37d329ac80be2f72c7b6449d65f43de257",
+    "candidates/body/HIFIVE0.png": "1872382f92826bbd6eaaab43eed9ffcce7bc03a66bcc3e028ca536f4dd14ad82",
+    "candidates/inbetween/IB_HIFIVE0__HIFIVE1_1of2.png": "815300ac3ecabfd2ad082d8a4c86d6a93a61866797f7a92ba3b62bc607226acf",
+    "candidates/inbetween/IB_HIFIVE0__HIFIVE1_2of2.png": "a4f10d3e035f54c20b11a98011de5930af5085c277cf29281cfdd316cdca1c30",
+    "candidates/body/HIFIVE1.png": "7c49e1f75c751d8bdfd42fb7c5e6623598253c43b19ed6809193ee87165e6b8e",
+    "candidates/inbetween/IB_HIFIVE1__HIFIVE2_1of2.png": "15365b8466aaf18303d12b41f261276e6b27416ab6df6e3021c795268a5634e7",
+    "candidates/inbetween/IB_HIFIVE1__HIFIVE2_2of2.png": "de261d82087a5fafba1a8bd07ca0cdcd4a8b59234fedbcb30d381d0e374f45fc",
+    "candidates/body/HIFIVE2.png": "890d4e46e64772d4bc27d87a65aed790000314dbbbc08dabd72bdf34ed721225",
+    "candidates/body/HIFIVE3.png": "27aba0d11bdf6434a4ffdf4b71cbe3d47d6216a9a9e939de6858213fd31b1c85",
+    "candidates/inbetween/IB_HIFIVE3__HIFIVE4_2of2.png": "bc9d6aa4578ad3f8b29d77d85ddb2ed8005c4509c593e38f7a5982edf2b61575",
+    "candidates/body/HIFIVE4.png": "d7133651c5c6c91371cab81047ddee9fd63b2503560efee2f62cffe68b34b9f0",
+    "candidates/inbetween/IB_HIFIVE4__HIFIVE5_1of2.png": "6f885d3f3e4d7fd61290b65c21085fd6979693a3c468e77dca0e2b89bcc1de9e",
+    "candidates/inbetween/IB_HIFIVE4__HIFIVE5_2of2.png": "180547be1ac5bd34f76c226b0d3c0fd53f774e78d20d4b19da019cc0bdfa9016",
+    "candidates/body/HIFIVE5.png": "941d86fea19b0d0493847be796f856f510520d23289345cf1191a499d81a8fca"
+  },
+  "head_anchor_rule": {
+    "roi": [
+      470,
+      0,
+      730,
+      195
+    ],
+    "top_band": 10,
+    "offset_from_crown": [
+      -19,
+      89
+    ]
+  },
+  "selected_for_game": false,
+  "preview_folder": "gfx/attachment_hifive_20261128",
+  "title": "하이파이브 전체 · 문제 구간 검토",
+  "pair_trial": {
+    "scale": 0.25,
+    "root_pivot": [
+      613,
+      1187
+    ],
+    "palm_contact": [
+      1006,
+      110
+    ],
+    "left_root_x": 150,
+    "ground": 330,
+    "contact_index": 7
+  },
+  "review_passed": false
+}

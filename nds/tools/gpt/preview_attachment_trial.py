@@ -30,8 +30,10 @@ def main():
         parts[layer] = im.resize((round(im.width*part['scale']), round(im.height*part['scale'])), Image.Resampling.LANCZOS)
     rule = recipe['head_anchor_rule']
     font = ImageFont.truetype('/System/Library/Fonts/AppleSDGothicNeo.ttc', 20)
-    sheet = Image.new('RGB', (len(recipe['frames'])*320, 400), 'white')
-    animation, measured = [], []
+    columns = min(4, len(recipe['frames']))
+    rows = (len(recipe['frames'])+columns-1)//columns
+    sheet = Image.new('RGB', (columns*320, rows*360+40), 'white')
+    animation, measured, characters = [], [], []
     for i, source in enumerate(recipe['frames']):
         body = Image.open(folder/source['file']).convert('RGBA')
         rgb = np.asarray(body)[..., :3]
@@ -52,7 +54,7 @@ def main():
         top = int(sy.min())
         crown_x = float(np.median(xx[skin & (yy < top+rule['top_band'])]))
         anchor = [crown_x+rule['offset_from_crown'][0], top+rule['offset_from_crown'][1]]
-        canvas = Image.new('RGBA', body.size, 'white')
+        canvas = Image.new('RGBA', body.size, (0, 0, 0, 0))
 
         def attach(layer):
             part = recipe[layer]
@@ -62,22 +64,50 @@ def main():
         attach('back')
         canvas.alpha_composite(body)
         attach('front')
+        characters.append(canvas.copy())
         # 이 구간의 팔은 머리와 겹치지 않는다. 다른 동작의 팔 가림을 검증한 결과가 아니다.
-        canvas = canvas.convert('RGB')
+        background = Image.new('RGBA', body.size, 'white')
+        background.alpha_composite(canvas)
+        canvas = background.convert('RGB')
         canvas.save(output/f'frame_{i}.png')
-        sheet.paste(canvas.resize((320, 320), Image.Resampling.LANCZOS), (i*320, 40))
-        ImageDraw.Draw(sheet).text((i*320+15, 12), source['label'], font=font, fill='black')
+        x, y = i % columns*320, i//columns*360
+        sheet.paste(canvas.resize((320, 320), Image.Resampling.LANCZOS), (x, y+40))
+        ImageDraw.Draw(sheet).text((x+15, y+12), source['label'], font=font, fill='black')
         canvas.crop((440, 25, 760, 270)).resize((640, 490)).save(output/f'head_{i}.png')
         frame = Image.new('RGB', (512, 552), 'white')
         frame.paste(canvas.resize((512, 512), Image.Resampling.LANCZOS), (0, 40))
-        ImageDraw.Draw(frame).text((12, 10), '하이파이브 팔 뻗기 · 부착 시험', font=font, fill='black')
+        ImageDraw.Draw(frame).text((12, 10), recipe.get('title', '하이파이브 팔 뻗기 · 부착 시험'), font=font, fill='black')
         animation.append(frame)
         measured.append({'source': source['file'], 'head_anchor': anchor})
-    ImageDraw.Draw(sheet).text((15, 370), '공통 머리 부품 재사용 · 게임 적용 전 조립 미리보기', font=font, fill='black')
+    ImageDraw.Draw(sheet).text((15, rows*360+10), '공통 머리 부품 재사용 · 게임 적용 전 조립 미리보기', font=font, fill='black')
     sheet.save(output/'comparison.png')
     for speed in ['normal', 'slow']:
         animation[0].save(output/f'reach_{speed}.gif', save_all=True, append_images=animation[1:],
                           duration=recipe[f'{speed}_durations_ms'], disposal=2)
+    if recipe.get('pair_trial'):
+        pair = recipe['pair_trial']
+        q = pair['scale']
+        root_x, root_y = pair['root_pivot']
+        palm_x, _ = pair['palm_contact']
+        contact_index = pair['contact_index']
+        left_root = pair['left_root_x']
+        right_root = left_root+2*(palm_x-root_x)*q
+        pair_frames = []
+        for i, character in enumerate(characters):
+            # 한 명이 손을 들고 기다리고, 다른 한 명이 팔을 뻗는 역할을 구분한다.
+            partner = characters[contact_index if i <= contact_index else i]
+            left = character.resize((round(character.width*q), round(character.height*q)), Image.Resampling.LANCZOS)
+            right = partner.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            right = right.resize((round(right.width*q), round(right.height*q)), Image.Resampling.LANCZOS)
+            stage = Image.new('RGBA', (500, 380), 'white')
+            y = round(pair['ground']-root_y*q)
+            stage.alpha_composite(left, (round(left_root-root_x*q), y))
+            stage.alpha_composite(right, (round(right_root-(partner.width-1-root_x)*q), y))
+            ImageDraw.Draw(stage).text((10, 10), '두 선수 손 위치 · 조립 시험', font=font, fill='black')
+            pair_frames.append(stage.convert('RGB'))
+        pair_frames[contact_index].save(output/'pair_contact.png')
+        pair_frames[0].save(output/'pair_slow.gif', save_all=True, append_images=pair_frames[1:],
+                            duration=recipe['slow_durations_ms'], disposal=2)
     (output/'measured_trial.json').write_text(json.dumps({'selected_for_game': False, 'frames': measured,
         'note': '정수리 피부 검출은 이 시험 원화에 맞춘 검토 보조값이다. 게임 부착 좌표 자동 확정 아님.'}, ensure_ascii=False, indent=2)+'\n')
     print(f'조립 시험 {len(animation)}장 저장: {output}')

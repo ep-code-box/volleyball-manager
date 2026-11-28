@@ -1,0 +1,150 @@
+{
+  "selected_for_game": false,
+  "review_passed": false,
+  "note": "검토 보조 관절 추정치. 측정 오차가 있으며 몸 비율·손 궤적·반대 팔·장비의 일관성은 육안 검사도 필요하다.",
+  "frames": [
+    {
+      "file": "candidates/body/HIFIVE0.png",
+      "sha256": "1872382f92826bbd6eaaab43eed9ffcce7bc03a66bcc3e028ca536f4dd14ad82",
+      "elbow_degrees": 90.5,
+      "wrist": [
+        825.0000000000001,
+        173.0
+      ],
+      "issue": null,
+      "status": "미확정 후보"
+    },
+    {
+      "file": "candidates/inbetween/IB_HIFIVE0__HIFIVE1_1of2.png",
+      "sha256": "815300ac3ecabfd2ad082d8a4c86d6a93a61866797f7a92ba3b62bc607226acf",
+      "elbow_degrees": 121.3,
+      "wrist": [
+        910.0,
+        207.0
+      ],
+      "issue": null,
+      "status": "미확정 후보"
+    },
+    {
+      "file": "candidates/inbetween/IB_HIFIVE0__HIFIVE1_2of2.png",
+      "sha256": "a4f10d3e035f54c20b11a98011de5930af5085c277cf29281cfdd316cdca1c30",
+      "elbow_degrees": 135.9,
+      "wrist": [
+        920.0,
+        187.0
+      ],
+      "issue": null,
+      "status": "미확정 후보"
+    },
+    {
+      "file": "candidates/body/HIFIVE1.png",
+      "sha256": "7c49e1f75c751d8bdfd42fb7c5e6623598253c43b19ed6809193ee87165e6b8e",
+      "elbow_degrees": 167.5,
+      "wrist": [
+        963.0,
+        183.00000000000003
+      ],
+      "issue": null,
+      "status": "미확정 후보"
+    },
+    {
+      "file": "candidates/inbetween/IB_HIFIVE1__HIFIVE2_1of2.png",
+      "sha256": "15365b8466aaf18303d12b41f261276e6b27416ab6df6e3021c795268a5634e7",
+      "elbow_degrees": 158.5,
+      "wrist": [
+        911.0,
+        171.0
+      ],
+      "issue": "손이 시작보다 뒤로 물러남",
+      "status": "수정 필요"
+    },
+    {
+      "file": "candidates/inbetween/IB_HIFIVE1__HIFIVE2_2of2.png",
+      "sha256": "de261d82087a5fafba1a8bd07ca0cdcd4a8b59234fedbcb30d381d0e374f45fc",
+      "elbow_degrees": 137.3,
+      "wrist": [
+        924.0,
+        194.00000000000003
+      ],
+      "issue": "팔꿈치가 다시 굽어 손 궤적 역행",
+      "status": "수정 필요"
+    },
+    {
+      "file": "candidates/body/HIFIVE2.png",
+      "sha256": "890d4e46e64772d4bc27d87a65aed790000314dbbbc08dabd72bdf34ed721225",
+      "elbow_degrees": 163.0,
+      "wrist": [
+        956.0,
+        141.0
+      ],
+      "issue": null,
+      "status": "미확정 후보"
+    },
+    {
+      "file": "candidates/body/HIFIVE3.png",
+      "sha256": "27aba0d11bdf6434a4ffdf4b71cbe3d47d6216a9a9e939de6858213fd31b1c85",
+      "elbow_degrees": 162.9,
+      "wrist": [
+        951.0,
+        144.0
+      ],
+      "issue": null,
+      "status": "미확정 후보"
+    },
+    {
+      "file": "candidates/inbetween/IB_HIFIVE3__HIFIVE4_2of2.png",
+      "sha256": "bc9d6aa4578ad3f8b29d77d85ddb2ed8005c4509c593e38f7a5982edf2b61575",
+      "elbow_degrees": 121.3,
+      "wrist": [
+        906.0,
+        176.0
+      ],
+      "issue": "기준 복귀 자세보다 먼저 더 굽는 역행",
+      "status": "수정 필요"
+    },
+    {
+      "file": "candidates/body/HIFIVE4.png",
+      "sha256": "d7133651c5c6c91371cab81047ddee9fd63b2503560efee2f62cffe68b34b9f0",
+      "elbow_degrees": 136.7,
+      "wrist": [
+        932.0,
+        173.0
+      ],
+      "issue": null,
+      "status": "미확정 후보"
+    },
+    {
+      "file": "candidates/inbetween/IB_HIFIVE4__HIFIVE5_1of2.png",
+      "sha256": "6f885d3f3e4d7fd61290b65c21085fd6979693a3c468e77dca0e2b89bcc1de9e",
+      "elbow_degrees": 128.5,
+      "wrist": [
+        913.9999999999999,
+        198.0
+      ],
+      "issue": "움직이는 팔에 반대 팔의 흰 장비가 생김",
+      "status": "수정 필요"
+    },
+    {
+      "file": "candidates/inbetween/IB_HIFIVE4__HIFIVE5_2of2.png",
+      "sha256": "180547be1ac5bd34f76c226b0d3c0fd53f774e78d20d4b19da019cc0bdfa9016",
+      "elbow_degrees": 124.5,
+      "wrist": [
+        905.0,
+        162.0
+      ],
+      "issue": "팔 내리기 대신 손이 다시 올라가며 장비 위치 변경",
+      "status": "수정 필요"
+    },
+    {
+      "file": "candidates/body/HIFIVE5.png",
+      "sha256": "941d86fea19b0d0493847be796f856f510520d23289345cf1191a499d81a8fca",
+      "elbow_degrees": 171.2,
+      "wrist": [
+        723.0,
+        592.0
+      ],
+      "issue": null,
+      "status": "미확정 후보"
+    }
+  ]
+}
