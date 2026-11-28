@@ -9,3 +9,6 @@
 // dim: 밝기 퍼센트 (100 = 그대로, 말하지 않는 사람은 50)
 void portrait_pal(int id, int base, int dim);
 void portrait_blit(Canvas *c, int id, int x, int y, int base, bool lit);
+
+// 기존 초상을 균등 비율의 지정 영역에 표시한다.
+void portrait_blit_rect(Canvas *c, int id, int x, int y, int w, int h, int base, bool lit);

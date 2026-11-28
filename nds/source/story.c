@@ -1,7 +1,7 @@
 // 스토리 모드
 //  타이틀 → 대사 장면(story/ep1.txt 를 mkstory.py 로 바꾼 명령을 차례로 실행)
 //  → 주간 허브(훈련 · 면담 · 상대 분석 · 다음 주) → 경기 → 결과에 따라 갈라지는 장면
-// 위 화면: 무대(배경 + 인물 스프라이트, view.c) / 아래 화면: 대사 창·선택지·메뉴
+// 위 화면: 대사 무대 또는 관리 상황판 / 아래 화면: 대사 창·선택지·메뉴
 #include <nds.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,8 +21,6 @@ enum { MODE_TITLE, MODE_SCENE, MODE_HUB, MODE_TRAIN, MODE_TRESULT, MODE_TALKPICK
 static const char *const TR_NAME[NTRAIN] = {"리시브·수비", "서브", "공격", "블로킹", "세트 플레이", "체력·점프", "휴식"};
 static const int8_t TR_ATTR[NTRAIN][2] = {{A_RECEIVE, A_DIG}, {A_SERVE_POWER, A_SERVE_CTRL}, {A_SPIKE, A_TECHNIQUE},
                                            {A_BLOCK, A_READ}, {A_SETTING, A_IQ}, {A_STAMINA, A_JUMP}, {-1, -1}};
-static const uint8_t TR_FRAME[NTRAIN][2] = {{FR_PASS0, FR_PASS1}, {FR_FTOSS, FR_FHIT}, {FR_BACKSWING, FR_HIT},
-                                            {FR_BLOCKREADY, FR_BLOCK0}, {FR_SET0, FR_SET1}, {FR_RUN0, FR_RUN2}, {FR_IDLE0, FR_IDLE1}};
 static const char *const INT_NAME[3] = {"가볍게", "보통", "강하게"};
 static const char *const ATTR_NAME[A_COUNT] = {"서브파워", "서브정확", "리시브", "토스", "스파이크", "테크닉", "블로킹", "리딩",
                                                "디그", "점프", "스피드", "체력", "판단", "클러치", "안정성", "무회전"};
@@ -320,19 +318,23 @@ static void advance(void) {
 }
 
 // ─────────────────────────────── 허브
-static const int HUB_SHOW[3] = {0, 1, 3};   // 허브 무대에 서는 선수 (은비·민서·세아)
-
-static void hub_stage(void) {
+// 관리 화면은 기존 얼굴만 쓰고 전신 스프라이트는 세우지 않는다.
+static void management_stage(int pi) {
     view_stage_bg(BG_GYM);
     view_stage_hide(-1);
-    view_stage_actor(0, STAGE_COACH, 0, FR_IDLE0, FR_IDLE1, 44, 1.9f, false, true);
-    for (int i = 0; i < 3; i++)
-        view_stage_actor(1 + i, 0, HUB_SHOW[i], FR_READY0, FR_READY1, 120 + i * 46, 1.7f, true, true);
+    int pc=portrait_for_name(S.ours.roster[pi].name);
+    if (pc >= 0) view_stage_portrait_rect(0,PORTRAIT_OF[pc][PE_NEUTRAL],true,8,30,72,88);
+}
+
+static void hub_stage(void) {
+    management_stage(S.row_sel);
+    dirty = true;
 }
 
 static void enter_hub(void) {
     if (S.week > S.weeks) { scene_at(S.hub_target); return; }
     S.mode = MODE_HUB;
+    S.hub_row_on = true;
     S.text = 0;
     S.choice_on = false;
     stage_enter(BG_GYM);
@@ -341,11 +343,7 @@ static void enter_hub(void) {
 }
 
 static void train_stage(void) {
-    view_stage_hide(-1);
-    view_stage_actor(0, STAGE_COACH, 0, FR_IDLE0, FR_IDLE1, 40, 1.9f, false, true);
-    const uint8_t *f = TR_FRAME[S.tr_menu];
-    static const int WHO[NTRAIN][3] = {{6, 4, 1}, {1, 3, 0}, {3, 1, 4}, {2, 5, 3}, {0, 1, 2}, {1, 3, 2}, {0, 6, 3}};
-    for (int i = 0; i < 3; i++) view_stage_actor(1 + i, 0, WHO[S.tr_menu][i], f[0], f[1], 116 + i * 48, 1.7f, false, true);
+    management_stage(S.row_sel);
 }
 
 static void do_training(void) {
@@ -563,17 +561,19 @@ void story_update(uint32_t down, uint32_t held, int tx, int ty, bool touched, fl
         return;
     case MODE_HUB: {
         int pick = -1;
-        if (down & KEY_LEFT) S.hub_sel = (S.hub_sel + 4) % 5;
-        if (down & KEY_RIGHT) S.hub_sel = (S.hub_sel + 1) % 5;
+        if (down & KEY_LEFT) { if (!S.hub_row_on) S.hub_sel = (S.hub_sel + 4) % 5; S.hub_row_on = false; }
+        if (down & KEY_RIGHT) { if (!S.hub_row_on) S.hub_sel = (S.hub_sel + 1) % 5; S.hub_row_on = false; }
         if (down & (KEY_UP | KEY_DOWN)) {
             S.hub_row_on = true;
             S.row_sel = (S.row_sel + 7 + ((down & KEY_DOWN) ? 1 : -1)) % 7;
+            hub_stage();
         }
-        if (down & (KEY_Y | KEY_X)) { open_profile(S.row_sel); return; }
+        if (down & KEY_B) S.hub_row_on = !S.hub_row_on;
+        if ((down & (KEY_Y | KEY_X)) || ((down & KEY_A) && S.hub_row_on)) { open_profile(S.row_sel); return; }
         if (down & KEY_A) pick = S.hub_sel;
-        if (touched && ty >= 29 && ty < 29 + 7 * 18) { open_profile((ty - 29) / 18); return; }
+        if (touched && ty >= 29 && ty < 29 + 7 * 18) { S.row_sel=(ty-29)/18; S.hub_row_on=true; open_profile(S.row_sel); return; }
         if (touched && ty >= BAR_Y)
-            for (int i = 0; i < 5; i++) if (hit(tx, ty, bar_x(i, 5), BAR_Y, bar_w(5), BAR_H)) pick = S.hub_sel = i;
+            for (int i = 0; i < 5; i++) if (hit(tx, ty, bar_x(i, 5), BAR_Y, bar_w(5), BAR_H)) { S.hub_row_on=false; pick = S.hub_sel = i; }
         if (pick == 0) {
             if (S.trained) toast("이번 주 훈련은 끝났다");
             else { S.mode = MODE_TRAIN; S.tr_menu = 0; S.tr_int = 1; train_stage(); }
@@ -602,7 +602,7 @@ void story_update(uint32_t down, uint32_t held, int tx, int ty, bool touched, fl
             else if (hit(tx, ty, bar_x(2, 3), BAR_Y, bar_w(3), BAR_H)) close = true;
         }
         if (d) { S.prof_i = (S.prof_i + n + d) % n; profile_stage(); }
-        else if (close) { S.mode = MODE_HUB; hub_stage(); }
+        else if (close) { S.row_sel=S.prof_i; S.hub_row_on=true; S.mode = MODE_HUB; hub_stage(); }
         return;
     }
     case MODE_INDIV_WHO: {
@@ -949,7 +949,9 @@ static void draw_indiv_who(Canvas *c) {
         snprintf(b, sizeof(b), "%d", player_ovr(p));
         cv_text(c, &FONT_REG, 98, y, b, i == S.ind_pi ? C_BLACK : C_GOLD, 0);
         bar(c, 130, y + 5, 58, (p->confidence + 1) / 2, p->confidence < -0.15f ? C_RED : C_GREEN);
-        bar(c, 196, y + 5, 54, p->fatigue / 60.0f, p->fatigue > 40 ? C_RED : C_GOLD_D);
+        bar(c, 192, y + 5, 22, p->fatigue / 80.0f, p->fatigue > 40 ? C_RED : C_GOLD_D);
+        cv_frame(c,218,y-1,32,15,C_BTN_LINE);
+        cv_text(c,&FONT_COND,221,y+1,"보기",C_GOLD,0);
     }
     button(c, bar_x(0, 2), BAR_Y, bar_w(2), BAR_H, "뒤로 (B)", false, false);
     button(c, bar_x(1, 2), BAR_Y, bar_w(2), BAR_H, "이 선수 (A)", true, false);
@@ -1084,8 +1086,8 @@ static void draw_hub(Canvas *c) {
     cv_text(c, &FONT_COND, 6, 18, "선수", C_DIM, 0);
     cv_text(c, &FONT_COND, 96, 18, "능력", C_DIM, 0);
     cv_text(c, &FONT_COND, 130, 18, "자신감", C_DIM, 0);
-    cv_text(c, &FONT_COND, 196, 18, "피로", C_DIM, 0);
-    cv_text(c, &FONT_COND, 216, 18, "프로필", C_GOLD_D, 0);
+    cv_text(c, &FONT_COND, 190, 18, "피로", C_DIM, 0);
+    cv_text(c, &FONT_COND, 222, 18, "상세", C_GOLD_D, 0);
     for (int i = 0; i < 7; i++) {
         const Player *p = &S.ours.roster[i];
         int y = 31 + i * 18;
@@ -1098,12 +1100,15 @@ static void draw_hub(Canvas *c) {
         snprintf(b, sizeof(b), "%d", player_ovr(p));
         cv_text(c, &FONT_REG, 98, y, b, C_GOLD, 0);
         bar(c, 130, y + 5, 58, (p->confidence + 1) / 2, p->confidence < -0.15f ? C_RED : C_GREEN);
-        bar(c, 196, y + 5, 54, p->fatigue / 60.0f, p->fatigue > 40 ? C_RED : C_GOLD_D);
+        bar(c, 192, y + 5, 22, p->fatigue / 80.0f, p->fatigue > 40 ? C_RED : C_GOLD_D);
+        cv_frame(c,218,y-1,32,15,C_BTN_LINE);
+        cv_text(c,&FONT_COND,221,y+1,"보기",C_GOLD,0);
     }
+    cv_text(c,&FONT_COND,6,156,S.hub_row_on?"A 능력치 보기 · 좌우 메뉴":"A 메뉴 실행 · 상하 선수",C_GOLD,244);
     const char *L[5] = {S.trained ? "훈련 완료" : "팀 훈련", S.indiv_done ? "지도 완료" : "개별 지도", S.talked ? "면담 완료" : "면담",
                         S.analyzed ? "분석 완료" : "상대 분석", S.week >= S.weeks ? "경기로" : "다음 주"};
     bool done[5] = {S.trained, S.indiv_done, S.talked, S.analyzed, false};
-    for (int i = 0; i < 5; i++) button(c, bar_x(i, 5), BAR_Y, bar_w(5), BAR_H, L[i], i == S.hub_sel, done[i]);
+    for (int i = 0; i < 5; i++) button(c, bar_x(i, 5), BAR_Y, bar_w(5), BAR_H, L[i], !S.hub_row_on && i == S.hub_sel, done[i]);
 }
 
 static void draw_train(Canvas *c) {
@@ -1221,7 +1226,84 @@ void story_draw_sub(Canvas *c) {
     }
 }
 
+// 같은 역할의 선수끼리 비교한다. 공격은 양쪽 공격수, 수비는 리시브 담당,
+// 블로킹은 미들 평균이다. 역할이 없는 팀만 전체 평균으로 대신한다.
+static int team_metric(const Team *team, int kind) {
+    int sum=0,n=0;
+    int attr=kind==0?A_SPIKE:kind==1?A_RECEIVE:A_BLOCK;
+    for (int i=0;i<team->n;i++) {
+        int pos=team->roster[i].pos;
+        bool use=kind==0?(pos==POS_OH || pos==POS_OP):kind==1?(pos==POS_OH || pos==POS_L):pos==POS_MB;
+        if (use) { sum+=team->roster[i].a[attr];n++; }
+    }
+    if (!n) for (int i=0;i<team->n;i++) { sum+=team->roster[i].a[attr];n++; }
+    return n?sum/n:0;
+}
+
+static void draw_management_top(Canvas *c) {
+    char b[96];
+    const Player *p=&S.ours.roster[S.row_sel];
+    cv_clear(c,C_HUD);
+    // 작은 초상은 아래 배경 층에 있다. 이 부분만 투명하게 비워 둔다.
+    if (portrait_for_name(p->name)>=0) cv_rect(c,8,30,72,88,C_CLEAR);
+    cv_rect(c,0,0,256,23,C_BTN);
+    cv_rect(c,0,22,256,1,C_GOLD_D);
+    snprintf(b,sizeof(b),"훈련 캠프 %d/%d주",S.week,S.weeks);
+    cv_text(c,&FONT_COND,6,6,b,C_GOLD,140);
+    snprintf(b,sizeof(b),"경기까지 %d주",maxi(0,S.weeks-S.week+1));
+    cv_text(c,&FONT_COND,163,6,b,C_DIM,90);
+    cv_text(c,&FONT_REG,8,124,p->name,C_WHITE,76);
+    snprintf(b,sizeof(b),"#%d · %s",p->num,p->pos==POS_S?"세터":p->pos==POS_L?"리베로":p->pos==POS_MB?"미들":"공격수");
+    cv_text(c,&FONT_COND,8,138,b,C_DIM,76);
+    if (S.mode==MODE_TRAIN) {
+        cv_text(c,&FONT_REG,89,32,TR_NAME[S.tr_menu],C_GOLD,161);
+        cv_text(c,&FONT_COND,89,55,"팀 전체 · 성장 대상",C_DIM,160);
+        if (S.tr_menu==6) {
+            cv_text(c,&FONT_REG,89,75,"피로 -25",C_GREEN,160);
+            cv_text(c,&FONT_COND,89,96,"자신감 조금 상승",C_WHITE,160);
+            cv_text(c,&FONT_COND,89,123,"성장 대신 회복",C_GOLD,160);
+        } else {
+            snprintf(b,sizeof(b),"%s · %s",ATTR_NAME[TR_ATTR[S.tr_menu][0]],ATTR_NAME[TR_ATTR[S.tr_menu][1]]);
+            cv_text(c,&FONT_COND,89,75,b,C_WHITE,160);
+            snprintf(b,sizeof(b),"강도 %s",INT_NAME[S.tr_int]);
+            cv_text(c,&FONT_REG,89,98,b,C_GOLD,160);
+            cv_text(c,&FONT_COND,89,121,"성과는 확률 · 피로 누적",C_DIM,160);
+        }
+    } else {
+        snprintf(b,sizeof(b),"다음 상대 · %s",S.opp.name);
+        cv_text(c,&FONT_COND,89,31,b,C_WHITE,162);
+        cv_text(c,&FONT_COND,89,51,"역할 평균",C_DIM,65);
+        cv_text(c,&FONT_COND,161,51,"우리",C_GOLD,0);
+        cv_text(c,&FONT_COND,216,51,"상대",C_DIM,0);
+        const char *label[3]={"공격","리시브","블로킹"};
+        for(int i=0;i<3;i++) {
+            int y=72+i*24;
+            cv_text(c,&FONT_COND,89,y,label[i],C_WHITE,65);
+            snprintf(b,sizeof(b),"%d",team_metric(&S.ours,i));
+            cv_text(c,&FONT_REG,163,y,b,C_GOLD,0);
+            snprintf(b,sizeof(b),"%d",team_metric(&S.opp,i));
+            cv_text(c,&FONT_REG,219,y,b,C_WHITE,0);
+        }
+    }
+    int fatigue=0,high=0;float confidence=0;
+    for(int i=0;i<S.ours.n;i++) {
+        fatigue+=S.ours.roster[i].fatigue;confidence+=S.ours.roster[i].confidence;
+        if(S.ours.roster[i].fatigue>S.ours.roster[high].fatigue)high=i;
+    }
+    int n=maxi(1,S.ours.n);
+    cv_rect(c,6,151,244,1,C_BTN_LINE);
+    snprintf(b,sizeof(b),"평균 피로 %d · 자신감 %s",fatigue/n,confidence/n<-.15f?"낮음":confidence/n>.15f?"높음":"보통");
+    cv_text(c,&FONT_COND,8,154,b,C_WHITE,240);
+    if(S.ours.roster[high].fatigue>40) {
+        snprintf(b,sizeof(b),"피로 주의 %s %d",S.ours.roster[high].name,S.ours.roster[high].fatigue);
+        cv_text(c,&FONT_COND,8,166,b,C_RED,240);
+    } else cv_text(c,&FONT_COND,8,166,"피로 높은 선수 없음",C_DIM,240);
+    snprintf(b,sizeof(b),"훈련 %s · 면담 %s · 분석 %s",S.trained?"완료":"미완",S.talked?"완료":"미완",S.analyzed?"완료":"미완");
+    cv_text(c,&FONT_COND,8,178,b,C_GOLD,240);
+}
+
 void story_draw_top(Canvas *hud) {
+    if (S.mode==MODE_HUB || S.mode==MODE_TRAIN || S.mode==MODE_ANALYSIS || S.mode==MODE_TALKPICK) { draw_management_top(hud); return; }
     if (S.mode == MODE_TITLE) {
         // 키 비주얼 위 하늘에 도트 로고 (tools/mklogo.py: 부제 리본 포함)
         for (int i = 0; i < LOGO_N; i++) BG_PALETTE[LOGO_PAL0 + i] = LOGO_PAL[i];

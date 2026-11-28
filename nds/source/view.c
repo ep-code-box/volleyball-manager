@@ -2365,6 +2365,7 @@ static Actor actors[STAGE_MAX];
 static int stage_bg = -1, stage_bg_drawn = -2;
 static int pt_id[2] = {-1, -1};
 static bool pt_lit[2];
+static int pt_rect[2][4] = {{6,4,PT_W,PT_H},{138,4,PT_W,PT_H}};
 static float stage_t;
 static Player coach_look, staff_look;
 
@@ -2415,7 +2416,15 @@ void view_stage_actor(int i, int team, int pi, int frame, int frame2, float x, f
         r3_pal_upload(pals, 32);
     }
 }
-void view_stage_portrait(int side, int id, bool lit) { if (side == 0 || side == 1) { pt_id[side] = id; pt_lit[side] = lit; } }
+void view_stage_portrait_rect(int side, int id, bool lit, int x, int y, int w, int h) {
+    if (side < 0 || side > 1) return;
+    int r[4] = {x,y,w,h};
+    if (memcmp(pt_rect[side],r,sizeof(r))) { memcpy(pt_rect[side],r,sizeof(r)); stage_bg_drawn = -2; }
+    pt_id[side]=id; pt_lit[side]=lit;
+}
+void view_stage_portrait(int side, int id, bool lit) {
+    view_stage_portrait_rect(side,id,lit,side==0?6:138,4,PT_W,PT_H);
+}
 void view_stage_hide(int i) {
     if (i < 0) { for (int k = 0; k < STAGE_MAX; k++) actors[k].on = false; pt_id[0] = pt_id[1] = -1; return; }
     if (i < STAGE_MAX) actors[i].on = false;
@@ -2491,11 +2500,11 @@ static void stage_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
     int sig = stage_bg | ((pt_id[0] + 1) << 4) | (pt_lit[0] << 10) | ((pt_id[1] + 1) << 11) | (pt_lit[1] << 17);
     if (sig != stage_bg_drawn) {   // 배경 + 얼굴 컷은 바뀔 때만 다시 그린다
         stage_background(crowd, stage_bg, pt_id[0] < 0 && pt_id[1] < 0);
-        static const int PX[2] = {6, 138}, BASE[2] = {PT_BASE0, PT_BASE1};
+        static const int BASE[2] = {PT_BASE0, PT_BASE1};
         for (int k = 0; k < 2; k++)
             if (pt_id[k] >= 0) {
                 portrait_pal(pt_id[k], BASE[k], pt_lit[k] ? 100 : 50);
-                portrait_blit(crowd, pt_id[k], PX[k], 4, BASE[k], pt_lit[k]);
+                portrait_blit_rect(crowd, pt_id[k], pt_rect[k][0], pt_rect[k][1], pt_rect[k][2], pt_rect[k][3], BASE[k], pt_lit[k]);
             }
         *crowd_dirty = true;
         stage_bg_drawn = sig;

@@ -41,3 +41,6 @@ void view_contact_stats2(float *dz, int *moving);   // 접촉 순간 깊이 어�
 
 bool view_replay_active(void);
 void view_replay_skip(void);
+
+// 관리 화면의 작은 기존 초상. 일반 대사 초상 배치와 독립적이다.
+void view_stage_portrait_rect(int side, int id, bool lit, int x, int y, int w, int h);
