@@ -197,14 +197,19 @@ static V3 proj(V3 p) {
 // 빠른 좌우 이동과 낮은 공을 놓치지 않도록 실제 화면 여백을 확인한다.
 static void camera_keep_ball(void) {
     float desired=0, desired_x=0, sx=0, sy=0;
-    bool track=phase==PH_PLAY || phase==PH_SETUP;
+    // 공을 들고 걷거나 드리블할 때는 몸통을 따라가는 중계 초점을 쓴다.
+    // 걷기 손 프레임의 교체와 바닥 드리블을 빠른 공으로 해석해 화면을 흔들지 않는다.
+    const PState *server=&ps[R.serving][R.server];
+    bool airborne_serve=phase==PH_SETUP && toss_t>=0 &&
+        (server->an==AN_SERVE_SPIKE || server->an==AN_SERVE_JF || server->an==AN_SERVE_FLOAT);
+    bool track=phase==PH_PLAY || airborne_serve;
     if(track) {
         V3 b=proj_base(ball);
         sx=SCR_CX+(b.x-pf.x)*zoom;
         sy=SCR_CY+(b.y-pf.y)*zoom;
         desired=sy-clampf(sy,44.0f,140.0f);
         // 배속에서도 화면에 보일 진행량을 미리 본다. 리플레이는 보간한 현재 공을 따른다.
-        float ahead=replay_on?0:minf(0.07f*speed,0.20f);
+        float ahead=replay_on || phase!=PH_PLAY ? 0:minf(0.07f*speed,0.20f);
         V3 next=proj_base(v3(ball.x+clampf(ball_v.x*ahead,-2,2),ball.y,
                              ball.z+clampf(ball_v.z*ahead,-2,2)));
         float lead=clampf((next.x-b.x)*zoom,-40,40);
@@ -1124,7 +1129,8 @@ static void update_setup(float dt) {
         float dir = fl ? -1.0f : 1.0f;
         ball=hand_world(svp,srv->pos,0,idf,dir);
         float dist = sqrtf((srv->pos.x - sp.x) * (srv->pos.x - sp.x) + (srv->pos.z - sp.z) * (srv->pos.z - sp.z));
-        if (phase_t > 0.5f && (dist < 0.25f || phase_t > 2.6f)) { toss_t = 0; srv->pos = sp; }
+        // 멀리 있어도 시간이 지났다고 서브 위치로 순간이동시키지 않는다.
+        if (phase_t > 0.5f && dist < 0.035f) { toss_t = 0; srv->pos = sp; }
         return;
     }
     // 서브 루틴(공 튕기기) → 토스 → 런업·점프

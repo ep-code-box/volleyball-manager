@@ -34,6 +34,19 @@ int main(void) {
     camera_guard_x=camera_guard_y=0;ball=v3(0,2,4.5f);focus=ball;ball_v=v3(1,0,0);speed=1;
     V3 f=proj_base(focus);pf=v2(f.x,f.y);camera_keep_ball();
     assert(camera_guard_x==0);
+    // 서브 이동·드리블에서는 손 프레임이나 공 높이가 바뀌어도 카메라가 따라 떨지 않는다.
+    phase=PH_SETUP;R.serving=0;R.server=0;ps[0][0].an=AN_NONE;
+    for(int routine=0;routine<2;routine++) {
+        toss_t=routine?0.2f:-1;zoom=2.8f;focus=v3(-7,1,1);cam_x=-3;
+        V3 f=proj_base(focus);V2 expected=v2(0,0);
+        for(int i=0;i<20;i++) {
+            pf=v2(f.x,f.y);camera_guard_x=14;camera_guard_y=-9;
+            ball=v3(-9+i*0.2f,i*0.25f,1);ball_v=v3(30,-20,0);
+            camera_keep_ball();
+            if(!i)expected=pf;
+            assert(absf(pf.x-expected.x)<0.00001f && absf(pf.y-expected.y)<0.00001f);
+        }
+    }
     printf("카메라 공의 가로·세로 여백 %d조건 통과: x=24~232, y=24~156\n",n);
     return 0;
 }

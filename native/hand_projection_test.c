@@ -51,6 +51,11 @@ int main(void) {
             assert((fl?-1.0f:1.0f)==dir);
         }
     }
+    // 서브 위치까지 오래 걸려도 남은 거리를 순간이동으로 건너뛰지 않는다.
+    phase=PH_SETUP;phase_t=3;R.serving=0;R.server=0;R.serve_pos=v3(-9,0,2);toss_t=-1;
+    M.teams[0].roster[0].height=180;ps[0][0]=(PState){.pos={-6,0,2},.jt=-1};
+    update_setup(1.0f/60);assert(toss_t<0 && ps[0][0].pos.x==-6);
+    ps[0][0].pos=R.serve_pos;update_setup(1.0f/60);assert(toss_t==0);
     printf("실제 화면 손·공 투영 %d조건 검증, 최대 오차 %.5f픽셀\n",n,worst);
     return 0;
 }
