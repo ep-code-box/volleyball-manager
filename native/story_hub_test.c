@@ -26,6 +26,12 @@ int main(void) {
     for(int i=0;i<100 && S.mode!=MODE_HUB;i++)key(S.choice_on?KEY_A:KEY_START);
     assert(S.mode==MODE_HUB && S.hub_row_on);
     capture("hub");
+    // 목록의 선택만 바꿔도 기본 상단의 감독·팀 상황판은 바뀌지 않는다.
+    uint8_t before[256*192*4],after[256*192*4];
+    host_top(before);key(KEY_DOWN);host_top(after);
+    assert(!memcmp(before,after,sizeof(before)));
+    key(KEY_UP);
+
     key(KEY_A);assert(S.mode==MODE_PROFILE && S.prof_i==S.row_sel);
     key(KEY_R);assert(S.prof_i==1);
     key(KEY_B);assert(S.mode==MODE_HUB && S.row_sel==1 && S.hub_row_on);

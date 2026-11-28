@@ -319,15 +319,14 @@ static void advance(void) {
 
 // ─────────────────────────────── 허브
 // 관리 화면은 기존 얼굴만 쓰고 전신 스프라이트는 세우지 않는다.
-static void management_stage(int pi) {
+static void management_stage(void) {
     view_stage_bg(BG_GYM);
     view_stage_hide(-1);
-    int pc=portrait_for_name(S.ours.roster[pi].name);
-    if (pc >= 0) view_stage_portrait_rect(0,PORTRAIT_OF[pc][PE_NEUTRAL],true,8,30,72,88);
+    view_stage_portrait_rect(0,PORTRAIT_OF[PTC_COACH][PE_NEUTRAL],true,6,25,104,126);
 }
 
 static void hub_stage(void) {
-    management_stage(S.row_sel);
+    management_stage();
     dirty = true;
 }
 
@@ -343,7 +342,7 @@ static void enter_hub(void) {
 }
 
 static void train_stage(void) {
-    management_stage(S.row_sel);
+    management_stage();
 }
 
 static void do_training(void) {
@@ -1242,47 +1241,45 @@ static int team_metric(const Team *team, int kind) {
 
 static void draw_management_top(Canvas *c) {
     char b[96];
-    const Player *p=&S.ours.roster[S.row_sel];
     cv_clear(c,C_HUD);
-    // 작은 초상은 아래 배경 층에 있다. 이 부분만 투명하게 비워 둔다.
-    if (portrait_for_name(p->name)>=0) cv_rect(c,8,30,72,88,C_CLEAR);
+    // 기본 관리 화면은 감독 상반신을 배경 층에 고정한다.
+    cv_rect(c,6,25,104,126,C_CLEAR);
     cv_rect(c,0,0,256,23,C_BTN);
     cv_rect(c,0,22,256,1,C_GOLD_D);
     snprintf(b,sizeof(b),"훈련 캠프 %d/%d주",S.week,S.weeks);
     cv_text(c,&FONT_COND,6,6,b,C_GOLD,140);
     snprintf(b,sizeof(b),"경기까지 %d주",maxi(0,S.weeks-S.week+1));
     cv_text(c,&FONT_COND,163,6,b,C_DIM,90);
-    cv_text(c,&FONT_REG,8,124,p->name,C_WHITE,76);
-    snprintf(b,sizeof(b),"#%d · %s",p->num,p->pos==POS_S?"세터":p->pos==POS_L?"리베로":p->pos==POS_MB?"미들":"공격수");
-    cv_text(c,&FONT_COND,8,138,b,C_DIM,76);
+    cv_rect(c,6,133,104,18,C_HUD);
+    cv_text(c,&FONT_COND,12,137,"감독 · 팀 관리",C_GOLD,96);
     if (S.mode==MODE_TRAIN) {
-        cv_text(c,&FONT_REG,89,32,TR_NAME[S.tr_menu],C_GOLD,161);
-        cv_text(c,&FONT_COND,89,55,"팀 전체 · 성장 대상",C_DIM,160);
+        cv_text(c,&FONT_REG,118,32,TR_NAME[S.tr_menu],C_GOLD,132);
+        cv_text(c,&FONT_COND,118,55,"팀 전체 · 성장 대상",C_DIM,132);
         if (S.tr_menu==6) {
-            cv_text(c,&FONT_REG,89,75,"피로 -25",C_GREEN,160);
-            cv_text(c,&FONT_COND,89,96,"자신감 조금 상승",C_WHITE,160);
-            cv_text(c,&FONT_COND,89,123,"성장 대신 회복",C_GOLD,160);
+            cv_text(c,&FONT_REG,118,75,"피로 -25",C_GREEN,132);
+            cv_text(c,&FONT_COND,118,96,"자신감 조금 상승",C_WHITE,132);
+            cv_text(c,&FONT_COND,118,123,"성장 대신 회복",C_GOLD,132);
         } else {
             snprintf(b,sizeof(b),"%s · %s",ATTR_NAME[TR_ATTR[S.tr_menu][0]],ATTR_NAME[TR_ATTR[S.tr_menu][1]]);
-            cv_text(c,&FONT_COND,89,75,b,C_WHITE,160);
+            cv_text(c,&FONT_COND,118,75,b,C_WHITE,132);
             snprintf(b,sizeof(b),"강도 %s",INT_NAME[S.tr_int]);
-            cv_text(c,&FONT_REG,89,98,b,C_GOLD,160);
-            cv_text(c,&FONT_COND,89,121,"성과는 확률 · 피로 누적",C_DIM,160);
+            cv_text(c,&FONT_REG,118,98,b,C_GOLD,132);
+            cv_text(c,&FONT_COND,118,121,"확률 성장 · 피로 누적",C_DIM,132);
         }
     } else {
-        snprintf(b,sizeof(b),"다음 상대 · %s",S.opp.name);
-        cv_text(c,&FONT_COND,89,31,b,C_WHITE,162);
-        cv_text(c,&FONT_COND,89,51,"역할 평균",C_DIM,65);
-        cv_text(c,&FONT_COND,161,51,"우리",C_GOLD,0);
-        cv_text(c,&FONT_COND,216,51,"상대",C_DIM,0);
+        cv_text(c,&FONT_COND,118,30,"다음 상대",C_DIM,132);
+        cv_text(c,&FONT_COND,118,44,S.opp.name,C_WHITE,132);
+        cv_text(c,&FONT_COND,118,65,"평균",C_DIM,54);
+        cv_text(c,&FONT_COND,181,65,"우리",C_GOLD,0);
+        cv_text(c,&FONT_COND,222,65,"상대",C_DIM,0);
         const char *label[3]={"공격","리시브","블로킹"};
         for(int i=0;i<3;i++) {
-            int y=72+i*24;
-            cv_text(c,&FONT_COND,89,y,label[i],C_WHITE,65);
+            int y=86+i*22;
+            cv_text(c,&FONT_COND,118,y,label[i],C_WHITE,54);
             snprintf(b,sizeof(b),"%d",team_metric(&S.ours,i));
-            cv_text(c,&FONT_REG,163,y,b,C_GOLD,0);
+            cv_text(c,&FONT_REG,183,y,b,C_GOLD,0);
             snprintf(b,sizeof(b),"%d",team_metric(&S.opp,i));
-            cv_text(c,&FONT_REG,219,y,b,C_WHITE,0);
+            cv_text(c,&FONT_REG,225,y,b,C_WHITE,0);
         }
     }
     int fatigue=0,high=0;float confidence=0;
