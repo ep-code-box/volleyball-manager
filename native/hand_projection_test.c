@@ -15,15 +15,34 @@ int main(void) {
         float err=maxf(dx,dy); if(err>worst)worst=err; assert(err<0.002f);n++;
     }
     // 방향 경계에서 속도가 조금 바뀌어도 걷기와 옆걸음을 번갈아 고르지 않는다.
-    phase=PH_AFTER; PState st={.vx=0.69f,.vz=1.0f,.dist=0.5f}; bool flip;
+    phase=PH_SETUP; R.serving=1; PState st={.vx=0.69f,.vz=1.0f,.dist=0.5f}; bool flip;
     int first=pick_frame(0,0,&st,&flip); st.vx=0.71f;
     assert(first==pick_frame(0,0,&st,&flip));
-    st.gait_side=true; st.vx=0.69f; first=pick_frame(0,0,&st,&flip); st.vx=0.71f;
+    // 같은 경기에서도 느린 자리 이동과 급한 수비 이동은 다르게 골라야 한다.
+    phase=PH_PLAY;bi=0;R.nbeats=1;R.beats[0].kind=BK_SET;R.beats[0].team=0;
+    int walks[]={FR_WALK0,FR_WALK1,FR_WALK2,FR_WALK3};
+    for(int k=0;k<4;k++) {
+        PState walk={.pos={-4,0,3},.vx=1,.vz=0.8f,.dist=0.22f*(k+0.1f),.jt=-1};
+        assert(pick_frame(0,0,&walk,&flip)==walks[k]);
+    }
+    PState wait={.pos={-4,0,3},.jt=-1};
+    assert(pick_frame(0,0,&wait,&flip)==FR_IDLE0);
+    R.beats[0].team=1;
+    assert(pick_frame(0,0,&wait,&flip)==FR_DIG0);
+    wait.pos.x=-0.9f;assert(pick_frame(0,0,&wait,&flip)==FR_BLOCKREADY);
+    wait.pos.x=-4;wait.an=AN_PASS;wait.at=-0.7f;
+    assert(pick_frame(0,0,&wait,&flip)==FR_DIG0);
+    wait.at=-0.18f;assert(pick_frame(0,0,&wait,&flip)==FR_DIG_MID1);
+    wait.at=0;assert(pick_frame(0,0,&wait,&flip)==FR_DIG1);
+    phase=PH_SETUP;wait.an=AN_NONE;R.serving=1;
+    assert(pick_frame(0,0,&wait,&flip)==FR_DIG0);
+    phase=PH_AFTER;assert(pick_frame(0,0,&wait,&flip)==FR_IDLE0);
+    phase=PH_SETUP;R.serving=1;st.gait_side=true; st.vx=0.69f; first=pick_frame(0,0,&st,&flip); st.vx=0.71f;
     assert(first==pick_frame(0,0,&st,&flip));
     // 새 중간 자세를 넣어도 접촉 시각의 그림과 손 계산이 모든 머리·방향에서 같아야 한다.
-    int animations[]={AN_PASS,AN_DIG,AN_DIVE,AN_SET,AN_JUMPSET,AN_BLOCK,AN_SPIKE,AN_QUICK};
+    int animations[]={AN_PASS,AN_DIG,AN_DIVE,AN_SET,AN_JUMPSET,AN_BLOCK,AN_SPIKE,AN_QUICK,AN_PASSSIDE,AN_PASSLOW,AN_PASSCHEST,AN_DIGKNEE,AN_DIGLOW,AN_DIGSIDE,AN_DIGHIGH};
     for(unsigned ai=0;ai<sizeof(animations)/sizeof(animations[0]);ai++) {
-        int an=animations[ai]; assert(ADEF[an].n>=6);
+        int an=animations[ai]; assert(ADEF[an].n>0); if(ai<8) assert(ADEF[an].n>=6);
         for(int k=1;k<ADEF[an].n;k++) assert(ADEF[an].k[k].t>ADEF[an].k[k-1].t);
         for(int hair=0;hair<SPR_SETS;hair++) for(int team=0;team<2;team++) for(int facing=0;facing<8;facing++) {
             Player pl={.height=180,.hair_style=hair}; PState pose={.an=an,.at=0,.facing=facing}; bool fl; float dir;

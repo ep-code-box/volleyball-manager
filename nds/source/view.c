@@ -76,7 +76,7 @@ enum {
 #define K(...) (const KF[]){__VA_ARGS__}
 #define AD(arr, end) {arr, sizeof(arr) / sizeof(KF), end}
 static const KF k_pass[] = {{-0.3f, FR_DIG0}, {-0.2f, FR_DIG_MID1}, {-0.07f, FR_DIG_MID2}, {0, FR_DIG1}, {0.12f, FR_DIG_FOLLOW}, {0.3f, FR_DIG_RECOVER}};
-static const KF k_passside[] = {{-0.3f, FR_PASSSIDE}, {0.05f, FR_PASS1}};
+static const KF k_passside[] = {{-0.4f, FR_DIG0}, {-0.3f, FR_PASSSIDE}, {0.05f, FR_PASS1}};
 static const KF k_overpass[] = {{-0.3f, FR_OVERPASS}};
 static const KF k_dig[] = {{-0.3f, FR_DIG0}, {-0.2f, FR_DIG_MID1}, {-0.07f, FR_DIG_MID2}, {-0.02f, FR_DIG1}, {0.12f, FR_DIG_FOLLOW}, {0.3f, FR_DIG_RECOVER}};
 static const KF k_dive[] = {{-0.35f, FR_DIVE0}, {-0.22f, FR_DIVE_PUSH}, {-0.13f, FR_DIVE_FLIGHT}, {-0.04f, FR_DIVE1}, {0.22f, FR_DIVE_LAND}, {0.48f, FR_DIVE2}, {0.72f, FR_READY0}};
@@ -104,15 +104,15 @@ static const KF k_cheer[] = {{0.0f, FR_CHEER0}, {0.4f, FR_CHEER1}, {0.8f, FR_CHE
 static const KF k_cheer2[] = {{0.0f, FR_CHEER2}, {0.45f, FR_CHEER1}, {0.9f, FR_CHEER0}};
 static const KF k_sad[] = {{0.0f, FR_SAD0}, {0.6f, FR_SAD1}};
 static const KF k_huddle[] = {{0.0f, FR_HUDDLE}};
-static const KF k_digknee[] = {{-0.3f, FR_DIG0}, {-0.12f, FR_DIGKNEE}};
-static const KF k_diglow[] = {{-0.25f, FR_DIG0}, {-0.06f, FR_DIGLOW}};
-static const KF k_digside[] = {{-0.3f, FR_SIDE0}, {-0.12f, FR_DIGSIDE0}, {0.05f, FR_DIGSIDE1}};
-static const KF k_dighigh[] = {{-0.3f, FR_DIGHIGH0}, {0.0f, FR_DIGHIGH1}};
+static const KF k_digknee[] = {{-0.35f, FR_DIG0}, {-0.22f, FR_DIG_MID1}, {-0.12f, FR_DIGKNEE}};
+static const KF k_diglow[] = {{-0.35f, FR_DIG0}, {-0.2f, FR_DIG_MID1}, {-0.06f, FR_DIGLOW}};
+static const KF k_digside[] = {{-0.4f, FR_DIG0}, {-0.3f, FR_SIDE0}, {-0.12f, FR_DIGSIDE0}, {0.05f, FR_DIGSIDE1}};
+static const KF k_dighigh[] = {{-0.4f, FR_DIG0}, {-0.3f, FR_DIGHIGH0}, {0.0f, FR_DIGHIGH1}};
 static const KF k_diveroll[] = {{-0.35f, FR_DIVE0}, {-0.22f, FR_DIVE_PUSH}, {-0.13f, FR_DIVE_FLIGHT}, {-0.04f, FR_DIVE1}, {0.22f, FR_DIVE_LAND}, {0.38f, FR_ROLL0}, {0.56f, FR_ROLL1}, {0.76f, FR_READY0}};
 static const KF k_pancake[] = {{-0.3f, FR_DIVE0}, {-0.20f, FR_DIVE_PUSH}, {-0.05f, FR_PANCAKE}, {0.22f, FR_DIVE_LAND}, {0.45f, FR_DIVE2}, {0.7f, FR_READY0}};
 static const KF k_hifive[] = {{0.0f, FR_CHEER1}, {0.35f, FR_IDLE0}};
-static const KF k_passlow[] = {{-0.3f, FR_PASS0}, {-0.05f, FR_RCVLOW}};      // 무릎 아래 리시브 (그림이 없으면 낮은 디그로 대신)
-static const KF k_passchest[] = {{-0.3f, FR_PASS0}, {0.0f, FR_RCVCHEST}};   // 가슴 높이 리시브
+static const KF k_passlow[] = {{-0.35f, FR_DIG0}, {-0.2f, FR_DIG_MID1}, {-0.1f, FR_DIG_MID2}, {-0.05f, FR_RCVLOW}};      // 무릎 아래 리시브 (그림이 없으면 낮은 디그로 대신)
+static const KF k_passchest[] = {{-0.35f, FR_DIG0}, {-0.2f, FR_DIG_MID1}, {-0.1f, FR_DIG_MID2}, {0.0f, FR_RCVCHEST}};   // 가슴 높이 리시브
 static const AnimDef ADEF[AN_COUNT] = {
     {0, 0, 0}, AD(k_pass, 0.35f), AD(k_passside, 0.35f), AD(k_overpass, 0.25f), AD(k_dig, 0.75f), AD(k_dive, 1.1f),
     AD(k_set, 0.3f), AD(k_backset, 0.3f), AD(k_jumpset, 0.5f), AD(k_underset, 0.3f),
@@ -1517,6 +1517,19 @@ static int dir_frame(int f, int facing, bool *flip) {
     return f;
 }
 
+static bool defensive_wait(int t, const PState *st) {
+    if(st->leaving) return false;
+    if(phase==PH_SETUP) return t!=R.serving;
+    if(phase!=PH_PLAY || bi>=R.nbeats) return false;
+    const Beat *b=&R.beats[bi];
+    return b->team!=t && (b->kind==BK_SERVE || b->kind==BK_SET || b->kind==BK_ATTACK || b->kind==BK_FREE);
+}
+
+static bool receiving_anim(int an) {
+    return an==AN_PASS || an==AN_PASSSIDE || an==AN_PASSLOW || an==AN_PASSCHEST ||
+           an==AN_DIG || an==AN_DIGLOW || an==AN_DIGKNEE || an==AN_DIGSIDE || an==AN_DIGHIGH;
+}
+
 static int pick_frame(int t, int pi, PState *st, bool *flip) {
     if (replay_on) {
         const ReplayPlayer *p = &replay_frames[(replay_first + replay_index) % REPLAY_N].players[t][pi];
@@ -1534,7 +1547,14 @@ static int pick_frame(int t, int pi, PState *st, bool *flip) {
     if (phase == PH_SETUP && t == R.serving && pi == R.server && toss_t >= 0 && bounce_frame) return FR_BOUNCE;
     if (sp > 0.22f) {
         float away = side(t) == 0 ? -st->vx : st->vx;
-        bool in_play = phase == PH_PLAY;   // 경기 중 이동은 게걸음·가볍게·질주, 걷기는 랠리 사이만 (POSE_CATALOG)
+        bool urgent=st->an!=AN_NONE && st->at<0;
+        bool in_play = defensive_wait(t,st) || urgent;
+        // 경기 중이어도 급한 접촉·수비가 아닌 느린 자리 이동은 팔을 풀고 걷는다.
+        if(!in_play && sp<WALK_MAX) {
+            if(away>0.1f) *flip=!*flip;
+            static const int WALK[4]={FR_WALK0,FR_WALK1,FR_WALK2,FR_WALK3};
+            return WALK[(int)(st->dist/0.22f)&3];
+        }
         float ax=absf(st->vx), az=absf(st->vz);
         if (st->gait_side) { if(ax>az*0.85f) st->gait_side=false; }
         else if(ax<az*0.55f) st->gait_side=true;
@@ -1562,8 +1582,10 @@ static int pick_frame(int t, int pi, PState *st, bool *flip) {
         static const int SIDE[4] = {FR_SIDE0, FR_SIDE2, FR_SIDE1, FR_SIDE3};
         return SIDE[(int)(st->dist / 0.28f) & 3];
     }
-    bool ready = phase == PH_PLAY || (phase == PH_SETUP && t != R.serving);
-    return ready ? FR_READY0 : FR_IDLE0;   // 두 장을 번갈아 보이면 떨려 보인다: 한 장 + 숨쉬는 위아래 흔들림(그리기에서)
+    // 접촉 준비가 시작되기 전에는 손을 벌려 둔다. 손을 모으는 단계는 동작 표에서만 부른다.
+    if(receiving_anim(st->an) && st->at<0) return dir_frame(FR_DIG0,st->facing,flip);
+    if(defensive_wait(t,st)) return absf(st->pos.x)<1.6f ? FR_BLOCKREADY : FR_DIG0;
+    return FR_IDLE0;
 }
 
 static void replay_record(float dt) {
