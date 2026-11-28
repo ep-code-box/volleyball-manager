@@ -41,6 +41,15 @@ class BatchTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             return batch.run(self.folder, only=only, limit=limit, generate=generate or self.generate)
 
+    def test_disabled_generation_keeps_existing_state_and_never_calls_driver(self):
+        self.run_jobs(['reference/body'])
+        before=(self.folder/'state.json').read_bytes()
+        (self.folder/'generation_policy.json').write_text(json.dumps({'generation_enabled':False}))
+        self.calls.clear()
+        self.assertEqual(self.run_jobs(['body/HIFIVE1']),75)
+        self.assertFalse(self.calls)
+        self.assertEqual((self.folder/'state.json').read_bytes(),before)
+
     def test_plan_covers_existing_frames_new_motions_and_layers(self):
         jobs = self.plan['jobs']
         kinds = batch.Counter(j['kind'] for j in jobs)

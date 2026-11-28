@@ -11,6 +11,9 @@ def main():
     policy=folder/'generation_policy.json'
     if policy.exists():
         settings=json.loads(policy.read_text())
+        if settings.get('generation_enabled') is False:
+            print('기존 원화 재사용 검증을 위해 신규 생성 요청 차단',flush=True)
+            raise SystemExit(75)
         plan=json.loads((folder/'plan.json').read_text())
         matching=[j for j in plan['jobs'] if (folder/j['prompt']).read_text()==sys.argv[2]]
         if not matching or any(j['id'] not in settings['required_jobs'] for j in matching):

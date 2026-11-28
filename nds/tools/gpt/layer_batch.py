@@ -471,6 +471,10 @@ def run(folder, scope='all', only=None, limit=1, generate=safari_generate):
     completed = 0
     with safari_lock():
         for job in selected_jobs(plan, scope, only):
+            policy_path = folder/'generation_policy.json'
+            if policy_path.exists() and json.loads(policy_path.read_text()).get('generation_enabled') is False:
+                print('기존 원화 재사용 검증 중: 새 요청 없이 큐를 멈췄다.', flush=True)
+                return 75
             status = job_status(folder, job, state, by_id)
             if status == 'candidate':
                 continue

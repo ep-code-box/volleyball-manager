@@ -8,6 +8,7 @@
 
 | 작업 | 현재 절차 | 보관·결과 |
 |---|---|---|
+| 기존 승인 원화 재사용 시험 | `python3 nds/tools/preview_walk_reuse.py`. 원본 해시 확인 → 관절 보간 → 메시 뒤집힘 검사 → 비교 GIF·시트. 게임 입력은 바꾸지 않음 | `nds/gfx/reuse_walk_trial/`. 현재 전신 메시 방식은 윤곽 왜곡으로 미채택. 작업 상태는 `ATTACHMENT_PROGRESS.md` |
 | 공통 몸체·게임 내 부착 머리카락 후보 | `tools/gpt/layer_queue.sh prepare` → 범위를 골라 `run` → `review`·`motion-review`. [배치 안내](../nds/tools/gpt/LAYER_BATCH.md) 참고. 99자세·새 만세·하이파이브·분리 헤어·가림 마스크와 양 끝을 함께 참조한 중간 프레임을 순차 요청. 기존 계획에는 `motion --samples 2`로 보강 추가. 전체 독립 실행·검토 변환은 배치 안내의 해당 항목 참고 | `art/incoming/attachment_layers_20261128/`. 후보·요청·시간·접촉 고정·부착점 양식만 생성하며 엔진 적용·빌드는 별도 |
 | 동작·초상·컷신·배경·UI 원화 | 기준 화풍과 승인 선수·장면을 첨부해 사파리 ChatGPT에 요청. 파일 첨부·편집은 `tools/gpt/gpt_edit.py`와 `tools/gpt/README.md` 참고 | 후보와 요청·출처·선택 상태를 `art/incoming/<작업>/`에 보관 |
 | 머리 세트 파생 | 선택 원화와 기존 머리 견본을 첨부해 새 대화에서 머리만 변경. 몸·손·순서·선화가 유지되는지 비교 | 같은 후보 폴더의 파생 원화·대화 주소·요청문 |
