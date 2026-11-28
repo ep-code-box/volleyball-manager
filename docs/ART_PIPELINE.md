@@ -8,7 +8,7 @@
 
 | 작업 | 현재 절차 | 보관·결과 |
 |---|---|---|
-| 공통 몸체·게임 내 부착 머리카락 후보 | `tools/gpt/layer_queue.sh prepare` → 범위를 골라 `run` → `review`. [배치 안내](../nds/tools/gpt/LAYER_BATCH.md) 참고. 기존 99자세·새 만세·전용 하이파이브와 분리 헤어·가림 마스크를 순차 요청 | `art/incoming/attachment_layers_20261128/`. 후보·요청·기록·부착점 빈 양식만 생성하며 엔진 적용·빌드는 별도 |
+| 공통 몸체·게임 내 부착 머리카락 후보 | `tools/gpt/layer_queue.sh prepare` → 범위를 골라 `run` → `review`·`motion-review`. [배치 안내](../nds/tools/gpt/LAYER_BATCH.md) 참고. 99자세·새 만세·하이파이브·분리 헤어·가림 마스크와 양 끝을 함께 참조한 중간 프레임을 순차 요청. 기존 계획에는 `motion --samples 2`로 보강 추가 | `art/incoming/attachment_layers_20261128/`. 후보·요청·시간·접촉 고정·부착점 양식만 생성하며 엔진 적용·빌드는 별도 |
 | 동작·초상·컷신·배경·UI 원화 | 기준 화풍과 승인 선수·장면을 첨부해 사파리 ChatGPT에 요청. 파일 첨부·편집은 `tools/gpt/gpt_edit.py`와 `tools/gpt/README.md` 참고 | 후보와 요청·출처·선택 상태를 `art/incoming/<작업>/`에 보관 |
 | 머리 세트 파생 | 선택 원화와 기존 머리 견본을 첨부해 새 대화에서 머리만 변경. 몸·손·순서·선화가 유지되는지 비교 | 같은 후보 폴더의 파생 원화·대화 주소·요청문 |
 | 주기 동작 시트 검토 | `preview_motion_sheet.py <시트> --cols <열> --rows <행>` | 분할 PNG·확대 시트·GIF·경계 후보 JSON |

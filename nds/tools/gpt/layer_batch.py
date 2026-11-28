@@ -72,7 +72,9 @@ def target(folder, relative):
     return path
 
 
-def prepare(folder, views, reference):
+def prepare(folder, views, reference, inbetweens=2):
+    if not 0 <= inbetweens <= 6:
+        raise ValueError('구간별 중간 프레임 수는 0~6장이어야 한다.')
     folder = Path(folder).resolve()
     folder.mkdir(parents=True, exist_ok=True)
     if (folder/'plan.json').exists():
@@ -183,8 +185,48 @@ def prepare(folder, views, reference):
         'block': ['BLOCKREADY', 'BLOCK_CROUCH', 'BLOCK0', 'BLOCK1', 'BLOCK_FALL', 'BLOCK_LAND'],
         'spike': ['APPR0', 'APPR1', 'JUMPUP', 'BACKSWING', 'SPIKE_ELBOW', 'SPIKE_ACCEL', 'HIT', 'FOLLOW', 'SPIKE_LAND']})
     atomic_json(folder/'state.json', {'jobs': {}})
-    print(f'후보 생성 계획 {len(jobs)}건 준비: {folder}')
+    if inbetweens:
+        plan = add_motion(folder, inbetweens)
+    print(f'후보 생성 계획 {len(plan["jobs"])}건 준비: {folder}')
     print('자동 생성·게임 적용 없음. run으로 원하는 범위만 실행한다.')
+    return plan
+
+
+def add_motion(folder, samples):
+    from motion_detail import build_detail
+    folder, plan, state = load(folder)
+    if 'motion_detail' in plan:
+        existing = json.loads((folder/'motion_detail.json').read_text())
+        if any(digest(ROOT/path) != sha for path, sha in existing.get('engine_sources', {}).items()):
+            raise ValueError('엔진 키 시간·프레임 목록이 바뀜. 새 폴더에서 보강 계획을 준비한다.')
+        if plan['motion_detail']['samples_per_interval'] == samples:
+            print('같은 중간 프레임 계획이 이미 있다. 기존 후보·계획을 유지한다.')
+            return plan
+        raise ValueError('다른 밀도의 중간 계획이 있음. 기존 후보를 유지하려면 새 출력 폴더를 사용한다.')
+    detail, additions, prompts, new_hooks = build_detail(ROOT, plan, samples, COMMON, BODY_RULE)
+    existing = {j['id'] for j in plan['jobs']}
+    if any(j['id'] in existing for j in additions):
+        raise ValueError('중간 프레임 작업 이름 충돌')
+    for relative, text in prompts.items():
+        path = target(folder, relative)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding='utf-8')
+    hooks = json.loads((folder/'attachment_hooks.json').read_text())
+    for name, values in new_hooks.items():
+        hooks['poses'].setdefault(name, values)
+    for job in additions:
+        if job['kind'] == 'hair_between':
+            hooks['hair_parts'].setdefault(job['id'], dict(image=job['output'], attachment_pivot=None,
+                                                          reference_head_length=None))
+    atomic_json(folder/'attachment_hooks.json', hooks)
+    atomic_json(folder/'motion_detail.json', detail)
+    sequences = json.loads((folder/'motion_sequences.json').read_text())
+    sequences['detailed_tracks'] = {t['id']: t['frames'] for t in detail['tracks']}
+    atomic_json(folder/'motion_sequences.json', sequences)
+    plan['jobs'].extend(additions)
+    plan['motion_detail'] = dict(samples_per_interval=samples, file='motion_detail.json')
+    atomic_json(folder/'plan.json', plan)
+    print(f'중간 동작 계획 {len(detail["tracks"])}종, 후보 작업 {len(additions)}건 추가')
     return plan
 
 
@@ -244,10 +286,13 @@ def selected_jobs(plan, scope, only):
     if only and any(key not in by_id for key in only):
         raise ValueError('지정한 작업 이름이 계획에 없음')
     chosen = set(only or [j['id'] for j in plan['jobs'] if scope == 'all' or
-                          (scope == 'hair' and j['kind'] == 'hair') or
+                          (scope == 'hair' and j['kind'] in ('hair', 'hair_between')) or
                           (scope == 'reference' and j['kind'] == 'reference') or
+                          (scope == 'inbetween' and (j['kind'] in ('inbetween', 'hair_between') or
+                           (j['kind'] == 'occlusion' and j['pose'].startswith('IB_')))) or
                           (scope == 'celebration' and (j['kind'] in ('cheer', 'hifive') or
-                           j['pose'] in ('CHEER0', 'CHEER1', 'CHEER2'))) or
+                           j['pose'] in ('CHEER0', 'CHEER1', 'CHEER2') or
+                           any(t in j.get('motion_tracks', []) for t in ('cheer_new', 'hifive', 'cheer_walk', 'hifive_idle')))) or
                           (scope == 'body' and j['kind'] in ('body', 'cheer', 'hifive', 'occlusion'))])
     if scope == 'celebration' and not only:
         poses = {by_id[k]['pose'] for k in chosen}
@@ -260,6 +305,77 @@ def selected_jobs(plan, scope, only):
     for key in list(chosen):
         include(key)
     return [j for j in plan['jobs'] if j['id'] in chosen]
+
+
+def track_selection(folder, tracks):
+    folder, plan, _ = load(folder)
+    detail = json.loads((folder/'motion_detail.json').read_text())
+    by_track = {t['id']: t for t in detail['tracks']}
+    if any(name not in by_track for name in tracks):
+        raise ValueError('계획에 없는 동작. motion-review 보고서에서 동작 이름을 확인한다.')
+    chosen = {f['job'] for name in tracks for f in by_track[name]['frames']}
+    poses = {j['pose'] for j in plan['jobs'] if j['id'] in chosen and j['pose']}
+    chosen.update(j['id'] for j in plan['jobs'] if j['kind'] == 'occlusion' and j['pose'] in poses)
+    return sorted(chosen)
+
+
+def motion_review(folder, selected=None):
+    folder, plan, state = load(folder)
+    detail = json.loads((folder/'motion_detail.json').read_text())
+    by_id = {j['id']: j for j in plan['jobs']}
+    hooks = json.loads((folder/'attachment_hooks.json').read_text())
+    output = folder/'review/motion'
+    output.mkdir(parents=True, exist_ok=True)
+    report = []
+    engine_changed = any(digest(ROOT/p) != sha for p, sha in detail.get('engine_sources', {}).items())
+    if selected and set(selected)-{t['id'] for t in detail['tracks']}:
+        raise ValueError('계획에 없는 동작')
+    for track in detail['tracks']:
+        if selected and track['id'] not in selected:
+            continue
+        filename = output/(track['id']+'.gif')
+        # 재시도 때문에 일부 원화가 빠졌을 때 이전 GIF를 새 검토 결과로 남기지 않는다.
+        if filename.exists():
+            filename.unlink()
+        missing = sorted({f['job'] for f in track['frames']
+                          if job_status(folder, by_id[f['job']], state, by_id) != 'candidate'})
+        row = dict(track=track['id'], loop=track['loop'], missing=missing,
+                   contacts=track['contacts'], timing=track['timing'], review=[])
+        if engine_changed:
+            row['review'].append('계획 작성 이후 엔진 키 시간이 바뀜. 현재 엔진과 같은 시간이라고 판단하지 않음')
+        if missing:
+            row['review'].append('중간 그림을 생략해서 자연스러운 것처럼 재생하지 않음')
+        else:
+            paths = [target(folder, by_id[f['job']]['output']) for f in track['frames']]
+            sizes = [image_info(path)['size'] for path in paths]
+            if any(size != sizes[0] for size in sizes):
+                row['review'].append('캔버스 크기가 달라 같은 배율 재생 불가. 원본을 자동 변형하지 않음')
+            else:
+                frames, durations = [], []
+                nodes = track['frames'][:-1] if track['loop'] else track['frames']
+                for i, node in enumerate(nodes):
+                    im = Image.open(paths[i]).convert('RGBA')
+                    im.thumbnail((512, 512))
+                    canvas = Image.new('RGB', (512, 512), '#c7c7c7')
+                    canvas.paste(im, ((512-im.width)//2, (512-im.height)//2), im)
+                    frames.append(canvas)
+                    terminal = max(track['frames'][-1]['time']+.15,
+                                   max((c['time']+.12 for c in track['contacts']), default=-1e9))
+                    next_time = track['frames'][i+1]['time'] if i+1 < len(track['frames']) else terminal
+                    durations.append(max(10, round((next_time-node['time'])*100)*10))
+                options = {'loop': 0} if track['loop'] else {}
+                frames[0].save(filename, save_all=True, append_images=frames[1:], duration=durations,
+                               disposal=2, **options)
+                row['gif'] = str(filename.relative_to(folder))
+                row['review'].append('원래 시간 간격을 반영한 원화 검토용이며 엔진 재생 결과가 아님')
+                row['review'].append('지지발 미끄러짐·몸 크기·관절 궤적·접촉 연결을 수동 확인'
+                                     if track['kind'] == 'body' else '묶음 길이·뿌리 고정·끝 지연·반복 이음을 수동 확인')
+                if any(hooks['poses'].get(by_id[n['job']]['pose'], {}).get('root_pivot') is None
+                       for n in nodes if track['kind'] == 'body'):
+                    row['review'].append('발·루트 기준점 미측정. 자동으로 경계 상자에 맞춰 정렬하지 않음')
+        report.append(row)
+    atomic_json(output/'report.json', report)
+    print(f'동작 {len(report)}종 검토 보고서: {output}. 누락·크기 불일치는 재생하지 않는다.')
 
 
 @contextmanager
@@ -451,23 +567,36 @@ def main():
     p = sub.add_parser('prepare', help='계획·요청문·부착점 빈 양식만 생성')
     p.add_argument('--reference', type=Path, default=ROOT/'art/gpt_h1/IDLE0.png')
     p.add_argument('--views', nargs='+', choices=list(VIEWS), default=list(VIEWS)[:3])
+    p.add_argument('--inbetweens', type=int, default=2, help='구간별 중간 그림 수. 0이면 기본 부품 계획만')
     p = sub.add_parser('run', help='사파리 ChatGPT에서 순차 생성·이어 실행')
-    p.add_argument('--scope', choices=['all', 'reference', 'hair', 'body', 'celebration'], default='all')
+    p.add_argument('--scope', choices=['all', 'reference', 'hair', 'body', 'celebration', 'inbetween'], default='all')
     p.add_argument('--only', nargs='+', help='작업 이름 지정. 필요한 참조 작업도 포함')
+    p.add_argument('--motion', nargs='+', help='walk, set, hifive 등 특정 동작의 중간 그림·양 끝·마스크')
     p.add_argument('--limit', type=int, default=1, help='이번 실행 생성 수. 0이면 선택 범위 전부')
     sub.add_parser('status', help='계획·진행 상태')
     sub.add_parser('review', help='확대 시트와 수동 검토 항목 생성')
+    p = sub.add_parser('motion', help='기존 계획에 중간 동작 보강 추가')
+    p.add_argument('--samples', type=int, default=2, help='구간별 중간 그림 수 1~6')
+    p = sub.add_parser('motion-review', help='양 끝·중간·접촉 타이밍을 포함한 동작 GIF 검토')
+    p.add_argument('--motion', nargs='+', help='특정 동작만 검토')
     p = sub.add_parser('retry', help='기존 결과를 별도 보관하고 재시도 준비')
     p.add_argument('job')
     p.add_argument('--dependents', action='store_true', help='해당 참조에서 파생된 후보도 별도 보관')
     args = parser.parse_args()
     try:
         if args.command == 'prepare':
-            prepare(args.out, list(dict.fromkeys(args.views)), args.reference)
+            prepare(args.out, list(dict.fromkeys(args.views)), args.reference, args.inbetweens)
         elif args.command == 'run':
             if args.limit < 0:
                 raise ValueError('생성 수는 0 이상이어야 한다.')
-            return run(args.out, args.scope, args.only, args.limit)
+            if args.motion and args.only:
+                raise ValueError('--motion과 --only는 함께 지정하지 않는다.')
+            only = track_selection(args.out, args.motion) if args.motion else args.only
+            return run(args.out, args.scope, only, args.limit)
+        elif args.command == 'motion':
+            add_motion(args.out, args.samples)
+        elif args.command == 'motion-review':
+            motion_review(args.out, args.motion)
         elif args.command == 'retry':
             retry(args.out, args.job, args.dependents)
         elif args.command == 'review':
@@ -477,7 +606,8 @@ def main():
             by_id = {j['id']: j for j in plan['jobs']}
             counts = Counter(job_status(folder, j, state, by_id) for j in plan['jobs'])
             kinds = {'reference': '공통 기준', 'hair': '머리카락 부품', 'body': '기존 자세 몸체',
-                     'cheer': '새 만세 몸체', 'hifive': '새 하이파이브 몸체', 'occlusion': '가림 마스크'}
+                     'cheer': '새 만세 몸체', 'hifive': '새 하이파이브 몸체', 'occlusion': '가림 마스크',
+                     'inbetween': '몸체 중간 그림', 'hair_between': '머리카락 중간 그림'}
             labels = {'candidate': '생성 후보', 'pending': '실행 가능', 'waiting': '참조 대기',
                       'stale': '참조나 결과 변경', 'untracked': '이력 없는 파일', 'missing_reference': '참조 누락'}
             print('작업 종류:', {kinds[k]: n for k, n in Counter(j['kind'] for j in plan['jobs']).items()})

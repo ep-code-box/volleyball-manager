@@ -17,7 +17,7 @@ class BatchTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.folder = Path(self.tmp.name)/'후보 폴더'
         with contextlib.redirect_stdout(io.StringIO()):
-            self.plan = batch.prepare(self.folder, ['side_level'], batch.ROOT/'art/gpt_h1/IDLE0.png')
+            self.plan = batch.prepare(self.folder, ['side_level'], batch.ROOT/'art/gpt_h1/IDLE0.png', inbetweens=0)
         self.calls = []
 
     def tearDown(self):
@@ -26,7 +26,7 @@ class BatchTests(unittest.TestCase):
     def generate(self, inputs, prompt, destination, log):
         self.calls.append((inputs, prompt))
         image = Image.new('RGBA', (96, 96), (0, 0, 0, 0))
-        ImageDraw.Draw(image).rectangle((24, 24, 72, 72), fill='red')
+        ImageDraw.Draw(image).rectangle((24, 24, 72, 72), fill=(len(self.calls)*29 % 255, 40, 100, 255))
         image.save(destination)
         log.write_text('검사용 결과 저장')
         return 0
@@ -164,6 +164,134 @@ class BatchTests(unittest.TestCase):
             self.assertEqual(im.getpixel((0, 0))[3], 0)
         self.assertEqual(json.loads((attempt/'provenance.json').read_text())['conversation_url'],
                          'https://chatgpt.com/c/검사용')
+
+
+class MotionTests(unittest.TestCase):
+    tearDown = BatchTests.tearDown
+    generate = BatchTests.generate
+    run_jobs = BatchTests.run_jobs
+
+    def setUp(self):
+        BatchTests.setUp(self)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.plan = batch.add_motion(self.folder, 2)
+        self.detail = json.loads((self.folder/'motion_detail.json').read_text())
+
+    def test_contacts_and_loops_preserve_original_anchors(self):
+        for track in self.detail['tracks']:
+            self.assertEqual(track['frames'][0]['job'], track['nodes'][0]['job'])
+            self.assertEqual(track['frames'][-1]['job'], track['nodes'][-1]['job'])
+            times = [f['time'] for f in track['frames']]
+            self.assertTrue(all(a < b for a, b in zip(times, times[1:])))
+            for i, frame in enumerate(track['frames']):
+                if frame['generated']:
+                    self.assertGreaterEqual(frame['time']-track['frames'][i-1]['time'], 1/60-1e-6)
+                    self.assertGreaterEqual(track['frames'][i+1]['time']-frame['time'], 1/60-1e-6)
+            for c in track['contacts']:
+                frame = next(f for f in reversed(track['frames']) if f['time'] <= c['time'])
+                self.assertEqual(frame['job'], c['job'])
+                for f in track['frames']:
+                    if f['generated']:
+                        self.assertFalse(c['time']+c['hold'][0] <= f['time'] <= c['time']+c['hold'][1])
+            if track['loop']:
+                self.assertEqual(track['frames'][0]['job'], track['frames'][-1]['job'])
+        by_track = {t['id']: t for t in self.detail['tracks']}
+        self.assertEqual(by_track['set']['contacts'][0]['job'], 'body/SET1')
+        self.assertEqual(by_track['spike']['contacts'][0]['job'], 'body/HIT')
+        self.assertEqual(by_track['hifive']['contacts'][0]['job'], 'body/HIFIVE3')
+
+    def test_intermediate_has_both_endpoint_images_and_shared_body(self):
+        job = next(j for j in self.plan['jobs'] if j['kind'] == 'inbetween')
+        self.assertEqual(job['inputs'][1], {'job': 'reference/body'})
+        self.assertEqual(job['inputs'][2], {'job': job['dependencies'][1]})
+        self.assertEqual(job['inputs'][3], {'job': job['dependencies'][2]})
+        text = (self.folder/job['prompt']).read_text()
+        self.assertIn('반투명으로 겹치', text)
+        self.assertIn('지지발', text)
+        masks = [j for j in self.plan['jobs'] if j['kind'] == 'occlusion' and j['dependencies'] == [job['id']]]
+        self.assertEqual(len(masks), 1)
+
+    def test_transition_and_hair_tracks_and_scoped_dependencies(self):
+        ids = {t['id'] for t in self.detail['tracks']}
+        self.assertTrue({'walk_defense', 'defense_walk', 'carry_bounce', 'hifive_idle'} <= ids)
+        self.assertTrue(any(name.startswith('hair_h2_') for name in ids))
+        selected = batch.track_selection(self.folder, ['hifive'])
+        jobs = batch.selected_jobs(self.plan, 'all', selected)
+        self.assertTrue(any(j['kind'] == 'inbetween' for j in jobs))
+        self.assertFalse(any(j['kind'] in ('hair', 'hair_between') for j in jobs))
+        self.assertIn('body/HIFIVE3', {j['id'] for j in jobs})
+        self.assertNotIn('body/RUN0', {j['id'] for j in jobs})
+
+    def test_upgrade_preserves_existing_candidates_and_is_idempotent(self):
+        self.run_jobs(['reference/body'])
+        old = batch.digest(self.folder/'candidates/reference/body.png')
+        count = len(self.plan['jobs'])
+        with contextlib.redirect_stdout(io.StringIO()):
+            again = batch.add_motion(self.folder, 2)
+        self.assertEqual(len(again['jobs']), count)
+        self.assertEqual(batch.digest(self.folder/'candidates/reference/body.png'), old)
+        with self.assertRaises(ValueError):
+            batch.add_motion(self.folder, 3)
+
+    def test_motion_review_does_not_hide_missing_inbetweens(self):
+        self.run_jobs(['body/HIFIVE5'])
+        with contextlib.redirect_stdout(io.StringIO()):
+            batch.motion_review(self.folder, ['hifive'])
+        report = json.loads((self.folder/'review/motion/report.json').read_text())
+        self.assertTrue(report[0]['missing'])
+        self.assertNotIn('gif', report[0])
+
+    def test_completed_motion_gif_uses_timing_and_marks_unmeasured_root(self):
+        selected = batch.track_selection(self.folder, ['hifive_idle'])
+        self.run_jobs(selected)
+        with contextlib.redirect_stdout(io.StringIO()):
+            batch.motion_review(self.folder, ['hifive_idle'])
+        row = json.loads((self.folder/'review/motion/report.json').read_text())[0]
+        self.assertFalse(row['missing'])
+        self.assertTrue((self.folder/row['gif']).is_file())
+        self.assertTrue(any('미측정' in note for note in row['review']))
+        from PIL import ImageSequence
+        with Image.open(self.folder/row['gif']) as gif:
+            self.assertNotIn('loop', gif.info)
+            duration = sum(frame.info['duration'] for frame in ImageSequence.Iterator(gif))
+        self.assertAlmostEqual(duration/1000, .24+.15, delta=.02)
+        detail = next(t for t in self.detail['tracks'] if t['id'] == 'hifive_idle')
+        with contextlib.redirect_stdout(io.StringIO()):
+            batch.retry(self.folder, detail['frames'][1]['job'], False)
+            batch.motion_review(self.folder, ['hifive_idle'])
+        self.assertFalse((self.folder/row['gif']).exists())
+
+    def test_walk_gif_closes_once_without_duplicate_terminal_hold(self):
+        chosen = batch.track_selection(self.folder, ['walk'])
+        self.run_jobs(chosen)
+        with contextlib.redirect_stdout(io.StringIO()):
+            batch.motion_review(self.folder, ['walk'])
+        row = json.loads((self.folder/'review/motion/report.json').read_text())[0]
+        track = next(t for t in self.detail['tracks'] if t['id'] == 'walk')
+        with Image.open(self.folder/row['gif']) as gif:
+            self.assertEqual(gif.info['loop'], 0)
+            self.assertEqual(gif.n_frames, len(track['frames'])-1)
+
+    def test_mismatched_canvas_is_not_warped_into_motion_preview(self):
+        chosen = batch.track_selection(self.folder, ['hifive_idle'])
+        def different_sizes(inputs, prompt, destination, log):
+            result = self.generate(inputs, prompt, destination, log)
+            with Image.open(destination) as im:
+                im.resize((96+len(self.calls), 96)).save(destination)
+            return result
+        self.run_jobs(chosen, generate=different_sizes)
+        with contextlib.redirect_stdout(io.StringIO()):
+            batch.motion_review(self.folder, ['hifive_idle'])
+        row = json.loads((self.folder/'review/motion/report.json').read_text())[0]
+        self.assertNotIn('gif', row)
+        self.assertTrue(any('캔버스' in note for note in row['review']))
+
+    def test_new_prepare_includes_motion_plan_by_default(self):
+        folder = Path(self.tmp.name)/'보강 기본값'
+        with contextlib.redirect_stdout(io.StringIO()):
+            plan = batch.prepare(folder, ['side_level'], batch.ROOT/'art/gpt_h1/IDLE0.png')
+        self.assertEqual(plan['motion_detail']['samples_per_interval'], 2)
+        self.assertTrue(any(j['kind'] == 'inbetween' for j in plan['jobs']))
 
 
 if __name__ == '__main__':
