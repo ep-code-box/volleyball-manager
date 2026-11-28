@@ -26,7 +26,7 @@ make -C native          # nds/source 를 바꿨으면 다시 (bin/libspike.dylib
 |---|---|
 | `nds/source/engine.c`·`data.c` | 랠리 시뮬레이터, 선수·감독·팀 데이터 |
 | `nds/source/story.c` (+ `nds/story/*.txt` 대본) | 스토리 모드: 대사, 허브, 면담, 훈련 |
-| `nds/source/view.c` | 위 화면 TV 중계 (카메라, 선수 스프라이트, 컷신) |
+| `nds/source/view.c` | 위 화면 TV 중계 (카메라, 이동·접촉 스프라이트, 공 회전, 실제 리플레이, 컷신) |
 | `nds/source/ui.c`·`gfx.c` | 아래 화면 감독 태블릿, 그리기 함수 |
 | `nds/source/game.c` | 한 프레임 흐름 (두 판 공용) |
 | `nds/source/main.c`·`r3d.c` | NDS 하드웨어 (화면·3D·입력) |
@@ -59,7 +59,11 @@ make -C native          # nds/source 를 바꿨으면 다시 (bin/libspike.dylib
 ## 다음 단계
 
 - [ ] 카드 뽑기 (등급, 확률표, 천장, 중복 → 돌파)
-- [ ] 로스터·라인업 편집, 선수 교체·작전타임
+- [ ] 로스터·라인업 편집 (경기 중 작전타임·교체 장면은 구현)
 - [ ] 시즌 일정, 훈련, 재정
-- [ ] 컷신 아트 (ComfyUI 레이어 일러스트)
-- [ ] 중계 연출: 리플레이 컷, 클로즈업 카메라
+- [ ] 컷신 원화 보강 (기준 화풍의 사파리 ChatGPT 원화)
+- [x] 중계 연출: 실제 장면 리플레이·클로즈업 카메라
+
+## 현재 구현과 확인 방법
+
+중계 동작·방향 구현 범위는 [자세 목록](docs/POSE_CATALOG.md), 공·카메라·리플레이는 [게임 설계](docs/GAME_DESIGN.md), 선수 저장 규격·검사는 [스프라이트 규격](docs/SPRITE_SPEC.md)이 기준이다. 빌드·입력과 동작별 검증 명령은 [NDS 안내](nds/README.md)에 모았다.

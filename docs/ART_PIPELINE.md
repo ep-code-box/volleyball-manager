@@ -2,27 +2,29 @@
 
 > 이 문서는 **도구와 만드는 법**만 적는다. 규격·제약·검사는 `SPRITE_SPEC.md`, 화풍 맞추기와 색 토큰은 `STYLE_GUIDE.md`, 필요한 자세 목록은 `POSE_CATALOG.md`.
 
-## 지금 쓰는 길 (2026-11-26)
+## 지금 쓰는 길 (2026-11-28)
 
-| 무엇 | 도구 | 결과 위치 → 변환 |
+`AGENTS.md`가 최우선이다. 모든 새 그림은 `art/ref/style_ok_sheet.png`의 화풍으로 사파리 ChatGPT(`tools/gpt/`)에서 만든다. 한도에 걸리면 기다리며 다른 생성기로 대체하지 않는다. 새 그림은 사용자에게 보여 주고 선택받은 뒤 게임 입력에 연결하거나 빌드한다. 아래 기록의 다른 생성 도구·이전 변환 경로는 현재 작업 지시가 아니다.
+
+| 작업 | 현재 절차 | 보관·결과 |
 |---|---|---|
-| 선수 동작 그림 (기본 70프레임) | **ChatGPT (사파리, 한 대화)**: 메인 화풍 설정화 + 자세 한 장씩·주기 동작은 가로 띠 한 장 (`tools/gpt/gpt_queue.sh`, 규칙은 `tools/gpt/README.md`) | `nds/art/gpt/<프레임>.png` |
-| 머리 모양 세트 4종 | **모음 시트 편집**: 동작 16개 4×4 시트(`art/hair/sheets/g*.png`) + 머리 견본(`hair<번호>.png`)을 ChatGPT 에 같이 첨부 → 16명 머리만 바꿈. 시트마다 **새 대화** (앞 그림을 섞어 그린다) (`tools/gpt/hairsheet_queue.sh`) | `~/Downloads/gpt_images/hairsheets/g<시트>_h<머리>.png` |
-| 체형 보정 | 같은 시트를 다시 첨부해 체형만 (글래머러스·건강한 선수 체형, 노출 그대로) (`tools/gpt/bodysheet_queue.sh`) | `~/Downloads/gpt_images/bodysheets/` |
-| 시트 검사 | `tools/hairsheet_check.py` — 칸마다 피부·유니폼 모양을 원본과 비교, 다른 시트 동작을 그렸거나 3칸 이상 어긋나면 `_다시/` 로 → 큐가 다시 요청 | |
-| 칸 자르기 | `SHEETS=<폴더> python3 tools/hairsplit.py` | `art/gpt_h0`~`gpt_h3` (0 단발 1 짧은 포니테일 2 똥머리 3 긴 포니테일 = 엔진 `hair_style`) |
-| 몸 크기 측정 | `tools/bodylen.py art/gpt_h<번호>` (sd15-test venv, OpenPose) | 각 폴더 `body_size.json` |
-| 스프라이트 변환 | `SPRITE_SETS=gpt_h0,gpt_h1,gpt_h2,gpt_h3 python3 tools/mksprite.py` (세트 4개를 이어 붙임, 선수는 자기 머리 세트를 쓴다 `view.c hair_frame`) | `source/sprite_data.*` |
-| 움직임 참고 GIF | Gemini 일반 대화 (동영상 도구 X) `tools/gpt/gemini_queue.sh` — 머리 편집 같은 여러 명 편집은 못 한다 | `~/Downloads/gemini_gifs/` |
-| 인물 초상 | mflux FLUX.2 klein (아래 "인물 얼굴 컷") | `nds/portraits/raw/` → `tools/mkportrait.py` |
-| 배경 | Gemini 또는 로컬 XL (채색 프롬프트) | `nds/art/src/bg_*.png` → `tools/mkbg.py` |
-| UI 틀·버튼 | mflux FLUX.2 klein | `nds/art/ui/` → `tools/mkui.py` |
-| 로고 | Black Han Sans(OFL) 렌더 | `tools/mklogo.py` |
+| 동작·초상·컷신·배경·UI 원화 | 기준 화풍과 승인 선수·장면을 첨부해 사파리 ChatGPT에 요청. 파일 첨부·편집은 `tools/gpt/gpt_edit.py`와 `tools/gpt/README.md` 참고 | 후보와 요청·출처·선택 상태를 `art/incoming/<작업>/`에 보관 |
+| 머리 세트 파생 | 선택 원화와 기존 머리 견본을 첨부해 새 대화에서 머리만 변경. 몸·손·순서·선화가 유지되는지 비교 | 같은 후보 폴더의 파생 원화·대화 주소·요청문 |
+| 주기 동작 시트 검토 | `preview_motion_sheet.py <시트> --cols <열> --rows <행>` | 분할 PNG·확대 시트·GIF·경계 후보 JSON |
+| 관절 측정 | OpenPose 환경에서 `measure_motion_bones.py <원화 폴더> --reference art/gpt_hN/body_size.json` | 원 관절·길이·검출 그림. 보정하면 원값과 이유도 보관 |
+| 선택 원화 연결 | 중간 동작은 `install_motion_inbetweens.py`. 보행은 `install_carry_walk.py --kind carry` 또는 `--kind walk`. 각 도구의 `--help`로 폴더·머리·출처 등 필수 인자를 확인 | 승인된 `art/gpt_h0`~`gpt_h3`, `body_size.json`, `tools/sprite_layout.json` |
+| 전체 변환 | `python3 tools/mksprite.py`: 확정 원화의 선·명암을 공통 팔레트로 변환 | 자동 생성 `source/sprite_data.*` |
+| 기존 픽셀·팔레트를 유지한 추가·교체 | `python3 tools/mksprite_color.py --refresh gpt_hN/프레임 ...`. 새 프레임은 변환하고 명시한 기존 프레임만 갱신. 다른 데이터는 이름으로 찾아 보존 | 같은 자동 생성 데이터. 기존 프레임 대조 검사 필요 |
+| 실제 롬 보행 검토 | `preview_carry_walk.py --kind walk` 또는 `--kind carry` | `gfx/walk8/`, `gfx/carry_walk/`의 확대 시트·GIF·손 또는 공 중심 |
+| 중간 동작 검토 | `preview_installed_motions.py` | 실제 LZ 데이터에서 복원한 5종 동작 확대 시트·GIF |
+| 초상·배경·UI 변환 | 사용자 선택 원화를 기존 `mkportrait.py`·`mkbg.py`·`mkui.py`의 입력 규격에 맞춰 변환 | 원화 자체는 다른 생성기로 다시 그리지 않음 |
+| 로고·문자 배치 | 승인 원화 또는 기존 OFL 글꼴의 `mklogo.py` 경로 | 새 그림을 생성하는 경우에도 위 화풍·선택 규칙 적용 |
 
-- 변환 뒤 확인 순서는 `SPRITE_SPEC.md` 4절 (선 정리 → 손·공 → 네트 → 두 판 빌드 → 전송). 손·공은 `make -C native contact` (선수별 머리 세트 기준)
-- 팔레트 번호(부위별 색 번호)는 `SPRITE_SPEC.md` 2.5절이 기준이다
-- 버린 방법 (11-26): 포니테일을 프로그램으로 지우고 머리 조각을 얹기 — 꼬리가 가리던 어깨·등이 비었다. 한 장씩 머리 편집 70×2 — 사용자 "머리땜에 70장을?"
-- 예약 작업 `gemini-clip-batch`(예전 화풍 Gemini 요청)는 꺼 둠. 화풍 기준을 바꾸면 자동 작업도 같이 끈다
+- 현행 프레임 수·압축·캐시·선수 칸·손 기준점은 [스프라이트 규격](SPRITE_SPEC.md)이 기준이다. 자세 선택·방향 구현 범위는 [자세 목록](POSE_CATALOG.md)을 따른다.
+- 변환 뒤에는 확대 검사 → 손·공 → 네트 → 두 판 빌드 → 커밋 → 실기 전송 순서로 확인한다. 검사 명령은 [NDS 안내](../nds/README.md)에 모았다.
+- 공통 도구의 상대 경로는 `nds/` 기준이다. OpenPose 측정 폴더는 도구가 읽는 `M*.png` 원화와 측정 JSON을 포함해야 한다. 생성 데이터는 손으로 수정하지 않는다.
+- 움직임 GIF는 승인 시트를 분할해 로컬 검토 도구로 재생성한다. 새로운 중간 그림이 필요하면 사파리 ChatGPT에서 받고 다시 선택 절차를 거친다.
+- 실제 적용된 동작의 요청·출처·선택 기록은 `art/incoming/motion_inbetweens_20261128/`, `carry_walk_20261128/`, `walk8_20261128/`에 보관했다.
 
 ## (기록) 지나온 방법
 - 2026-11-22 입체 도형 렌더(`render3d.py`, 48×56) → 11-23 Mixamo+Blender 렌더 → 11-24 Gemini GIF 클립 → 11-25 로컬 XL 화풍. 아래는 그 기록이다
