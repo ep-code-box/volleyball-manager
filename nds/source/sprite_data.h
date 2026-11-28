@@ -3,7 +3,7 @@
 #include <stdint.h>
 
 typedef struct { int16_t hx, hy, ha, fx, nx, ny; uint16_t scale_q12; uint8_t w, h, ground; } SprFrame;   // 머리 중심, 고개 각도(도), 발 x, 가까운 손, 표시 배율(Q12)
-extern const uint8_t SPR_LZ[];       // 프레임마다 LZ77 압축 (풀면 SPR_W*SPR_H 바이트 A3I5)
+extern const uint8_t SPR_LZ[];       // 프레임마다 LZ77 압축 (풀면 해당 SprFrame.w*h 바이트 A3I5)
 extern const uint32_t SPR_LZ_OFF[];  // 프레임 → SPR_LZ 안 시작 위치 (세트 k 의 프레임 i = k*FR_COUNT+i)
 extern const uint8_t SPR_HAIR[];     // 64x16 (헤어 장식 4종, 예전 방식)
 extern const SprFrame SPR_FRAMES[];
@@ -11,7 +11,7 @@ extern const SprFrame SPR_FRAMES[];
 #define SPR_H 128
 #define SPR_GROUND 108
 #define SPR_BASE_W 96   // 무대 배율의 기존 기준 폭
-#define SPR_BYTES 20480   // A3I5 8비트: 테두리 반투명
+#define SPR_BYTES 10272   // 최대 압축 해제 크기, 캐시 행은 32바이트 정렬
 #define SPR_BUILTIN_HAIR 1   // 그림에 머리카락이 들어 있다: 머리 장식 타일을 얹지 않는다
 #define SPR_SETS 4   // 헤어 모양별 프레임 세트 (gpt_h0, gpt_h1, gpt_h2, gpt_h3) — 선수 hair_style 로 고른다
 #define SPR_STAND_H 101.0f   // IDLE0 서 있는 키(텍셀)
@@ -87,6 +87,23 @@ enum {
     FR_SIDE3,
     FR_RCVCHEST,
     FR_RCVLOW,
+    FR_DIG_MID1,
+    FR_DIG_MID2,
+    FR_DIG_FOLLOW,
+    FR_DIG_RECOVER,
+    FR_DIVE_PUSH,
+    FR_DIVE_FLIGHT,
+    FR_DIVE_LAND,
+    FR_SET_RAISE,
+    FR_SET_CATCH,
+    FR_SET_FOLLOW,
+    FR_SET_RECOVER,
+    FR_BLOCK_CROUCH,
+    FR_BLOCK_FALL,
+    FR_BLOCK_LAND,
+    FR_SPIKE_ELBOW,
+    FR_SPIKE_ACCEL,
+    FR_SPIKE_LAND,
     FR_COUNT
 };
 // 대체 프레임: 그림이 생기면 FRAMES 에 들어와 이 줄이 사라진다

@@ -8,6 +8,7 @@ import numpy as np
 from scipy import ndimage
 from PIL import Image,ImageDraw,ImageFont
 from preview_sprite_color import array,unpack
+import mkanim
 root=Path(__file__).resolve().parents[1]
 s=(root/'source/sprite_data.c').read_text();h=(root/'source/sprite_data.h').read_text()
 names=re.findall(r'^\s+FR_(\w+),',h,re.M)
@@ -23,11 +24,11 @@ for hair in range(4):
  group=[]
  for i,name in enumerate(names):
   rgb=np.asarray(Image.open(root/f'art/gpt_h{hair}/{name}.png').convert('RGB'))
-  solid=rgb.min(2)<200
-  labels,n=ndimage.label(solid,np.ones((3,3)))
-  sizes=np.bincount(labels.ravel());sizes[0]=0
-  yy,xx=np.nonzero(labels==sizes.argmax())
-  packed=unpack(blob,offsets[hair*len(names)+i],width,height);alpha=packed>>5
+  # 배경과 떨어진 점이나 밝은 손가락 때문에 다른 경계를 재지 않도록 실제 전경을 사용한다.
+  mkanim.XLMODE=mkanim.STYLE3=True
+  solid=mkanim.biggest_component(~mkanim.bg_mask(rgb))
+  yy,xx=np.nonzero(solid)
+  packed=unpack(blob,offsets[hair*len(names)+i],*metas[hair*len(names)+i][7:9]);alpha=packed>>5
   y,x=np.nonzero(alpha>=4)
   # 실제 롬에서 차지한 가로·세로 길이로 원화→텍셀 배율을 역산한다.
   scale_x=(x.max()-x.min()+1)/(xx.max()-xx.min()+1)
@@ -61,7 +62,7 @@ for j,r in enumerate(rows[:16]):
   sheet.paste(panel.convert('RGB'),(x+15+col*250,y+30))
 sheet.save(out/'worst16.png')
 print('원화 대비 가로세로 비율 차이 최대',f'{max(r["aspect_error"] for r in rows):.1%}')
-print('실제 롬 280프레임의 몸통·허벅지·종아리·위팔·머리 측정값 비교')
+print(f'실제 롬 {len(rows)}프레임의 몸통·허벅지·종아리·위팔·머리 측정값 비교')
 for r in rows[:20]:
  print(f'머리{r["hair"]} {r["pose"]}: 몸 크기 {r["relative_body"]:.0%}, 부위별', {k:round(v,2) for k,v in r['relative_bones'].items()})
 print('주의: 원근·관절 가림·기존 측정 오차가 포함된 검토 후보이며 자동 판정 아님')

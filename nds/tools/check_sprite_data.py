@@ -25,8 +25,10 @@ for i, offset in enumerate(offsets):
     try:
         if offset % 4:
             errors.append(name + ': 압축 주소 정렬 오류')
-        packed = unpack(blob, offset, width, height)
         w, h, ground = metas[i][7:10]
+        if int.from_bytes(bytes(blob[offset+1:offset+4]),'little')!=w*h:
+            errors.append(name+': 실제 영역과 압축 해제 크기 불일치')
+        packed = unpack(blob, offset, w, h)
         if np.any(packed[h:]) or np.any(packed[:, w:]):
             errors.append(name + ": 프레임 표시 영역 밖에 그림이 있음")
         alpha = packed >> 5
@@ -54,6 +56,9 @@ if len(dirs) != len(names) or any(f < 0 or f >= len(names) for row in dirs for f
     errors.append('방향 프레임 표 범위 오류')
 separate = sum(f != i for i, row in enumerate(dirs) for f in row)
 macros = dict((k, int(v)) for k, v in re.findall(r'#define (SLOT_\w+|SLOTS_PER_BANK) (\d+)', r3))
+cache_bytes=int(re.search(r'#define SPR_BYTES (\d+)',header)[1])
+if cache_bytes%32 or any(row[7]*row[8]>cache_bytes for row in metas if len(row)==10):
+    errors.append('압축 해제 캐시 크기 또는 정렬 오류')
 if (width, height) != (macros['SLOT_W'], macros['SLOT_H']):
     errors.append('압축 프레임과 텍스처 행 간격 불일치')
 if macros['SLOT_TOTAL'] < 12:

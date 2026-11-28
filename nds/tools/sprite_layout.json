@@ -290,7 +290,15 @@
             48,
             82,
             77
-          ]
+          ],
+          "anchor_x": 114.5,
+          "head_xy": [
+            160.0,
+            54.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 1
         },
         {
           "name": "DIG1",
@@ -307,7 +315,15 @@
             48,
             76,
             80
-          ]
+          ],
+          "anchor_x": 115.0,
+          "head_xy": [
+            160.0,
+            62.5
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 4
         },
         {
           "name": "DIVE0",
@@ -324,7 +340,15 @@
             48,
             89,
             75
-          ]
+          ],
+          "anchor_x": 84.5,
+          "head_xy": [
+            158.0,
+            93.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 7
         },
         {
           "name": "DIVE1",
@@ -341,7 +365,15 @@
             48,
             92,
             96
-          ]
+          ],
+          "anchor_x": 127.75,
+          "head_xy": [
+            187.0,
+            123.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 10
         },
         {
           "name": "DIVE2",
@@ -358,7 +390,15 @@
             48,
             91,
             100
-          ]
+          ],
+          "anchor_x": 141.75,
+          "head_xy": [
+            203.0,
+            118.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 12
         },
         {
           "name": "ROLL0",
@@ -528,7 +568,15 @@
             48,
             63,
             20
-          ]
+          ],
+          "anchor_x": 114.5,
+          "head_xy": [
+            151.5,
+            64.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 13
         },
         {
           "name": "SET1",
@@ -545,7 +593,15 @@
             48,
             74,
             11
-          ]
+          ],
+          "anchor_x": 121.5,
+          "head_xy": [
+            135.0,
+            54.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 16
         },
         {
           "name": "BACKSET",
@@ -681,7 +737,15 @@
             48,
             82,
             33
-          ]
+          ],
+          "anchor_x": 91.5,
+          "head_xy": [
+            140.0,
+            64.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 25
         },
         {
           "name": "HIT",
@@ -698,7 +762,15 @@
             48,
             80,
             37
-          ]
+          ],
+          "anchor_x": 97.75,
+          "head_xy": [
+            137.0,
+            55.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 28
         },
         {
           "name": "FOLLOW",
@@ -715,7 +787,15 @@
             48,
             86,
             56
-          ]
+          ],
+          "anchor_x": 98.25,
+          "head_xy": [
+            141.0,
+            56.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 29
         },
         {
           "name": "TIP",
@@ -800,7 +880,15 @@
             48,
             77,
             35
-          ]
+          ],
+          "anchor_x": 120.0,
+          "head_xy": [
+            142.5,
+            54.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 19
         },
         {
           "name": "BLOCK0",
@@ -817,7 +905,15 @@
             48,
             58,
             5
-          ]
+          ],
+          "anchor_x": 108.75,
+          "head_xy": [
+            131.5,
+            42.49999999999999
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 21
         },
         {
           "name": "BLOCK1",
@@ -834,7 +930,15 @@
             48,
             60,
             5
-          ]
+          ],
+          "anchor_x": 126.5,
+          "head_xy": [
+            132.5,
+            56.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 22
         },
         {
           "name": "SOFTBLOCK",
@@ -1192,6 +1296,431 @@
             78,
             83
           ]
+        },
+        {
+          "name": "DIG_MID1",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 102.25,
+          "head_xy": [
+            152.0,
+            60.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 2
+        },
+        {
+          "name": "DIG_MID2",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 93.25,
+          "head_xy": [
+            143.0,
+            68.5
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 3
+        },
+        {
+          "name": "DIG_FOLLOW",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 104.0,
+          "head_xy": [
+            151.0,
+            53.5
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 5
+        },
+        {
+          "name": "DIG_RECOVER",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 97.5,
+          "head_xy": [
+            143.5,
+            54.5
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 6
+        },
+        {
+          "name": "DIVE_PUSH",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 68.75,
+          "head_xy": [
+            175.5,
+            102.5
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 8
+        },
+        {
+          "name": "DIVE_FLIGHT",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 123.0,
+          "head_xy": [
+            179.5,
+            115.5
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 9
+        },
+        {
+          "name": "DIVE_LAND",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 124.5,
+          "head_xy": [
+            190.0,
+            136.5
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 11
+        },
+        {
+          "name": "SET_RAISE",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 116.75,
+          "head_xy": [
+            142.0,
+            55.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 14
+        },
+        {
+          "name": "SET_CATCH",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 118.25,
+          "head_xy": [
+            131.5,
+            50.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 15
+        },
+        {
+          "name": "SET_FOLLOW",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 114.5,
+          "head_xy": [
+            131.0,
+            60.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 17
+        },
+        {
+          "name": "SET_RECOVER",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 114.75,
+          "head_xy": [
+            141.0,
+            56.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 18
+        },
+        {
+          "name": "BLOCK_CROUCH",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 117.25,
+          "head_xy": [
+            144.0,
+            67.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 20
+        },
+        {
+          "name": "BLOCK_FALL",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 126.0,
+          "head_xy": [
+            130.5,
+            58.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 23
+        },
+        {
+          "name": "BLOCK_LAND",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 109.25,
+          "head_xy": [
+            131.5,
+            75.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 24
+        },
+        {
+          "name": "SPIKE_ELBOW",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 90.25,
+          "head_xy": [
+            139.5,
+            63.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 26
+        },
+        {
+          "name": "SPIKE_ACCEL",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 93.0,
+          "head_xy": [
+            136.0,
+            56.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 27
+        },
+        {
+          "name": "SPIKE_LAND",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 108.0,
+          "head_xy": [
+            154.5,
+            78.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 30
         }
       ]
     },
@@ -1485,7 +2014,15 @@
             48,
             82,
             78
-          ]
+          ],
+          "anchor_x": 231.5,
+          "head_xy": [
+            340.5,
+            95.5
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/dig_preview.png",
+          "motion_cell": 1
         },
         {
           "name": "DIG1",
@@ -1502,7 +2039,15 @@
             48,
             80,
             79
-          ]
+          ],
+          "anchor_x": 231.49999999999997,
+          "head_xy": [
+            347.5,
+            122.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/dig_preview.png",
+          "motion_cell": 4
         },
         {
           "name": "DIVE0",
@@ -1519,7 +2064,15 @@
             48,
             85,
             72
-          ]
+          ],
+          "anchor_x": 161.0,
+          "head_xy": [
+            338.0,
+            192.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/dive_preview.png",
+          "motion_cell": 1
         },
         {
           "name": "DIVE1",
@@ -1536,7 +2089,15 @@
             48,
             92,
             95
-          ]
+          ],
+          "anchor_x": 264.0,
+          "head_xy": [
+            402.5,
+            256.5
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/dive_preview.png",
+          "motion_cell": 4
         },
         {
           "name": "DIVE2",
@@ -1553,7 +2114,15 @@
             48,
             88,
             100
-          ]
+          ],
+          "anchor_x": 298.25,
+          "head_xy": [
+            449.5,
+            243.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/dive_preview.png",
+          "motion_cell": 6
         },
         {
           "name": "ROLL0",
@@ -1723,7 +2292,15 @@
             48,
             63,
             9
-          ]
+          ],
+          "anchor_x": 232.25,
+          "head_xy": [
+            319.5,
+            114.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/set_preview.png",
+          "motion_cell": 1
         },
         {
           "name": "SET1",
@@ -1740,7 +2317,15 @@
             48,
             72,
             17
-          ]
+          ],
+          "anchor_x": 245.75,
+          "head_xy": [
+            287.0,
+            91.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/set_preview.png",
+          "motion_cell": 4
         },
         {
           "name": "BACKSET",
@@ -1876,7 +2461,15 @@
             48,
             78,
             46
-          ]
+          ],
+          "anchor_x": 174.25,
+          "head_xy": [
+            294.5,
+            115.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/spike_preview.png",
+          "motion_cell": 1
         },
         {
           "name": "HIT",
@@ -1893,7 +2486,15 @@
             48,
             80,
             36
-          ]
+          ],
+          "anchor_x": 192.25,
+          "head_xy": [
+            304.0,
+            100.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/spike_preview.png",
+          "motion_cell": 4
         },
         {
           "name": "FOLLOW",
@@ -1910,7 +2511,15 @@
             48,
             84,
             61
-          ]
+          ],
+          "anchor_x": 188.5,
+          "head_xy": [
+            301.00000000000006,
+            101.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/spike_preview.png",
+          "motion_cell": 5
         },
         {
           "name": "TIP",
@@ -1995,7 +2604,15 @@
             48,
             79,
             34
-          ]
+          ],
+          "anchor_x": 243.25,
+          "head_xy": [
+            305.5,
+            92.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/block_preview.png",
+          "motion_cell": 1
         },
         {
           "name": "BLOCK0",
@@ -2012,7 +2629,15 @@
             48,
             59,
             4
-          ]
+          ],
+          "anchor_x": 211.5,
+          "head_xy": [
+            277.5,
+            69.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/block_preview.png",
+          "motion_cell": 3
         },
         {
           "name": "BLOCK1",
@@ -2029,7 +2654,15 @@
             48,
             60,
             5
-          ]
+          ],
+          "anchor_x": 258.5,
+          "head_xy": [
+            283.0,
+            89.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/block_preview.png",
+          "motion_cell": 4
         },
         {
           "name": "SOFTBLOCK",
@@ -2387,6 +3020,431 @@
             79,
             84
           ]
+        },
+        {
+          "name": "DIG_MID1",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 202.5,
+          "head_xy": [
+            319.5,
+            110.5
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/dig_preview.png",
+          "motion_cell": 2
+        },
+        {
+          "name": "DIG_MID2",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 178.0,
+          "head_xy": [
+            298.0,
+            128.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/dig_preview.png",
+          "motion_cell": 3
+        },
+        {
+          "name": "DIG_FOLLOW",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 206.25,
+          "head_xy": [
+            318.5,
+            90.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/dig_preview.png",
+          "motion_cell": 5
+        },
+        {
+          "name": "DIG_RECOVER",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 190.75,
+          "head_xy": [
+            310.0,
+            87.5
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/dig_preview.png",
+          "motion_cell": 6
+        },
+        {
+          "name": "DIVE_PUSH",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 120.5,
+          "head_xy": [
+            380.5,
+            200.5
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/dive_preview.png",
+          "motion_cell": 2
+        },
+        {
+          "name": "DIVE_FLIGHT",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 254.75,
+          "head_xy": [
+            387.5,
+            243.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/dive_preview.png",
+          "motion_cell": 3
+        },
+        {
+          "name": "DIVE_LAND",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 257.75,
+          "head_xy": [
+            418.5,
+            269.5
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/dive_preview.png",
+          "motion_cell": 5
+        },
+        {
+          "name": "SET_RAISE",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 236.0,
+          "head_xy": [
+            297.0,
+            95.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/set_preview.png",
+          "motion_cell": 2
+        },
+        {
+          "name": "SET_CATCH",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 238.25,
+          "head_xy": [
+            287.0,
+            77.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/set_preview.png",
+          "motion_cell": 3
+        },
+        {
+          "name": "SET_FOLLOW",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 226.5,
+          "head_xy": [
+            271.5,
+            94.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/set_preview.png",
+          "motion_cell": 5
+        },
+        {
+          "name": "SET_RECOVER",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 230.25,
+          "head_xy": [
+            299.5,
+            101.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/set_preview.png",
+          "motion_cell": 6
+        },
+        {
+          "name": "BLOCK_CROUCH",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 236.25,
+          "head_xy": [
+            310.0,
+            130.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/block_preview.png",
+          "motion_cell": 2
+        },
+        {
+          "name": "BLOCK_FALL",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 259.0,
+          "head_xy": [
+            285.5,
+            112.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/block_preview.png",
+          "motion_cell": 5
+        },
+        {
+          "name": "BLOCK_LAND",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 219.75,
+          "head_xy": [
+            277.5,
+            147.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/block_preview.png",
+          "motion_cell": 6
+        },
+        {
+          "name": "SPIKE_ELBOW",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 169.25,
+          "head_xy": [
+            291.5,
+            117.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/spike_preview.png",
+          "motion_cell": 2
+        },
+        {
+          "name": "SPIKE_ACCEL",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 182.0,
+          "head_xy": [
+            297.5,
+            101.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/spike_preview.png",
+          "motion_cell": 3
+        },
+        {
+          "name": "SPIKE_LAND",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 218.75,
+          "head_xy": [
+            335.0,
+            153.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/spike_preview.png",
+          "motion_cell": 6
         }
       ]
     },
@@ -2680,7 +3738,14 @@
             48,
             79,
             80
-          ]
+          ],
+          "anchor_x": 113.5,
+          "head_xy": [
+            160.5,
+            55.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/motion_h2_20261128/MDIG0.png"
         },
         {
           "name": "DIG1",
@@ -2697,7 +3762,14 @@
             48,
             78,
             79
-          ]
+          ],
+          "anchor_x": 114.75,
+          "head_xy": [
+            158.5,
+            63.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/motion_h2_20261128/MDIG3.png"
         },
         {
           "name": "DIVE0",
@@ -2714,7 +3786,14 @@
             48,
             90,
             75
-          ]
+          ],
+          "anchor_x": 84.0,
+          "head_xy": [
+            155.5,
+            93.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/motion_h2_20261128/MDIVE0.png"
         },
         {
           "name": "DIVE1",
@@ -2731,7 +3810,14 @@
             48,
             91,
             96
-          ]
+          ],
+          "anchor_x": 127.75,
+          "head_xy": [
+            189.5,
+            124.49999999999999
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/motion_h2_20261128/MDIVE3.png"
         },
         {
           "name": "DIVE2",
@@ -2748,7 +3834,14 @@
             48,
             88,
             100
-          ]
+          ],
+          "anchor_x": 142.75,
+          "head_xy": [
+            203.0,
+            118.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/motion_h2_20261128/MDIVE5.png"
         },
         {
           "name": "ROLL0",
@@ -2918,7 +4011,14 @@
             48,
             62,
             23
-          ]
+          ],
+          "anchor_x": 114.75,
+          "head_xy": [
+            150.5,
+            62.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/motion_h2_20261128/MSET0.png"
         },
         {
           "name": "SET1",
@@ -2935,7 +4035,14 @@
             48,
             72,
             18
-          ]
+          ],
+          "anchor_x": 120.5,
+          "head_xy": [
+            136.5,
+            51.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/motion_h2_20261128/MSET3.png"
         },
         {
           "name": "BACKSET",
@@ -3071,7 +4178,14 @@
             48,
             80,
             40
-          ]
+          ],
+          "anchor_x": 90.25,
+          "head_xy": [
+            140.0,
+            63.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/motion_h2_20261128/MSPIKE0.png"
         },
         {
           "name": "HIT",
@@ -3088,7 +4202,14 @@
             48,
             79,
             38
-          ]
+          ],
+          "anchor_x": 97.25,
+          "head_xy": [
+            143.5,
+            55.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/motion_h2_20261128/MSPIKE3.png"
         },
         {
           "name": "FOLLOW",
@@ -3105,7 +4226,14 @@
             48,
             81,
             63
-          ]
+          ],
+          "anchor_x": 99.0,
+          "head_xy": [
+            141.0,
+            56.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/motion_h2_20261128/MSPIKE4.png"
         },
         {
           "name": "TIP",
@@ -3190,7 +4318,14 @@
             48,
             77,
             37
-          ]
+          ],
+          "anchor_x": 119.0,
+          "head_xy": [
+            142.5,
+            53.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/motion_h2_20261128/MBLOCK0.png"
         },
         {
           "name": "BLOCK0",
@@ -3207,7 +4342,14 @@
             48,
             58,
             5
-          ]
+          ],
+          "anchor_x": 108.5,
+          "head_xy": [
+            131.0,
+            43.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/motion_h2_20261128/MBLOCK2.png"
         },
         {
           "name": "BLOCK1",
@@ -3224,7 +4366,14 @@
             48,
             58,
             5
-          ]
+          ],
+          "anchor_x": 125.25,
+          "head_xy": [
+            134.0,
+            59.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/motion_h2_20261128/MBLOCK3.png"
         },
         {
           "name": "SOFTBLOCK",
@@ -3582,6 +4731,414 @@
             74,
             85
           ]
+        },
+        {
+          "name": "DIG_MID1",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 102.25,
+          "head_xy": [
+            150.5,
+            61.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/motion_h2_20261128/MDIG1.png"
+        },
+        {
+          "name": "DIG_MID2",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 92.75,
+          "head_xy": [
+            143.0,
+            70.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/motion_h2_20261128/MDIG2.png"
+        },
+        {
+          "name": "DIG_FOLLOW",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 103.5,
+          "head_xy": [
+            147.5,
+            53.5
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/motion_h2_20261128/MDIG4.png"
+        },
+        {
+          "name": "DIG_RECOVER",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 97.0,
+          "head_xy": [
+            144.0,
+            54.5
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/motion_h2_20261128/MDIG5.png"
+        },
+        {
+          "name": "DIVE_PUSH",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 68.0,
+          "head_xy": [
+            175.0,
+            96.5
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/motion_h2_20261128/MDIVE1.png"
+        },
+        {
+          "name": "DIVE_FLIGHT",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 124.25,
+          "head_xy": [
+            180.5,
+            117.5
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/motion_h2_20261128/MDIVE2.png"
+        },
+        {
+          "name": "DIVE_LAND",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 125.75,
+          "head_xy": [
+            190.5,
+            135.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/motion_h2_20261128/MDIVE4.png"
+        },
+        {
+          "name": "SET_RAISE",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 116.0,
+          "head_xy": [
+            140.0,
+            54.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/motion_h2_20261128/MSET1.png"
+        },
+        {
+          "name": "SET_CATCH",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 118.0,
+          "head_xy": [
+            131.0,
+            46.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/motion_h2_20261128/MSET2.png"
+        },
+        {
+          "name": "SET_FOLLOW",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 111.5,
+          "head_xy": [
+            132.0,
+            53.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/motion_h2_20261128/MSET4.png"
+        },
+        {
+          "name": "SET_RECOVER",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 114.0,
+          "head_xy": [
+            141.5,
+            58.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/motion_h2_20261128/MSET5.png"
+        },
+        {
+          "name": "BLOCK_CROUCH",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 116.5,
+          "head_xy": [
+            143.0,
+            69.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/motion_h2_20261128/MBLOCK1.png"
+        },
+        {
+          "name": "BLOCK_FALL",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 125.75,
+          "head_xy": [
+            131.0,
+            62.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/motion_h2_20261128/MBLOCK4.png"
+        },
+        {
+          "name": "BLOCK_LAND",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 108.0,
+          "head_xy": [
+            131.0,
+            74.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/motion_h2_20261128/MBLOCK5.png"
+        },
+        {
+          "name": "SPIKE_ELBOW",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 86.75,
+          "head_xy": [
+            138.5,
+            65.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/motion_h2_20261128/MSPIKE1.png"
+        },
+        {
+          "name": "SPIKE_ACCEL",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 94.75,
+          "head_xy": [
+            142.50000000000003,
+            58.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/motion_h2_20261128/MSPIKE2.png"
+        },
+        {
+          "name": "SPIKE_LAND",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 107.0,
+          "head_xy": [
+            155.5,
+            83.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/motion_h2_20261128/MSPIKE5.png"
         }
       ]
     },
@@ -3875,7 +5432,15 @@
             48,
             86,
             79
-          ]
+          ],
+          "anchor_x": 113.5,
+          "head_xy": [
+            160.5,
+            54.5
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 1
         },
         {
           "name": "DIG1",
@@ -3892,7 +5457,15 @@
             48,
             80,
             79
-          ]
+          ],
+          "anchor_x": 115.0,
+          "head_xy": [
+            161.0,
+            66.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 4
         },
         {
           "name": "DIVE0",
@@ -3909,7 +5482,15 @@
             48,
             91,
             76
-          ]
+          ],
+          "anchor_x": 84.5,
+          "head_xy": [
+            161.0,
+            94.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 7
         },
         {
           "name": "DIVE1",
@@ -3926,7 +5507,15 @@
             48,
             92,
             96
-          ]
+          ],
+          "anchor_x": 127.0,
+          "head_xy": [
+            184.5,
+            122.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 10
         },
         {
           "name": "DIVE2",
@@ -3943,7 +5532,15 @@
             48,
             88,
             102
-          ]
+          ],
+          "anchor_x": 141.5,
+          "head_xy": [
+            206.5,
+            119.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 12
         },
         {
           "name": "ROLL0",
@@ -4113,7 +5710,15 @@
             48,
             67,
             17
-          ]
+          ],
+          "anchor_x": 114.75,
+          "head_xy": [
+            152.5,
+            63.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 13
         },
         {
           "name": "SET1",
@@ -4130,7 +5735,15 @@
             48,
             72,
             17
-          ]
+          ],
+          "anchor_x": 121.5,
+          "head_xy": [
+            139.0,
+            54.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 16
         },
         {
           "name": "BACKSET",
@@ -4266,7 +5879,15 @@
             48,
             86,
             35
-          ]
+          ],
+          "anchor_x": 89.25,
+          "head_xy": [
+            141.0,
+            64.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 25
         },
         {
           "name": "HIT",
@@ -4283,7 +5904,15 @@
             48,
             83,
             34
-          ]
+          ],
+          "anchor_x": 98.25,
+          "head_xy": [
+            146.5,
+            58.49999999999999
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 28
         },
         {
           "name": "FOLLOW",
@@ -4300,7 +5929,15 @@
             48,
             87,
             61
-          ]
+          ],
+          "anchor_x": 99.5,
+          "head_xy": [
+            144.0,
+            59.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 29
         },
         {
           "name": "TIP",
@@ -4385,7 +6022,15 @@
             48,
             82,
             35
-          ]
+          ],
+          "anchor_x": 119.5,
+          "head_xy": [
+            144.0,
+            54.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 19
         },
         {
           "name": "BLOCK0",
@@ -4402,7 +6047,15 @@
             48,
             66,
             5
-          ]
+          ],
+          "anchor_x": 108.5,
+          "head_xy": [
+            134.0,
+            46.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 21
         },
         {
           "name": "BLOCK1",
@@ -4419,7 +6072,15 @@
             48,
             68,
             5
-          ]
+          ],
+          "anchor_x": 125.5,
+          "head_xy": [
+            131.0,
+            64.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 22
         },
         {
           "name": "SOFTBLOCK",
@@ -4777,6 +6438,431 @@
             78,
             85
           ]
+        },
+        {
+          "name": "DIG_MID1",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 102.0,
+          "head_xy": [
+            152.0,
+            62.5
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 2
+        },
+        {
+          "name": "DIG_MID2",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 92.5,
+          "head_xy": [
+            143.5,
+            69.5
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 3
+        },
+        {
+          "name": "DIG_FOLLOW",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 103.75,
+          "head_xy": [
+            149.5,
+            55.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 5
+        },
+        {
+          "name": "DIG_RECOVER",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 97.0,
+          "head_xy": [
+            143.5,
+            55.5
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 6
+        },
+        {
+          "name": "DIVE_PUSH",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 67.75,
+          "head_xy": [
+            176.0,
+            104.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 8
+        },
+        {
+          "name": "DIVE_FLIGHT",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 123.25,
+          "head_xy": [
+            177.5,
+            112.0
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 9
+        },
+        {
+          "name": "DIVE_LAND",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 128.0,
+          "head_xy": [
+            192.5,
+            136.5
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 11
+        },
+        {
+          "name": "SET_RAISE",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 116.25,
+          "head_xy": [
+            142.50000000000003,
+            55.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 14
+        },
+        {
+          "name": "SET_CATCH",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 117.5,
+          "head_xy": [
+            140.5,
+            50.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 15
+        },
+        {
+          "name": "SET_FOLLOW",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 113.0,
+          "head_xy": [
+            135.0,
+            53.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 17
+        },
+        {
+          "name": "SET_RECOVER",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 114.5,
+          "head_xy": [
+            142.50000000000003,
+            60.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 18
+        },
+        {
+          "name": "BLOCK_CROUCH",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 116.75,
+          "head_xy": [
+            146.5,
+            70.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 20
+        },
+        {
+          "name": "BLOCK_FALL",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 126.25,
+          "head_xy": [
+            134.0,
+            65.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 23
+        },
+        {
+          "name": "BLOCK_LAND",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 109.25,
+          "head_xy": [
+            134.0,
+            76.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 24
+        },
+        {
+          "name": "SPIKE_ELBOW",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 88.75,
+          "head_xy": [
+            140.0,
+            64.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 26
+        },
+        {
+          "name": "SPIKE_ACCEL",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 91.25,
+          "head_xy": [
+            143.0,
+            61.0
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 27
+        },
+        {
+          "name": "SPIKE_LAND",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 107.5,
+          "head_xy": [
+            157.0,
+            83.5
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+          "motion_cell": 30
         }
       ]
     }

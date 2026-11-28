@@ -586,17 +586,7 @@ def write_out(sets):
     # 옛 변환 경로도 같은 최대 칸으로 포장하고 원래 표시 영역은 메타데이터에 남긴다.
     for st in sets:
         if 'width' not in st:
-            from preview_sprite_color import unpack
-            import lz10
-            frames = [unpack(z, 0, FW, FH) for z in st['lz']]
-            st['lz'] = []
-            for frame in frames:
-                canvas = np.zeros((128, 160), np.uint8)
-                canvas[:FH, :FW] = frame
-                z = bytearray(lz10.compress(canvas.tobytes()))
-                z.extend(bytes((-len(z)) % 4))
-                st['lz'].append(bytes(z))
-            st.update(width=160, height=128, raw_n=len(frames)*160*128, geometry=[(FW,FH,GROUND)]*len(frames))
+            st.update(width=160,height=128,geometry=[(FW,FH,GROUND)]*len(st['table']))
     width, height = sets[0]['width'], sets[0]['height']
     table = sets[0]["table"]
     names0 = [t[0] for t in table]
@@ -608,14 +598,15 @@ def write_out(sets):
         for z in st["lz"]:
             offs.append(len(lib)); lib += z
     hair, stand_h = sets[0]["hair"], sets[0]["stand_h"]
+    cache_bytes=(max(w*h for st in sets for w,h,g in st["geometry"])+31)//32*32
     h = ["// 자동 생성: tools/mksprite.py", "#pragma once", "#include <stdint.h>", "",
          "typedef struct { int16_t hx, hy, ha, fx, nx, ny; uint16_t scale_q12; uint8_t w, h, ground; } SprFrame;   // 머리 중심, 고개 각도(도), 발 x, 가까운 손, 표시 배율(Q12)",
-         "extern const uint8_t SPR_LZ[];       // 프레임마다 LZ77 압축 (풀면 SPR_W*SPR_H 바이트 A3I5)",
+         "extern const uint8_t SPR_LZ[];       // 프레임마다 LZ77 압축 (풀면 해당 SprFrame.w*h 바이트 A3I5)",
          "extern const uint32_t SPR_LZ_OFF[];  // 프레임 → SPR_LZ 안 시작 위치 (세트 k 의 프레임 i = k*FR_COUNT+i)",
          "extern const uint8_t SPR_HAIR[];     // 64x16 (헤어 장식 4종, 예전 방식)",
          "extern const SprFrame SPR_FRAMES[];",
          f"#define SPR_W {width}", f"#define SPR_H {height}", f"#define SPR_GROUND {GROUND}", "#define SPR_BASE_W 96   // 무대 배율의 기존 기준 폭",
-         f"#define SPR_BYTES {width * height}   // A3I5 8비트: 테두리 반투명",
+         f"#define SPR_BYTES {cache_bytes}   // 최대 압축 해제 크기, 캐시 행은 32바이트 정렬",
          f"#define SPR_BUILTIN_HAIR 1   // 그림에 머리카락이 들어 있다: 머리 장식 타일을 얹지 않는다",
          f"#define SPR_SETS {len(sets)}   // 헤어 모양별 프레임 세트 ({', '.join(st['art'] for st in sets)}) — 선수 hair_style 로 고른다",
          f"#define SPR_STAND_H {stand_h}.0f   // IDLE0 서 있는 키(텍셀)", "", "enum {"]

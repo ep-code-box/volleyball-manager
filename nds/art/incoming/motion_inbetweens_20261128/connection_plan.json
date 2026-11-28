@@ -1,6 +1,6 @@
 {
-  "status": "사용자 선택 전 연결 계획. 게임에 미적용",
-  "character": "머리1 기준 선수",
+  "status": "사용자 승인 후 적용. 최종 시각과 프레임 이름은 아래 applied_sequences 및 source/view.c 기준",
+  "character": "머리 4세트",
   "contact_frame": 4,
   "sequences": {
     "dig": [
@@ -140,5 +140,265 @@
     "손 위치 재측정",
     "손발·머리카락 잘림",
     "네트 앞 팔 방향"
-  ]
+  ],
+  "applied_sequences": {
+    "pass": [
+      {
+        "time": -0.3,
+        "frame": "DIG0"
+      },
+      {
+        "time": -0.2,
+        "frame": "DIG_MID1"
+      },
+      {
+        "time": -0.07,
+        "frame": "DIG_MID2"
+      },
+      {
+        "time": 0.0,
+        "frame": "DIG1"
+      },
+      {
+        "time": 0.12,
+        "frame": "DIG_FOLLOW"
+      },
+      {
+        "time": 0.3,
+        "frame": "DIG_RECOVER"
+      }
+    ],
+    "dig": [
+      {
+        "time": -0.3,
+        "frame": "DIG0"
+      },
+      {
+        "time": -0.2,
+        "frame": "DIG_MID1"
+      },
+      {
+        "time": -0.07,
+        "frame": "DIG_MID2"
+      },
+      {
+        "time": -0.02,
+        "frame": "DIG1"
+      },
+      {
+        "time": 0.12,
+        "frame": "DIG_FOLLOW"
+      },
+      {
+        "time": 0.3,
+        "frame": "DIG_RECOVER"
+      }
+    ],
+    "dive": [
+      {
+        "time": -0.35,
+        "frame": "DIVE0"
+      },
+      {
+        "time": -0.22,
+        "frame": "DIVE_PUSH"
+      },
+      {
+        "time": -0.13,
+        "frame": "DIVE_FLIGHT"
+      },
+      {
+        "time": -0.04,
+        "frame": "DIVE1"
+      },
+      {
+        "time": 0.22,
+        "frame": "DIVE_LAND"
+      },
+      {
+        "time": 0.48,
+        "frame": "DIVE2"
+      },
+      {
+        "time": 0.72,
+        "frame": "READY0"
+      }
+    ],
+    "set": [
+      {
+        "time": -0.3,
+        "frame": "SET0"
+      },
+      {
+        "time": -0.2,
+        "frame": "SET_RAISE"
+      },
+      {
+        "time": -0.08,
+        "frame": "SET_CATCH"
+      },
+      {
+        "time": -0.02,
+        "frame": "SET1"
+      },
+      {
+        "time": 0.1,
+        "frame": "SET_FOLLOW"
+      },
+      {
+        "time": 0.28,
+        "frame": "SET_RECOVER"
+      }
+    ],
+    "jumpset": [
+      {
+        "time": -0.3,
+        "frame": "SET0"
+      },
+      {
+        "time": -0.2,
+        "frame": "SET_RAISE"
+      },
+      {
+        "time": -0.08,
+        "frame": "SET_CATCH"
+      },
+      {
+        "time": -0.02,
+        "frame": "SET1"
+      },
+      {
+        "time": 0.1,
+        "frame": "SET_FOLLOW"
+      },
+      {
+        "time": 0.28,
+        "frame": "LAND"
+      }
+    ],
+    "block": [
+      {
+        "time": -0.45,
+        "frame": "BLOCKREADY"
+      },
+      {
+        "time": -0.35,
+        "frame": "BLOCK_CROUCH"
+      },
+      {
+        "time": -0.22,
+        "frame": "BLOCK0"
+      },
+      {
+        "time": -0.05,
+        "frame": "BLOCK1"
+      },
+      {
+        "time": 0.13,
+        "frame": "BLOCK_FALL"
+      },
+      {
+        "time": 0.3,
+        "frame": "BLOCK_LAND"
+      }
+    ],
+    "softblock": [
+      {
+        "time": -0.45,
+        "frame": "BLOCKREADY"
+      },
+      {
+        "time": -0.35,
+        "frame": "BLOCK_CROUCH"
+      },
+      {
+        "time": -0.22,
+        "frame": "BLOCK0"
+      },
+      {
+        "time": -0.05,
+        "frame": "SOFTBLOCK"
+      },
+      {
+        "time": 0.13,
+        "frame": "BLOCK_FALL"
+      },
+      {
+        "time": 0.3,
+        "frame": "BLOCK_LAND"
+      }
+    ],
+    "spike": [
+      {
+        "time": -0.85,
+        "frame": "APPR0"
+      },
+      {
+        "time": -0.55,
+        "frame": "APPR1"
+      },
+      {
+        "time": -0.34,
+        "frame": "JUMPUP"
+      },
+      {
+        "time": -0.2,
+        "frame": "BACKSWING"
+      },
+      {
+        "time": -0.12,
+        "frame": "SPIKE_ELBOW"
+      },
+      {
+        "time": -0.06,
+        "frame": "SPIKE_ACCEL"
+      },
+      {
+        "time": -0.03,
+        "frame": "HIT"
+      },
+      {
+        "time": 0.1,
+        "frame": "FOLLOW"
+      },
+      {
+        "time": 0.28,
+        "frame": "SPIKE_LAND"
+      }
+    ],
+    "quick": [
+      {
+        "time": -0.45,
+        "frame": "APPR1"
+      },
+      {
+        "time": -0.32,
+        "frame": "JUMPUP"
+      },
+      {
+        "time": -0.16,
+        "frame": "BACKSWING"
+      },
+      {
+        "time": -0.1,
+        "frame": "SPIKE_ELBOW"
+      },
+      {
+        "time": -0.06,
+        "frame": "SPIKE_ACCEL"
+      },
+      {
+        "time": -0.03,
+        "frame": "HIT"
+      },
+      {
+        "time": 0.1,
+        "frame": "FOLLOW"
+      },
+      {
+        "time": 0.28,
+        "frame": "SPIKE_LAND"
+      }
+    ]
+  }
 }

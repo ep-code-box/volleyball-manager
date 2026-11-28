@@ -20,6 +20,18 @@ int main(void) {
     assert(first==pick_frame(0,0,&st,&flip));
     st.gait_side=true; st.vx=0.69f; first=pick_frame(0,0,&st,&flip); st.vx=0.71f;
     assert(first==pick_frame(0,0,&st,&flip));
+    // 새 중간 자세를 넣어도 접촉 시각의 그림과 손 계산이 모든 머리·방향에서 같아야 한다.
+    int animations[]={AN_PASS,AN_DIG,AN_DIVE,AN_SET,AN_JUMPSET,AN_BLOCK,AN_SPIKE,AN_QUICK};
+    for(unsigned ai=0;ai<sizeof(animations)/sizeof(animations[0]);ai++) {
+        int an=animations[ai]; assert(ADEF[an].n>=6);
+        for(int k=1;k<ADEF[an].n;k++) assert(ADEF[an].k[k].t>ADEF[an].k[k-1].t);
+        for(int hair=0;hair<SPR_SETS;hair++) for(int team=0;team<2;team++) for(int facing=0;facing<8;facing++) {
+            Player pl={.height=180,.hair_style=hair}; PState pose={.an=an,.at=0,.facing=facing}; bool fl; float dir;
+            int frame=pick_frame(team,0,&pose,&fl);
+            assert(contact_fr(team,&pl,an,facing,&dir)==&SPR_FRAMES[hair_frame(&pl,frame)]);
+            assert((fl?-1.0f:1.0f)==dir);
+        }
+    }
     printf("실제 화면 손·공 투영 %d조건 검증, 최대 오차 %.5f픽셀\n",n,worst);
     return 0;
 }

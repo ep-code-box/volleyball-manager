@@ -1,0 +1,26 @@
+[
+  {
+    "hair": 0,
+    "prompt": "첫 번째 이미지는 사용자가 승인한 동일 선수의 동작 30프레임 원본이다. 반드시 6열5행 순서와 모든 자세·위치·크기·유니폼·손·신발·선화·셀 명암을 그대로 복사하고 머리만 두 번째 첨부의 턱선 길이의 짧은 보브 단발로 교체해라. 각 행은 6개의 연결 동작이고 위에서 디그, 다이빙, 토스, 블로킹, 스파이크다. 30명 모두 같은 머리 모양과 얼굴로 일관되게 변경. 아래 목·어깨부터 몸·팔·손·다리·복장·포즈는 한 픽셀도 바꾸지 않는 정밀 편집이다. 헤어 외곽은 충분한 순백 여백 안에 담고 머리카락을 옆 칸에 겹치지 않게. 세 번째 첨부 화풍은 가늘고 정돈된 선, 성인 여성 8등신, 단순한 셀 명암. 인물을 새롭게 다시 구성하거나 프레임 순서·칸 수·몸 비율을 바꾸지 말 것. 6열5행 총30명 시트 한 장으로, 최대한 높은 해상도. 순백 불투명 배경, 공·그림자·글자·번호·격자·로고 없음. 작업은 모든 인물의 머리 모양을 같은 턱선 길이의 짧은 보브 단발로 교체하는 것 하나다.",
+    "references": "nds/art/incoming/motion_inbetweens_20261128/approved_motion30.png,nds/art/incoming/motion_inbetweens_20261128/hair0_reference.png,nds/art/ref/style_ok_sheet.png",
+    "output": "nds/art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+    "exit_code": 0,
+    "conversation": "https://chatgpt.com/c/6b0a193e-c690-83ee-a135-3b808c7f4269"
+  },
+  {
+    "hair": 2,
+    "prompt": "첫 번째 이미지는 사용자가 승인한 동일 선수의 동작 30프레임 원본이다. 반드시 6열5행 순서와 모든 자세·위치·크기·유니폼·손·신발·선화·셀 명암을 그대로 복사하고 머리만 두 번째 첨부의 작게 올려 묶은 똥머리로 교체해라. 각 행은 6개의 연결 동작이고 위에서 디그, 다이빙, 토스, 블로킹, 스파이크다. 30명 모두 같은 머리 모양과 얼굴로 일관되게 변경. 아래 목·어깨부터 몸·팔·손·다리·복장·포즈는 한 픽셀도 바꾸지 않는 정밀 편집이다. 헤어 외곽은 충분한 순백 여백 안에 담고 머리카락을 옆 칸에 겹치지 않게. 세 번째 첨부 화풍은 가늘고 정돈된 선, 성인 여성 8등신, 단순한 셀 명암. 인물을 새롭게 다시 구성하거나 프레임 순서·칸 수·몸 비율을 바꾸지 말 것. 6열5행 총30명 시트 한 장으로, 최대한 높은 해상도. 순백 불투명 배경, 공·그림자·글자·번호·격자·로고 없음. 작업은 모든 인물의 머리 모양을 같은 작게 올려 묶은 똥머리로 교체하는 것 하나다.",
+    "references": "nds/art/incoming/motion_inbetweens_20261128/approved_motion30.png,nds/art/incoming/motion_inbetweens_20261128/hair2_reference.png,nds/art/ref/style_ok_sheet.png",
+    "output": "nds/art/incoming/motion_inbetweens_20261128/hair2_motion30.png",
+    "exit_code": 0,
+    "conversation": "https://chatgpt.com/c/6b0a19a3-476c-83ec-9b74-fbec20eaa915"
+  },
+  {
+    "hair": 3,
+    "prompt": "첫 번째 이미지는 사용자가 승인한 동일 선수의 동작 30프레임 원본이다. 반드시 6열5행 순서와 모든 자세·위치·크기·유니폼·손·신발·선화·셀 명암을 그대로 복사하고 머리만 두 번째 첨부의 허리까지 흐르는 긴 묶음머리로 교체해라. 각 행은 6개의 연결 동작이고 위에서 디그, 다이빙, 토스, 블로킹, 스파이크다. 30명 모두 같은 머리 모양과 얼굴로 일관되게 변경. 아래 목·어깨부터 몸·팔·손·다리·복장·포즈는 한 픽셀도 바꾸지 않는 정밀 편집이다. 헤어 외곽은 충분한 순백 여백 안에 담고 머리카락을 옆 칸에 겹치지 않게. 세 번째 첨부 화풍은 가늘고 정돈된 선, 성인 여성 8등신, 단순한 셀 명암. 인물을 새롭게 다시 구성하거나 프레임 순서·칸 수·몸 비율을 바꾸지 말 것. 6열5행 총30명 시트 한 장으로, 최대한 높은 해상도. 순백 불투명 배경, 공·그림자·글자·번호·격자·로고 없음. 작업은 모든 인물의 머리 모양을 같은 허리까지 흐르는 긴 묶음머리로 교체하는 것 하나다.",
+    "references": "nds/art/incoming/motion_inbetweens_20261128/approved_motion30.png,nds/art/incoming/motion_inbetweens_20261128/hair3_reference.png,nds/art/ref/style_ok_sheet.png",
+    "output": "nds/art/incoming/motion_inbetweens_20261128/hair3_motion30.png",
+    "exit_code": 0,
+    "conversation": "https://chatgpt.com/c/6b0a1a07-b7bc-83ec-8ad2-46ebd6b60a2b"
+  }
+]

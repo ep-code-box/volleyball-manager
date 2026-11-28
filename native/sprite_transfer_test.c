@@ -13,8 +13,8 @@ int main(void) {
     for (int pass = 0; pass < 4; pass++) {
         int w = widths[pass], h = heights[pass];
         for (int slot = 0; slot < SLOT_TOTAL; slot++) {
-            for (int y = 0; y < SLOT_H; y++)
-                for (int x = 0; x < SLOT_W; x++) pixels[y * SLOT_W + x] = (uint8_t)(slot * 17 + y * 7 + x * 3);
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++) pixels[y * w + x] = (uint8_t)(slot * 17 + y * 7 + x * 3);
             // 이전 자세 영역에서 새 자세 밖으로 남는 픽셀은 투명해야 한다.
             if (pass > 0) {
                 for (int y = 0; y < heights[pass-1]; y++)

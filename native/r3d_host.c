@@ -183,7 +183,7 @@ void r3_slot_set(int slot, const uint8_t *frame, int w, int h) {   // PC 는 바
         int x = y < h ? w : 0;
         if (x < resident_w[slot]) memset(b + (v + y) * 512 + u + x, 0, resident_w[slot] - x);
     }
-    for (int y = 0; y < h; y++) memcpy(b + (v + y) * 512 + u, frame + y * SLOT_W, w);
+    for (int y = 0; y < h; y++) memcpy(b + (v + y) * 512 + u, frame + y * w, w);
     resident_w[slot] = w; resident_h[slot] = h;
 }
 

@@ -210,10 +210,10 @@ static void copy_rect(uint16_t *dst, const uint8_t *src, int u, int v, int w, in
     // vblank 안에 끝내야 해서 빠르게: 한 줄씩 32비트 복사 (16비트 루프는 4장에 4ms 넘게 걸렸다)
     // 원본은 바뀌지 않는 ROM 데이터라 캐시 비우기 없이 DMA로 (CPU 복사는 캐시 미스로 장당 0.5ms 걸렸다)
     if (!((uintptr_t)src & 3) && !(w & 3) && !(u & 3)) {
-        for (int y = 0; y < h; y++) dmaCopyWords(3, src + y * SLOT_W, (uint8_t *)dst + (v + y) * 512 + u, w);
+        for (int y = 0; y < h; y++) dmaCopyWords(3, src + y * w, (uint8_t *)dst + (v + y) * 512 + u, w);
         return;
     }
-    for (int y = 0; y < h; y++) memcpy((uint8_t *)dst + (v + y) * 512 + u, src + y * SLOT_W, w);
+    for (int y = 0; y < h; y++) memcpy((uint8_t *)dst + (v + y) * 512 + u, src + y * w, w);
 }
 
 void r3_tex_init(const uint8_t *hair) {

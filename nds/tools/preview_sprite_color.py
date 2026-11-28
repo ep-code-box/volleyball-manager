@@ -41,7 +41,11 @@ def unpack(data, start, width=96, height=112):
             else:
                 result.append(data[pos])
                 pos += 1
-    return np.frombuffer(result, np.uint8).reshape(height, width)
+    packed=np.frombuffer(result,np.uint8)
+    if len(packed)==height*width:return packed.reshape(height,width)
+    if len(packed)==160*128 and width<=160 and height<=128:
+        return packed.reshape(128,160)[:height,:width]
+    raise ValueError('압축 프레임 크기 불일치')
 
 
 def original(name, current):

@@ -1,0 +1,152 @@
+[
+  {
+    "name": "MDIG0",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/dig_preview.png",
+    "cell": 1
+  },
+  {
+    "name": "MDIG1",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/dig_preview.png",
+    "cell": 2
+  },
+  {
+    "name": "MDIG2",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/dig_preview.png",
+    "cell": 3
+  },
+  {
+    "name": "MDIG3",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/dig_preview.png",
+    "cell": 4
+  },
+  {
+    "name": "MDIG4",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/dig_preview.png",
+    "cell": 5
+  },
+  {
+    "name": "MDIG5",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/dig_preview.png",
+    "cell": 6
+  },
+  {
+    "name": "MDIVE0",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/dive_preview.png",
+    "cell": 1
+  },
+  {
+    "name": "MDIVE1",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/dive_preview.png",
+    "cell": 2
+  },
+  {
+    "name": "MDIVE2",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/dive_preview.png",
+    "cell": 3
+  },
+  {
+    "name": "MDIVE3",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/dive_preview.png",
+    "cell": 4
+  },
+  {
+    "name": "MDIVE4",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/dive_preview.png",
+    "cell": 5
+  },
+  {
+    "name": "MDIVE5",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/dive_preview.png",
+    "cell": 6
+  },
+  {
+    "name": "MSET0",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/set_preview.png",
+    "cell": 1
+  },
+  {
+    "name": "MSET1",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/set_preview.png",
+    "cell": 2
+  },
+  {
+    "name": "MSET2",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/set_preview.png",
+    "cell": 3
+  },
+  {
+    "name": "MSET3",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/set_preview.png",
+    "cell": 4
+  },
+  {
+    "name": "MSET4",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/set_preview.png",
+    "cell": 5
+  },
+  {
+    "name": "MSET5",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/set_preview.png",
+    "cell": 6
+  },
+  {
+    "name": "MBLOCK0",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/block_preview.png",
+    "cell": 1
+  },
+  {
+    "name": "MBLOCK1",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/block_preview.png",
+    "cell": 2
+  },
+  {
+    "name": "MBLOCK2",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/block_preview.png",
+    "cell": 3
+  },
+  {
+    "name": "MBLOCK3",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/block_preview.png",
+    "cell": 4
+  },
+  {
+    "name": "MBLOCK4",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/block_preview.png",
+    "cell": 5
+  },
+  {
+    "name": "MBLOCK5",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/block_preview.png",
+    "cell": 6
+  },
+  {
+    "name": "MSPIKE0",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/spike_preview.png",
+    "cell": 1
+  },
+  {
+    "name": "MSPIKE1",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/spike_preview.png",
+    "cell": 2
+  },
+  {
+    "name": "MSPIKE2",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/spike_preview.png",
+    "cell": 3
+  },
+  {
+    "name": "MSPIKE3",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/spike_preview.png",
+    "cell": 4
+  },
+  {
+    "name": "MSPIKE4",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/spike_preview.png",
+    "cell": 5
+  },
+  {
+    "name": "MSPIKE5",
+    "source": "nds/art/incoming/motion_inbetweens_20261128/spike_preview.png",
+    "cell": 6
+  }
+]
