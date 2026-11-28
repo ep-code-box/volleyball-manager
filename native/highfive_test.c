@@ -2,6 +2,16 @@
 #include <assert.h>
 #include <stdio.h>
 #include "../nds/source/view.c"
+// 분리 스프라이트 실험 수학만 검사한다. 현재 게임의 교체 동작에는 연결되지 않는다.
+static float highfive_jump(const Player *p,const SprFrame *fr,V3 meet) {
+    float dz=meet.z-CAM_Z,h=(fr->ground-fr->ny)*tex_m(p,fr);
+    return clampf((meet.y*(dz+h*sin_t)-h*(dz*cos_t+CAM_H*sin_t))/dz,0,1.15f);
+}
+static V3 highfive_stand(const Player *p,const SprFrame *fr,float dir,V3 meet,float jump) {
+    float dz=meet.z-CAM_Z,df=dz*cos_t-(jump-CAM_H)*sin_t,db=dz*cos_t-(meet.y-CAM_H)*sin_t;
+    return v3(cam_x+(meet.x-cam_x)*df/db-dir*(fr->nx-fr->fx)*tex_m(p,fr),0,meet.z);
+}
+
 int main(void) {
     float angle=38.0f*3.14159265f/180;cos_t=cosf(angle);sin_t=sinf(angle);
     float worst=0;int n=0;
