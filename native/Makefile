@@ -58,3 +58,8 @@ camera-check:
 ball-check:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -o /tmp/spike_ball_test $(filter-out gdext.c $(NDS)/view.c,$(SRC)) ball_surface_test.c -lm && /tmp/spike_ball_test
 .PHONY: ball-check
+
+# 선수 이동 조건과 공의 전경 표시를 실제 코드·렌더러로 검사
+presentation-check:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -o /tmp/spike_presentation_test $(filter-out gdext.c $(NDS)/view.c,$(SRC)) presentation_test.c -lm && /tmp/spike_presentation_test
+.PHONY: presentation-check

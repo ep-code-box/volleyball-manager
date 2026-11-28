@@ -22,13 +22,13 @@ int main(void) {
     phase=PH_PLAY;bi=0;R.nbeats=1;R.beats[0].kind=BK_SET;R.beats[0].team=0;
     int walks[]={FR_WALK0,FR_WALK1,FR_WALK2,FR_WALK3,FR_WALK4,FR_WALK5,FR_WALK6,FR_WALK7};
     for(int k=0;k<8;k++) {
-        PState walk={.pos={-4,0,3},.vx=1,.vz=0.8f,.dist=0.20f*(k+0.1f),.jt=-1};
+        PState walk={.pos={-4,0,3},.vx=1,.vz=0.8f,.dist=0.13f*(k+0.1f),.jt=-1};
         assert(pick_frame(0,0,&walk,&flip)==walks[k]);
     }
     // 뒷걸음도 새 8장을 역순으로 쓰고 예전 4장 대체 이름으로 돌아가지 않는다.
     R.beats[0].team=1;
     for(int k=0;k<8;k++) {
-        PState back={.pos={-4,0,3},.vx=-1,.dist=0.20f*(k+0.1f),.jt=-1};
+        PState back={.pos={-4,0,3},.vx=-1,.dist=0.13f*(k+0.1f),.jt=-1};
         assert(pick_frame(0,0,&back,&flip)==walks[7-k] && !flip);
     }
     R.beats[0].team=0;
