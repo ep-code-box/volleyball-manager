@@ -58,7 +58,11 @@ def update(folder):
             row.update(checks[job['id']]);row['file']='../../'+job['output'];ready.append(row)
         rows.append(row)
     stamp=datetime.now(timezone.utc).isoformat()
-    report={'updated_utc':stamp,'plan_count':len(rows),'status_counts':dict(counts),'manual_review_passed':0,'installed_for_game':0,
+    policy_path=folder/'generation_policy.json'
+    policy=json.loads(policy_path.read_text()) if policy_path.exists() else {}
+    required=set(policy.get('required_jobs',[j['id'] for j in plan['jobs']]))
+    required_ready=sum(r['status']=='candidate' for r in rows if r['job'] in required)
+    report={'required_count':len(required),'required_candidates':required_ready,'preserved_candidates':counts['candidate'],'updated_utc':stamp,'plan_count':len(rows),'status_counts':dict(counts),'manual_review_passed':0,'installed_for_game':0,
             'note':'생성 후보 수와 완성·합격 수는 다르다. 아래 파일 검사는 관절·화풍·손 접촉·비율 검사와 사용자 선택을 대신하지 않는다.','jobs':rows}
     atomic_json(cache_path,checks);atomic_json(output/'report.json',report)
     cards=[]
@@ -74,11 +78,11 @@ def update(folder):
 <style>body{font:16px -apple-system,sans-serif;background:#eef0f4;color:#17202d;margin:24px}main{max-width:1200px;margin:auto}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}article{background:white;border-radius:8px;padding:10px;overflow-wrap:anywhere}img{width:100%;max-width:220px}b{display:block}p{line-height:1.5}.bad{color:#a22626}.notice{background:#fff1d6;padding:16px}</style>
 <main>
 <h1>전체 스프라이트 제작 검토</h1>
-<p class="notice">생성 후보 __CANDIDATE__ / 계획 __TOTAL__ · 수동 검토 합격 0 · 게임 적용 0<br>생성 후보는 완성 원화가 아닙니다. 화풍·팔다리·몸 비율·손 접촉·팔 가림을 검토한 뒤 선택해야 합니다.</p>
+<p class="notice">필수 후보 __REQUIRED_READY__ / __REQUIRED_TOTAL__ · 전체 보존 후보 __CANDIDATE__ · 수동 검토 합격 0 · 게임 적용 0<br>생성 후보는 완성 원화가 아닙니다. 화풍·팔다리·몸 비율·손 접촉·팔 가림을 검토한 뒤 선택해야 합니다.</p>
 <p>갱신 시각(세계 표준시): __STAMP__ · 페이지는 60초마다 갱신됩니다.</p>
 <div class="grid">__CARDS__</div>
 </main>
-</html>'''.replace('__CANDIDATE__',str(counts['candidate'])).replace('__TOTAL__',str(len(rows))).replace('__STAMP__',stamp).replace('__CARDS__',''.join(cards))
+</html>'''.replace('__REQUIRED_READY__',str(required_ready)).replace('__REQUIRED_TOTAL__',str(len(required))).replace('__CANDIDATE__',str(counts['candidate'])).replace('__TOTAL__',str(len(rows))).replace('__STAMP__',stamp).replace('__CARDS__',''.join(cards))
     (output/'index.html').write_text(page)
     print(f'전체 검토 갱신: 생성 후보 {counts["candidate"]}/{len(rows)}, 파일 문제 {sum(bool(r.get("issues")) for r in ready)}건',flush=True)
 
