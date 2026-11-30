@@ -29,7 +29,12 @@ void host_init(int scale, uint32_t seed) {
 
 int host_scale(void) { return r3_scale; }
 
-int host_frame(uint32_t down, uint32_t held, int tx, int ty, bool touching) {
+// el: 이번에 진행할 프레임 수 (1~4). 밀렸을 때 여러 번 따로 그리지 않고 한 번에 진행·한 번만 그린다 (NDS 판과 같은 방식)
+int host_frame_el(uint32_t down, uint32_t held, int tx, int ty, bool touching, int el);
+int host_frame(uint32_t down, uint32_t held, int tx, int ty, bool touching) { return host_frame_el(down, held, tx, ty, touching, 1); }
+int host_frame_el(uint32_t down, uint32_t held, int tx, int ty, bool touching, int el) {
+    if (el < 1) el = 1;
+    if (el > 4) el = 4;
     // 터치는 누르는 동안 한 번만 (NDS main.c 와 같게)
     bool touched = false;
     if (touching) {
@@ -37,7 +42,7 @@ int host_frame(uint32_t down, uint32_t held, int tx, int ty, bool touching) {
         if (!touch_used && tx >= 0 && ty >= 0 && tx < 256 && ty < 192) { touched = true; touch_used = true; }
     } else touch_used = false;
     bool was_match = story_match_mode();
-    GameFrame gf = game_frame(&hud, &crowd, &sub, down, held, tx, ty, touched, 1);   // 3D 시작·끝은 view.c 가 부른다
+    GameFrame gf = game_frame(&hud, &crowd, &sub, down, held, tx, ty, touched, el);   // 3D 시작·끝은 view.c 가 부른다
     if (gf.in_match != was_match) touch_used = true;
     return (gf.in_match ? 1 : 0) | (gf.sub_dirty ? 2 : 0);
 }
@@ -89,4 +94,25 @@ void host_top(uint8_t *out) {
 // 아래 화면 RGBA (256 x 192)
 void host_bottom(uint8_t *out) {
     for (int i = 0; i < 256 * 192; i++) c15(host_pal_sub[buf_sub[i]], out + i * 4);
+}
+
+// GPU 모드용 위 화면 층 (2026-11-30): 관중석·HUD 를 256x192 RGBA 로(0번 색은 투명), 이어서 배경색 RGBA 4바이트,
+// 카메라 줌·관중석 좌상단(관중석 텍셀 좌표) float 3개. 합성(배경 → 관중석 → 3D → HUD)은 Godot 가 GPU 로 한다
+int host_layers(uint8_t *out, int cap) {
+    int need = 2 * 256 * 192 * 4 + 4 + 12;
+    if (cap < need) return 0;
+    uint8_t *c = out, *h = out + 256 * 192 * 4;
+    for (int i = 0; i < 256 * 192; i++) {
+        uint8_t v = buf_crowd[i];
+        if (v) c15(host_pal_main[v], c + i * 4); else memset(c + i * 4, 0, 4);
+        v = buf_hud[i];
+        if (v) c15(host_pal_main[v], h + i * 4); else memset(h + i * 4, 0, 4);
+    }
+    uint8_t *b = out + 2 * 256 * 192 * 4;
+    c15(host_pal_main[0], b);
+    float cam[3];
+    view_cam(&cam[0], &cam[1], &cam[2]);
+    if (cam[0] < 1.0f) cam[0] = 1.0f;
+    memcpy(b + 4, cam, 12);
+    return need;
 }

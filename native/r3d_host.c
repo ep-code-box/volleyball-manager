@@ -15,6 +15,8 @@ static uint16_t tpal[64 * SPR_PAL_COLORS];   // NDS와 같은 선수별 팔레�
 static int cur_bank;
 static uint8_t resident_w[SLOT_TOTAL], resident_h[SLOT_TOTAL];
 uint32_t r3_flush_dbg[2];
+int r3_gpu;        // 1 이면 GPU 모드 (아래 'GPU 모드' 설명)
+static int gv_n;   // GPU 모드에서 이번 프레임 꼭짓점 수
 
 float *r3_host_fb(int *w, int *h) { *w = FW; *h = FH; return fb; }
 
@@ -24,7 +26,7 @@ void r3_init(void) {
     fb = calloc((size_t)FW * FH * 4, sizeof(float));
 }
 
-void r3_begin(void) { memset(fb, 0, (size_t)FW * FH * 4 * sizeof(float)); }
+void r3_begin(void) { gv_n = 0; if (!r3_gpu) memset(fb, 0, (size_t)FW * FH * 4 * sizeof(float)); }
 void r3_end(void) {}
 
 static inline float c15f(uint16_t c, int sh) { return ((c >> sh) & 31) / 31.0f; }
@@ -51,7 +53,53 @@ static void sample(float u, float v, int pal, float out[4]) {   // 쌍선형, �
     memcpy(out, acc, sizeof(acc));
 }
 
+// ── GPU 모드 (2026-11-30 맥 최적화): 소프트웨어로 칠하지 않고 삼각형 목록만 기록해 Godot 가 GPU 로 그린다.
+// 소프트웨어 칠하기가 프레임 시간의 85%(배율3 평균 7ms, 최악 13ms)였다. 목록은 Godot Variant 직렬화 형식으로 내보낸다
+// (bytes_to_var 로 바로 PackedVector2Array·PackedColorArray 가 된다). 검사 도구(contact·core_shot)는 소프트웨어 그대로
+#define GPU_MAXV (8192 * 3)
+static float gv_pos[GPU_MAXV][2], gv_col[GPU_MAXV][4], gv_uv[GPU_MAXV][2];
+static bool tex_dirty = true;
+static void gpu_vert(Vx p, float alpha, bool tex, int pal) {
+    if (gv_n >= GPU_MAXV) return;
+    gv_pos[gv_n][0] = p.x; gv_pos[gv_n][1] = p.y;
+    if (tex) {   // 텍스처: 색 자리에 팔레트 줄·뱅크·알파를 싣는다 (셰이더가 색 번호 → 팔레트)
+        gv_col[gv_n][0] = (float)(pal & 63) / 255.0f; gv_col[gv_n][1] = (float)cur_bank; gv_col[gv_n][2] = 0; gv_col[gv_n][3] = alpha;
+        gv_uv[gv_n][0] = p.u; gv_uv[gv_n][1] = p.v;
+    } else {     // 단색: 미리 곱한 알파, UV 는 -1 (셰이더가 단색으로 구분)
+        gv_col[gv_n][0] = p.r * alpha; gv_col[gv_n][1] = p.g * alpha; gv_col[gv_n][2] = p.b * alpha; gv_col[gv_n][3] = alpha;
+        gv_uv[gv_n][0] = -1; gv_uv[gv_n][1] = -1;
+    }
+    gv_n++;
+}
+static void put_u32(uint8_t **o, uint32_t v) { memcpy(*o, &v, 4); *o += 4; }
+// 내보내기: [PackedVector2Array 위치][PackedColorArray 색][PackedVector2Array UV] 각각 Variant 직렬화. 반환 바이트 수
+int r3_gpu_export(uint8_t *out, int cap) {
+    int need = 3 * 8 + gv_n * (8 + 16 + 8);
+    if (cap < need) return 0;
+    uint8_t *o = out;
+    put_u32(&o, 35); put_u32(&o, (uint32_t)gv_n); memcpy(o, gv_pos, (size_t)gv_n * 8); o += gv_n * 8;
+    put_u32(&o, 37); put_u32(&o, (uint32_t)gv_n); memcpy(o, gv_col, (size_t)gv_n * 16); o += gv_n * 16;
+    put_u32(&o, 35); put_u32(&o, (uint32_t)gv_n); memcpy(o, gv_uv, (size_t)gv_n * 8); o += gv_n * 8;
+    return (int)(o - out);
+}
+int r3_gpu_count(void) { return gv_n; }
+// 텍스처 뱅크 두 장(512x256 A3I5) + 팔레트(64줄 x 32색 RGBA8). 바뀐 게 없으면 0
+int r3_gpu_tex(uint8_t *out, int cap) {
+    int need = 2 * 512 * 256 + 64 * 32 * 4;
+    if (cap < need || !tex_dirty) return 0;
+    memcpy(out, bank, 2 * 512 * 256);
+    uint8_t *p = out + 2 * 512 * 256;
+    for (int i = 0; i < 64 * 32; i++) {
+        uint16_t c = tpal[(i / 32) * SPR_PAL_COLORS + (i % 32)];
+        p[i * 4] = (uint8_t)(((c & 31) * 255) / 31); p[i * 4 + 1] = (uint8_t)((((c >> 5) & 31) * 255) / 31);
+        p[i * 4 + 2] = (uint8_t)((((c >> 10) & 31) * 255) / 31); p[i * 4 + 3] = 255;
+    }
+    tex_dirty = false;
+    return need;
+}
+
 static void tri(Vx a, Vx b, Vx c, float alpha, bool tex, int pal) {
+    if (r3_gpu) { gpu_vert(a, alpha, tex, pal); gpu_vert(b, alpha, tex, pal); gpu_vert(c, alpha, tex, pal); return; }
     float S = (float)r3_scale;
     a.x *= S; a.y *= S; b.x *= S; b.y *= S; c.x *= S; c.y *= S;
     float area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
@@ -173,7 +221,7 @@ void r3_poly(const V2 *p, int n, Col col, int alpha) {   // 귀 자르기 (NDS �
     if (m >= 3) r3_tri(p[idx[0]], p[idx[1]], p[idx[2]], col, alpha);
 }
 
-void r3_tex_init(const uint8_t *hair) { (void)hair; memset(bank, 0, sizeof(bank)); memset(resident_w, 0, sizeof(resident_w)); memset(resident_h, 0, sizeof(resident_h)); }
+void r3_tex_init(const uint8_t *hair) { (void)hair; tex_dirty = true; memset(bank, 0, sizeof(bank)); memset(resident_w, 0, sizeof(resident_w)); memset(resident_h, 0, sizeof(resident_h)); }
 
 void r3_slot_set(int slot, const uint8_t *frame, int w, int h) {   // PC 는 바로 칸에 복사 (수직 귀선 기다릴 필요 없음)
     if (slot < 0 || slot >= SLOT_TOTAL || !frame || w <= 0 || w > SLOT_W || h <= 0 || h > SLOT_H) return;
@@ -185,6 +233,7 @@ void r3_slot_set(int slot, const uint8_t *frame, int w, int h) {   // PC 는 바
     }
     for (int y = 0; y < h; y++) memcpy(b + (v + y) * 512 + u, frame + y * w, w);
     resident_w[slot] = w; resident_h[slot] = h;
+    tex_dirty = true;
 }
 
 void r3_stream_flush(void) {}
@@ -192,6 +241,7 @@ void r3_stream_flush(void) {}
 void r3_pal_upload(const uint16_t *pals, int count) {
     if (count > 64) count = 64;
     memcpy(tpal, pals, (size_t)count * SPR_PAL_COLORS * 2);
+    tex_dirty = true;
 }
 
 void r3_sprite_bank(int b) { cur_bank = b ? 1 : 0; }

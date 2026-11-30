@@ -38,11 +38,11 @@ static GDExtensionObjectPtr create(void *ud, GDExtensionBool post) {
 static void destroy(void *ud, GDExtensionClassInstancePtr inst) { (void)ud; (void)inst; }
 
 // ── 메서드: 인자는 int 또는 PackedByteArray, 반환은 int
-enum { M_INIT, M_FRAME, M_TOP, M_BOTTOM, M_SCALE };
+enum { M_INIT, M_FRAME, M_TOP, M_BOTTOM, M_SCALE, M_GPU, M_MESH, M_TEX, M_LAYERS };
 static int64_t run(int m, const int64_t *iv, uint8_t *buf, int64_t bufsize) {
     switch (m) {
     case M_INIT: host_init((int)iv[0], (uint32_t)iv[1]); return host_scale();
-    case M_FRAME: return host_frame((uint32_t)iv[0], (uint32_t)iv[1], (int)iv[2], (int)iv[3], iv[4] != 0);
+    case M_FRAME: return host_frame_el((uint32_t)iv[0], (uint32_t)iv[1], (int)iv[2], (int)iv[3], (iv[4] & 1) != 0, (int)(iv[4] >> 1));   // 비트0 터치, 비트1~ 진행 프레임 수(0이면 1)
     case M_TOP: {
         int s = host_scale();
         if (!buf || bufsize < (int64_t)256 * s * 192 * s * 4) return 0;
@@ -54,11 +54,16 @@ static int64_t run(int m, const int64_t *iv, uint8_t *buf, int64_t bufsize) {
         host_bottom(buf);
         return 1;
     case M_SCALE: return host_scale();
+    // GPU 모드 (2026-11-30 맥 최적화): 위 화면을 소프트웨어로 칠하지 않고 Godot 가 GPU 로 그린다
+    case M_GPU: r3_gpu = (int)iv[0]; return r3_gpu;
+    case M_MESH: return r3_gpu_export(buf, 3 * 8 + 8192 * 3 * 32);      // 위치·색·UV (Variant 직렬화 세 개), 반환 바이트 수
+    case M_TEX: return r3_gpu_tex(buf, 2 * 512 * 256 + 64 * 32 * 4);   // 텍스처 뱅크 두 장 + 팔레트, 안 바뀌었으면 0
+    case M_LAYERS: return host_layers(buf, 2 * 256 * 192 * 4 + 16);      // 관중석·HUD RGBA + 배경색 + 카메라
     }
     return 0;
 }
-static const int NARGS[] = {2, 5, 1, 1, 0};
-static const int IS_BUF[] = {0, 0, 1, 1, 0};
+static const int NARGS[] = {2, 5, 1, 1, 0, 1, 1, 1, 1};
+static const int IS_BUF[] = {0, 0, 1, 1, 0, 0, 1, 1, 1};
 
 static void call_v(void *ud, GDExtensionClassInstancePtr inst, const GDExtensionConstVariantPtr *args, GDExtensionInt argc, GDExtensionVariantPtr ret, GDExtensionCallError *err) {
     (void)inst;
@@ -92,9 +97,9 @@ static void call_p(void *ud, GDExtensionClassInstancePtr inst, const GDExtension
 }
 
 static void reg_method(const char *name, int m) {
-    static Opaque names[8], argn[8][5];
-    static GDExtensionPropertyInfo ainfo[8][5];
-    static GDExtensionClassMethodArgumentMetadata ameta[8][5];
+    static Opaque names[16], argn[16][5];
+    static GDExtensionPropertyInfo ainfo[16][5];
+    static GDExtensionClassMethodArgumentMetadata ameta[16][5];
     static GDExtensionPropertyInfo rinfo;
     rinfo = (GDExtensionPropertyInfo){GDEXTENSION_VARIANT_TYPE_INT, &SN_EMPTY, &SN_EMPTY, 0, &S_EMPTY, 6};
     for (int i = 0; i < NARGS[m]; i++) {
@@ -137,6 +142,10 @@ static void initialize(void *ud, GDExtensionInitializationLevel lv) {
     reg_method("read_top", M_TOP);
     reg_method("read_bottom", M_BOTTOM);
     reg_method("scale", M_SCALE);
+    reg_method("gpu", M_GPU);
+    reg_method("read_mesh", M_MESH);
+    reg_method("read_tex", M_TEX);
+    reg_method("read_layers", M_LAYERS);
 }
 static void deinitialize(void *ud, GDExtensionInitializationLevel lv) { (void)ud; (void)lv; }
 

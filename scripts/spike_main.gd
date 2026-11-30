@@ -4,7 +4,11 @@ extends Node2D
 ## 게임 내용을 고치려면 nds/source 를 고치고 `make -C native` (NDS 롬과 PC 판이 같이 바뀐다).
 ##
 ## 조작: 방향키 · Z=A · X=B · S=X · A=Y · Q=L · W=R · Enter=START · Shift=SELECT · 아래 화면 클릭=터치
-## 실행 인자: --scale=3 (위 화면 3D 해상도 배수 1~4) --seed=123
+## 실행 인자: --scale=3 (위 화면 해상도 배수 1~4) --seed=123 --soft (예전 소프트웨어 그리기)
+##
+## 위 화면 그리기 (2026-11-30 맥 최적화): C 본체가 소프트웨어로 칠하던 3D(프레임 시간의 85%)를 GPU 로 옮겼다.
+## C 는 삼각형 목록·텍스처 뱅크·팔레트·관중석/HUD 층만 넘기고, 여기서 SubViewport 에 배경 → 관중석 → 3D 메시 → HUD 순서로 그린다.
+## 선수 스프라이트(A3I5 색 번호)는 셰이더가 팔레트로 바꾸고 쌍선형으로 읽는다 (소프트웨어 판과 같은 방식)
 
 const NDS_A := 1
 const NDS_B := 2
@@ -34,6 +38,58 @@ var bot_tex: ImageTexture
 var held := 0
 var prev := 0
 var acc := 0.0
+var gpu := true
+var test_keys := {}   # 시험용 --keys=DOWN@10,A@20 (프레임 번호에 그 키를 한 번 누름)
+var frame_no := 0
+var prof := false   # 시험용 --prof: 프레임마다 진행+그리기 준비 시간(마이크로초) 평균·최악을 종료 때 출력
+var prof_sum := 0
+var prof_max := 0
+var prof_n := 0
+var in_match := false
+var top_vp: SubViewport
+var back_rect: ColorRect
+var crowd_spr: Sprite2D
+var mesh_inst: MeshInstance2D
+var hud_spr: Sprite2D
+var amesh := ArrayMesh.new()
+var mesh_buf := PackedByteArray()
+var tex_buf := PackedByteArray()
+var layer_buf := PackedByteArray()
+var bank_tex: Array[ImageTexture] = []
+var pal_tex: ImageTexture
+var crowd_tex: ImageTexture
+var hud_tex: ImageTexture
+
+const TOP_SHADER := """
+shader_type canvas_item;
+render_mode blend_premul_alpha, unshaded;
+uniform sampler2D bank0 : filter_nearest;
+uniform sampler2D bank1 : filter_nearest;
+uniform sampler2D pal : filter_nearest;
+vec4 texel(int b, ivec2 p, int row) {
+	if (p.x < 0 || p.y < 0 || p.x >= 512 || p.y >= 256) return vec4(0.0);
+	int t = int(round((b == 0 ? texelFetch(bank0, p, 0).r : texelFetch(bank1, p, 0).r) * 255.0));
+	int a3 = t >> 5;
+	if (a3 == 0) return vec4(0.0);
+	float a = float(a3) / 7.0;
+	vec3 c = texelFetch(pal, ivec2(t & 31, row), 0).rgb;
+	return vec4(c * a, a);
+}
+void fragment() {
+	if (UV.x < 0.0) {
+		COLOR = COLOR;   // 단색: 이미 미리 곱한 알파
+	} else {
+		int row = int(round(COLOR.r * 255.0));
+		int b = COLOR.g > 0.5 ? 1 : 0;
+		vec2 f = UV - 0.5;
+		ivec2 p0 = ivec2(floor(f));
+		vec2 t = f - vec2(p0);
+		vec4 s = texel(b, p0, row) * (1.0 - t.x) * (1.0 - t.y) + texel(b, p0 + ivec2(1, 0), row) * t.x * (1.0 - t.y)
+			+ texel(b, p0 + ivec2(0, 1), row) * (1.0 - t.x) * t.y + texel(b, p0 + ivec2(1, 1), row) * t.x * t.y;
+		COLOR = s * COLOR.a;
+	}
+}
+"""
 
 
 func _ready() -> void:
@@ -44,20 +100,114 @@ func _ready() -> void:
 			scale_k = int(a.split("=")[1])
 		elif a.begins_with("--seed="):
 			seed_val = int(a.split("=")[1])
+		elif a == "--soft":
+			gpu = false
+		elif a == "--prof":
+			prof = true
+		elif a.begins_with("--keys="):
+			var names := {"A": NDS_A, "B": NDS_B, "START": NDS_START, "DOWN": NDS_DOWN, "UP": NDS_UP, "LEFT": NDS_LEFT, "RIGHT": NDS_RIGHT}
+			for kv in a.split("=")[1].split(","):
+				var p := kv.split("@")
+				test_keys[int(p[1])] = names.get(p[0], 0)
 	core = ClassDB.instantiate("SpikeCore")
 	if core == null:
 		push_error("SpikeCore 를 못 불러왔다: make -C native 로 bin/libspike.dylib 를 만들어야 한다")
 		return
-	scale_k = core.init(scale_k, seed_val)
-	top_buf.resize(256 * scale_k * 192 * scale_k * 4)
+	if gpu:
+		core.init(1, seed_val)   # 소프트웨어 그림판은 쓰지 않으니 가장 작게
+		core.gpu(1)
+		_setup_gpu()
+	else:
+		scale_k = core.init(scale_k, seed_val)
+		top_buf.resize(256 * scale_k * 192 * scale_k * 4)
 	bot_buf.resize(256 * 192 * 4)
 	_step(0)
-	top_tex = ImageTexture.create_from_image(Image.create_from_data(256 * scale_k, 192 * scale_k, false, Image.FORMAT_RGBA8, top_buf))
+	if gpu:
+		_update_gpu()
+	else:
+		top_tex = ImageTexture.create_from_image(Image.create_from_data(256 * scale_k, 192 * scale_k, false, Image.FORMAT_RGBA8, top_buf))
 	bot_tex = ImageTexture.create_from_image(Image.create_from_data(256, 192, false, Image.FORMAT_RGBA8, bot_buf))
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 
 
-func _step(down: int) -> void:
+func _setup_gpu() -> void:
+	mesh_buf.resize(3 * 8 + 8192 * 3 * 32)
+	tex_buf.resize(2 * 512 * 256 + 64 * 32 * 4)
+	layer_buf.resize(2 * 256 * 192 * 4 + 16)
+	top_vp = SubViewport.new()
+	top_vp.size = Vector2i(256 * scale_k, 192 * scale_k)
+	top_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	top_vp.disable_3d = true
+	add_child(top_vp)
+	var world := Node2D.new()
+	world.scale = Vector2(scale_k, scale_k)
+	top_vp.add_child(world)
+	back_rect = ColorRect.new()
+	back_rect.size = Vector2(256, 192)
+	world.add_child(back_rect)
+	crowd_spr = Sprite2D.new()
+	crowd_spr.centered = false
+	crowd_spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	world.add_child(crowd_spr)
+	mesh_inst = MeshInstance2D.new()
+	mesh_inst.mesh = amesh
+	var mat := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = TOP_SHADER
+	mat.shader = sh
+	mesh_inst.material = mat
+	world.add_child(mesh_inst)
+	hud_spr = Sprite2D.new()
+	hud_spr.centered = false
+	hud_spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	world.add_child(hud_spr)
+	var blank := Image.create(512, 256, false, Image.FORMAT_R8)
+	bank_tex = [ImageTexture.create_from_image(blank), ImageTexture.create_from_image(blank)]
+	pal_tex = ImageTexture.create_from_image(Image.create(32, 64, false, Image.FORMAT_RGBA8))
+	mat.set_shader_parameter("bank0", bank_tex[0])
+	mat.set_shader_parameter("bank1", bank_tex[1])
+	mat.set_shader_parameter("pal", pal_tex)
+	var empty := Image.create(256, 192, false, Image.FORMAT_RGBA8)
+	crowd_tex = ImageTexture.create_from_image(empty)
+	hud_tex = ImageTexture.create_from_image(empty)
+	crowd_spr.texture = crowd_tex
+	hud_spr.texture = hud_tex
+
+
+func _update_gpu() -> void:
+	# 텍스처 뱅크·팔레트 (바뀌었을 때만)
+	if core.read_tex(tex_buf) > 0:
+		bank_tex[0].update(Image.create_from_data(512, 256, false, Image.FORMAT_R8, tex_buf.slice(0, 512 * 256)))
+		bank_tex[1].update(Image.create_from_data(512, 256, false, Image.FORMAT_R8, tex_buf.slice(512 * 256, 2 * 512 * 256)))
+		pal_tex.update(Image.create_from_data(32, 64, false, Image.FORMAT_RGBA8, tex_buf.slice(2 * 512 * 256, 2 * 512 * 256 + 64 * 32 * 4)))
+	# 관중석·HUD·배경색·카메라
+	core.read_layers(layer_buf)
+	var L := 256 * 192 * 4
+	crowd_tex.update(Image.create_from_data(256, 192, false, Image.FORMAT_RGBA8, layer_buf.slice(0, L)))
+	hud_tex.update(Image.create_from_data(256, 192, false, Image.FORMAT_RGBA8, layer_buf.slice(L, 2 * L)))
+	back_rect.color = Color8(layer_buf[2 * L], layer_buf[2 * L + 1], layer_buf[2 * L + 2])
+	var cz := layer_buf.decode_float(2 * L + 4)
+	var cx := layer_buf.decode_float(2 * L + 8)
+	var cy := layer_buf.decode_float(2 * L + 12)
+	crowd_spr.scale = Vector2(cz, cz)            # 관중석 텍셀 (x, y) 는 화면 (x - cx)·cz 에
+	crowd_spr.position = Vector2(-cx * cz, -cy * cz)
+	# 3D 삼각형 목록
+	var nbytes: int = core.read_mesh(mesh_buf)
+	amesh.clear_surfaces()
+	var n := (nbytes - 24) / 32
+	if n <= 0:
+		return
+	var a := 8 + n * 8
+	var b := a + 8 + n * 16
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = bytes_to_var(mesh_buf.slice(0, a))
+	arrays[Mesh.ARRAY_COLOR] = bytes_to_var(mesh_buf.slice(a, b))
+	arrays[Mesh.ARRAY_TEX_UV] = bytes_to_var(mesh_buf.slice(b, b + 8 + n * 8))
+	amesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
+
+func _step(down: int, el: int = 1) -> void:
 	var touching := false
 	var tp := Vector2i(-1, -1)
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
@@ -65,35 +215,54 @@ func _step(down: int) -> void:
 		if m.y >= SCREEN.y and m.x >= 0 and m.x < SCREEN.x:
 			touching = true
 			tp = Vector2i(int(m.x * 256.0 / SCREEN.x), int((m.y - SCREEN.y) * 192.0 / SCREEN.y))
-	core.frame(down, held, tp.x, tp.y, 1 if touching else 0)
+	in_match = (core.frame(down, held, tp.x, tp.y, (1 if touching else 0) | (el << 1)) & 1) != 0
 
 
 func _process(delta: float) -> void:
 	if core == null:
 		return
 	held = 0
+	frame_no += 1
+	for f in test_keys:
+		if frame_no >= f and frame_no < f + 6:   # 몇 프레임 누르고 있는다 (진행이 없는 프레임에 눌러 사라지지 않게)
+			held |= test_keys[f]
 	for k in KEYMAP:
 		if Input.is_physical_key_pressed(k):
 			held |= KEYMAP[k]
 	# NDS 처럼 1/60초 단위로 진행 (창 주사율이 달라도 게임 속도는 같다)
 	acc = minf(acc + delta, 4.0 / 60.0)
-	var stepped := false
+	# 밀린 프레임은 한 번에 진행하고 한 번만 그린다 (예전엔 최대 4번 따로 진행하며 매번 다시 그려 한 번 밀리면 더 밀렸다)
+	var n := 0
 	while acc >= 1.0 / 60.0:
 		acc -= 1.0 / 60.0
-		_step(held & ~prev)
-		prev = held
-		stepped = true
-	if not stepped:
+		n += 1
+	if n == 0:
 		return
-	core.read_top(top_buf)
+	var t0 := Time.get_ticks_usec()
+	_step(held & ~prev, n)
+	prev = held
+	if gpu:
+		_update_gpu()
+	else:
+		core.read_top(top_buf)
+		top_tex.update(Image.create_from_data(256 * scale_k, 192 * scale_k, false, Image.FORMAT_RGBA8, top_buf))
 	core.read_bottom(bot_buf)
-	top_tex.update(Image.create_from_data(256 * scale_k, 192 * scale_k, false, Image.FORMAT_RGBA8, top_buf))
+	if prof and in_match:
+		var e := Time.get_ticks_usec() - t0
+		prof_sum += e; prof_n += 1; prof_max = maxi(prof_max, e)
 	bot_tex.update(Image.create_from_data(256, 192, false, Image.FORMAT_RGBA8, bot_buf))
 	queue_redraw()
 
 
+func _exit_tree() -> void:
+	if prof and prof_n > 0:
+		print("PROF 평균 %.2fms 최악 %.2fms (%d프레임)" % [prof_sum / 1000.0 / prof_n, prof_max / 1000.0, prof_n])
+
+
 func _draw() -> void:
-	if top_tex:
+	if gpu and top_vp:
+		draw_texture_rect(top_vp.get_texture(), Rect2(Vector2.ZERO, SCREEN), false)
+	elif top_tex:
 		draw_texture_rect(top_tex, Rect2(Vector2.ZERO, SCREEN), false)
 	if bot_tex:
 		draw_texture_rect(bot_tex, Rect2(Vector2(0, SCREEN.y), SCREEN), false)
