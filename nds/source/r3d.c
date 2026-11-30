@@ -156,6 +156,23 @@ void r3_ellipse(float cx, float cy, float rx, float ry, Col col, int alpha) {
 
 void r3_circle(float cx, float cy, float r, Col col, int alpha) { r3_ellipse(cx, cy, r, r, col, alpha); }
 
+// 변형 타원: r3_ellipse 와 같은 묶음 사각형 4개 (한 번의 glBegin). 꼭짓점은 단위원 표 C8 에 행렬을 곱한다
+void r3_ellipse_m(float cx, float cy, float r, const float *m, Col col, int alpha) {
+    if (r < 0.3f) return;
+    fmt(alpha);
+    v16 z = nextz();
+    v16 X[9], Y[9];
+    for (int i = 0; i <= 8; i++) { X[i] = cx16(cx + r * (m[0] * C8[i][0] + m[1] * C8[i][1])); Y[i] = cx16(cy + r * (m[2] * C8[i][0] + m[3] * C8[i][1])); }
+    v16 ccx = cx16(cx), ccy = cx16(cy);
+    glBegin(GL_QUADS);
+    glColor3b(col.r, col.g, col.b);
+    for (int i = 0; i < 8; i += 2) {
+        vtxi(ccx, ccy, z); vtxi(X[i], Y[i], z); vtxi(X[i + 1], Y[i + 1], z); vtxi(X[i + 2], Y[i + 2], z);
+    }
+    glEnd();
+}
+
+
 static float cross2(V2 o, V2 a, V2 b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x); }
 
 static bool in_tri(V2 p, V2 a, V2 b, V2 c) {

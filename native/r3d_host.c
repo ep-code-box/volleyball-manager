@@ -184,6 +184,19 @@ void r3_ellipse(float cx, float cy, float rx, float ry, Col col, int alpha) {
 
 void r3_circle(float cx, float cy, float r, Col col, int alpha) { r3_ellipse(cx, cy, r, r, col, alpha); }
 
+void r3_ellipse_m(float cx, float cy, float r, const float *m, Col col, int alpha) {
+    if (r < 0.3f) return;
+    V2 c = v2(cx, cy);
+    int seg = 16;
+    for (int i = 0; i < seg; i++) {
+        float a0 = 6.2831853f * i / seg, a1 = 6.2831853f * (i + 1) / seg;
+        float c0 = cosf(a0), s0 = sinf(a0), c1 = cosf(a1), s1 = sinf(a1);
+        r3_tri(c, v2(cx + r * (m[0] * c0 + m[1] * s0), cy + r * (m[2] * c0 + m[3] * s0)),
+                  v2(cx + r * (m[0] * c1 + m[1] * s1), cy + r * (m[2] * c1 + m[3] * s1)), col, alpha);
+    }
+}
+
+
 static float cross2(V2 o, V2 a, V2 b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x); }
 static bool in_tri(V2 p, V2 a, V2 b, V2 c) {
     float d1 = cross2(a, b, p), d2 = cross2(b, c, p), d3 = cross2(c, a, p);

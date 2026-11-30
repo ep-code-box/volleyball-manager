@@ -22,6 +22,7 @@ void r3_line(float x0, float y0, float x1, float y1, float w, Col col, int alpha
 void r3_line_aa(float x0, float y0, float x1, float y1, float w, Col col);   // 양옆 반투명 띠로 부드러운 선
 void r3_circle(float cx, float cy, float r, Col col, int alpha);
 void r3_ellipse(float cx, float cy, float rx, float ry, Col col, int alpha);
+void r3_ellipse_m(float cx, float cy, float r, const float *m, Col col, int alpha);   // 단위원을 2x2 행렬 m 으로 변형한 타원 (공 찌그러짐·늘어남)
 void r3_poly(const V2 *p, int n, Col col, int alpha);
 
 // 텍스처 스프라이트: 텍스처 뱅크 2개(VRAM B = 0번, VRAM D = 1번, 각 512x256 A3I5 8비트)에 최대 칸 160x128 을 6개씩 (테두리 반투명).
