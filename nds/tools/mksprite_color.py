@@ -38,6 +38,54 @@ def palette_groups(palette):
     return groups
 
 
+EDGE_CLEAN = False
+
+
+def edge_clean(packed, palette):
+    """실루엣 가장자리에서 튀는 픽셀 정리 (2026-11-30 "스프라이트 엣지가 튄다"). 크기·기준점·팔레트는 그대로.
+    - 거의 투명한(알파 1~3) 외톨이 점, 이웃이 하나뿐인 삐죽한 픽셀 → 투명
+    - 가장자리 칸 색이 바로 안쪽(불투명·가장자리 아님) 이웃 색보다 확 밝으면(배경 흰색이 섞인 테두리) 안쪽 색으로. 알파는 유지"""
+    from scipy import ndimage
+    a = (packed >> 5).astype(np.int16); idx = (packed & 31).astype(np.int16)
+    lum = palette.astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)
+    k3 = np.ones((3, 3), np.int16)
+    for _ in range(2):
+        on = a > 0
+        n_on = ndimage.convolve(on.astype(np.int16), k3, mode='constant') - on
+        n_solid = ndimage.convolve((a >= 4).astype(np.int16), k3, mode='constant') - (a >= 4)
+        # 잔털: 거의 투명한 칸(알파 1~2)은 단단한 이웃이 3칸 이하면, 알파 3은 1칸 이하면 지운다 (몸 둘레의 부드러운 경계는 단단한 이웃이 많아 남는다)
+        drop = (on & (n_on <= 1)) | ((a > 0) & (a <= 2) & (n_solid <= 3)) | ((a == 3) & (n_solid <= 1))
+        a[drop] = 0; idx[drop] = 0
+    on = a > 0
+    edge = on & ndimage.binary_dilation(~on, structure=np.ones((3, 3), bool))
+    inner = (a == 7) & ~edge
+    h, w = a.shape
+    out = idx.copy()
+    for y, x in zip(*np.nonzero(edge)):
+        nb = [idx[yy, xx] for yy in range(max(0, y - 1), min(h, y + 2)) for xx in range(max(0, x - 1), min(w, x + 2)) if inner[yy, xx]]
+        if not nb:
+            continue
+        best = max(set(nb), key=nb.count)
+        if lum[idx[y, x]] > lum[best] + 45:
+            out[y, x] = best
+    # 선수마다 바꿔 칠하는 색(피부·머리·상의) 사이에 박힌 고정색(흰·회색·연살구) 점: 피부가 어두운 선수에게서 흰 점으로 튀었다.
+    # 밝은 고정색 칸인데 불투명 이웃의 절반 넘게가 바꿔 칠하는 색이면 그 이웃 색으로
+    groups = palette_groups(palette).astype(np.int16)
+    gmap = groups[out]
+    tint = (gmap > 0) & (a > 0)
+    n_tint = ndimage.convolve(tint.astype(np.int16), k3, mode='constant') - tint
+    n_on = ndimage.convolve((a > 0).astype(np.int16), k3, mode='constant') - (a > 0)
+    cand = (a > 0) & (gmap == 0) & (lum[out] > 110) & (n_tint * 2 > n_on) & (n_tint >= 2)
+    out2 = out.copy()
+    for y, x in zip(*np.nonzero(cand)):
+        nb = [out[yy, xx] for yy in range(max(0, y - 1), min(h, y + 2)) for xx in range(max(0, x - 1), min(w, x + 2)) if tint[yy, xx]]
+        out2[y, x] = max(set(nb), key=nb.count)
+    out = out2
+    res = ((a << 5) | out).astype(np.uint8)
+    res[a == 0] = 0
+    return res
+
+
 def retint(refresh=()):
     """기존 팔레트를 유지해 실제 영역으로 압축하고 선택한 원화만 다시 변환한다."""
     source = (ROOT / 'source/sprite_data.c').read_text()
@@ -62,11 +110,15 @@ def retint(refresh=()):
                 delta=rgba[...,:3].astype(np.int32)[...,None,:]-palette[None,None,1:].astype(np.int32)
                 idx=((delta**2).sum(3).argmin(2)+1).astype(np.uint8)
                 packed=(rgba[...,3]<<5)|idx;packed[rgba[...,3]==0]=0;packed=packed[:h,:w]
+                if EDGE_CLEAN:
+                    packed=edge_clean(packed,palette)
                 meta=meta+[RENDER_SCALE[(st['art'],name)],w,h,g]
             else:
                 n=k*len(old_names)+old_index[name]
                 meta=metas[n].copy();meta[6]=storage_scales[n];w,h,g=meta[7:10]
                 packed=unpack(data,offsets[n],w,h)
+                if EDGE_CLEAN:
+                    packed=edge_clean(packed.reshape(h,w),palette).reshape(packed.shape)
             output_meta.append(meta)
             table.append((name,0,0,*meta[:6]))
             z=bytearray(lz10.compress(packed.copy().tobytes()));z.extend(bytes((-len(z))%4))
@@ -94,6 +146,33 @@ def capture_layout():
     LAYOUT.write_text(json.dumps(dict(sets=sets), ensure_ascii=False, indent=2) + '\n')
 
 
+def closed_mask(rgb, fg):
+    """잘못 투명해진 흰 부분(손목 밴드·신발·양말 안쪽)을 몸으로 되살린다 (2026-11-30 "잘못 마스킹된 투명").
+    원화의 이 부분은 배경과 같은 순백이라 테두리 선이 조금만 끊겨도 배경 판정이 번져 들어가 구멍이 됐고, 움직이면 깜빡였다.
+    몸 가까운 선만 2픽셀 두껍게 해 틈을 막고, 막힌 영역 중 몸에 붙어 있고 작으며(몸의 1.2% 이하)
+    몸 쪽 둘레가 어둡지 않은(어두운 칸 12% 이하) 곳만 채운다. 머리카락 사이 틈은 둘레가 25~45% 어두워 남는다"""
+    from scipy import ndimage
+    fg = mkanim.remove_pockets(rgb, fg)
+    near = ndimage.binary_dilation(fg, iterations=6)
+    barrier = ndimage.binary_dilation((rgb.max(2) < 225) & near, iterations=2) | fg | ~near
+    lab, n = ndimage.label(~barrier)
+    edge = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]])).tolist())
+    sizes = ndimage.sum(np.ones_like(lab), lab, range(1, n + 1))
+    add = np.zeros_like(fg)
+    for i in range(1, n + 1):
+        if i in edge or sizes[i - 1] > 0.012 * fg.sum():
+            continue
+        m = lab == i
+        if not (ndimage.binary_dilation(m, iterations=3) & fg).any():
+            continue
+        ring = ndimage.binary_dilation(m, iterations=4) & ~ndimage.binary_dilation(m, iterations=1) & fg
+        if not ring.any() or (rgb[ring].max(1) < 150).mean() > 0.12:
+            continue
+        add |= m
+    add = ndimage.binary_dilation(add, iterations=3) & ~fg & ndimage.binary_closing(fg | add, iterations=3)
+    return ndimage.binary_closing(fg | add, iterations=1) | fg
+
+
 @lru_cache(maxsize=4)
 def body_reference(art):
     """머리 세트의 서 있는 몸 크기는 한 번만 잰다."""
@@ -108,7 +187,7 @@ def body_reference(art):
 def render(art, frame):
     rgb = np.asarray(Image.open(ROOT / f'art/{art}/{frame["name"]}.png').convert('RGB'))
     mkanim.XLMODE = mkanim.STYLE3 = True
-    mask = mkanim.remove_pockets(rgb, mkanim.biggest_component(~mkanim.bg_mask(rgb)))
+    mask = closed_mask(rgb, mkanim.biggest_component(~mkanim.bg_mask(rgb)))
     sy, sx = np.nonzero(mask)
     crop = rgb[sy.min():sy.max() + 1, sx.min():sx.max() + 1]
     alpha = mask[sy.min():sy.max() + 1, sx.min():sx.max() + 1].astype(np.float32)
@@ -201,6 +280,12 @@ if __name__ == '__main__':
         if LAYOUT.exists():
             raise SystemExit('배치 기준이 이미 있음: 덮어쓰지 않습니다')
         capture_layout()
+    elif '--refresh-all' in sys.argv:   # 팔레트는 그대로 두고 전 자세 원화를 다시 변환 (+ 가장자리 정리)
+        EDGE_CLEAN = '--edge' in sys.argv
+        retint({st['art'] + '/' + f['name'] for st in json.loads(LAYOUT.read_text())['sets'] for f in st['frames']})
+    elif '--edge-clean' in sys.argv:   # 0.2.0 데이터의 가장자리만 정리 (원화 재변환 없음)
+        EDGE_CLEAN = True
+        retint()
     elif '--refresh' in sys.argv:
         retint(set(sys.argv[sys.argv.index('--refresh')+1:]))
     elif '--retint' in sys.argv:

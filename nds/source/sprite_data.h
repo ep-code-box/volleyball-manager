@@ -13,7 +13,7 @@ extern const uint16_t SPR_STORAGE_SCALE_Q12[];   // 자세 보정을 적용하�
 #define SPR_GROUND 108
 #define SPR_BASE_W 96   // 무대 배율의 기존 기준 폭
 #define SPR_BYTES 10272   // 최대 압축 해제 크기, 캐시 행은 32바이트 정렬
-#define SPR_BUILTIN_HAIR 1   // 그림에 머리카락이 들어 있다: 머리 장식 타일을 얹지 않는다
+#define SPR_BUILTIN_HAIR 1   // 1이면 완성 그림, 0이면 분리 머리 부품을 실행 중 조립
 #define SPR_SETS 4   // 헤어 모양별 프레임 세트 (gpt_h0, gpt_h1, gpt_h2, gpt_h3) — 선수 hair_style 로 고른다
 #define SPR_STAND_H 101.0f   // IDLE0 서 있는 키(텍셀)
 
