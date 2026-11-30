@@ -137,6 +137,9 @@ static int bi;
 static float bt;
 static V3 ball, ball_from, bounce_from, bounce_to;
 static float ball_ang, ball_spin, ball_axis=0.5f;   // 공 표면 회전 각도·속도·화면상 회전축
+// 공 찌그러짐: 맞는 순간(또는 바닥에 닿는 순간) 진행 방향으로 납작 → 스프링처럼 출렁이며 복원
+static float ball_sq_t = 9, ball_sq_amp, ball_sq_dir;   // 지난 시간·세기·화면 방향(라디안)
+static void ball_squash(float amp, float dir) { ball_sq_t = 0; ball_sq_amp = amp; ball_sq_dir = dir; }
 static V2 trail[6];
 static int ntrail;
 static char caption[96];
@@ -746,6 +749,10 @@ static void start_beat(int i) {
               : b->kind == BK_SET ? 3.0f : 7.0f;
     V3 spin_from=proj_base(ball_from),spin_to=proj_base(b->to);
     ball_axis=atan2f(spin_to.y-spin_from.y,spin_to.x-spin_from.x)+1.5707963f;
+    // 맞는 순간 찌그러짐: 강타·강서브는 크게, 토스는 살짝 (무회전 플로터 서브는 중간)
+    ball_squash(b->kind == BK_ATTACK ? (b->shot == SH_POWER ? 0.28f : 0.2f)
+              : b->kind == BK_SERVE ? (b->wobble > 0 ? 0.16f : 0.26f)
+              : b->kind == BK_SET ? 0.08f : 0.18f, ball_axis - 1.5707963f);
     if (i + 1 < R.nbeats) {
         Beat *nb = &R.beats[i + 1];
         if (nb->pi >= 0 && nb->kind != BK_BLOCK && nb->kind != BK_TOUCH && ps[nb->team][nb->pi].on) {
@@ -965,6 +972,7 @@ static void finish_rally(void) {
         if (!decision_has) prepare_rally(false);   // 결정이 걸려 있으면 지시를 받은 뒤 계산
     }
     phase = PH_AFTER; phase_t = 0;
+    if (ball.y < 0.4f) ball_squash(0.28f, 1.5707963f);   // 바닥에 꽂히는 순간 납작
     since_hl++;
 }
 
@@ -1260,23 +1268,29 @@ static float spin_g(const Beat *b) {
     return 1.0f;
 }
 static V3 flight(V3 a, V3 c, float T, float t, float gm) {
+    // 공기 저항(선형화)을 세 방향 모두에: dv/dt = -k·v - g.  k = 배구공 항력 계수 0.042/m × 평균 속력
+    // (중계 템포 1.46배 시간에서도 같은 식). 도착 지점·시각이 정해져 있으므로 처음 속도를 거꾸로 구한다:
+    //   x(t) = a + v0·(1-e^-kt)/k ,  y(t) = a.y + (v0y + g/k)(1-e^-kt)/k - g·t/k
+    // → 맞는 순간 가장 빠르고 점점 느려진다 (강타 출발 속도 ≈ 도착 속도의 1.5배)
     T = maxf(T, 0.05f); t = clampf(t, 0, T);
-    float g = G_EFF * gm, hx = c.x - a.x, hz = c.z - a.z;
-    float k = minf(0.045f * sqrtf(hx * hx + hz * hz) / T, 2.0f);
-    float E = k > 0.01f ? 1 - expf(-k * T) : 1;
-    float u = k > 0.01f ? (1 - expf(-k * t)) / E : t / T;
-    // 네트를 넘는 공은 반드시 네트 위로: y(t) = 직선 + g·t(T-t)/2 이므로 네트를 지나는 시각에 2.42m 가 되도록 g 를 키운다
+    float g = G_EFF * gm, hx = c.x - a.x, hy = c.y - a.y, hz = c.z - a.z;
+    float k = minf(0.042f * sqrtf(hx * hx + hy * hy + hz * hz) / T, 2.5f);
+    if (k < 0.01f) k = 0.01f;
+    float E = 1 - expf(-k * T), En = 1 - expf(-k * t);
+    float u = En / E;                                   // 가로 진행률
+    // 세로: y(t) = 직선 성분 + g·w(t),  w(t) = (T·En/E - t)/k ≥ 0
+    float w = (T * u - t) / k;
+    // 네트를 넘는 공은 반드시 네트 위로 (2.42m): 그 시각의 y 가 모자라면 g(회전·띄움)를 키운다
     // (화면 점프 한계로 타점이 2.6m 까지 내려간 강타가 네트 바로 뒤를 노리면 네트를 뚫고 지나갔다: 540번 중 39번)
     if ((a.x < 0) != (c.x < 0) && absf(hx) > 0.01f) {
         float un = -a.x / hx;
-        float tn = k > 0.01f ? -logf(1 - un * E) / k : un * T;
+        float tn = -logf(1 - un * E) / k;
         if (tn > 0 && tn < T) {
-            float lin = a.y + (c.y - a.y) * tn / T;
-            g = maxf(g, 2 * (2.42f - lin) / (tn * (T - tn)));
+            float wn = (T * un - tn) / k, lin = a.y + hy * un;
+            if (wn > 0.0001f) g = maxf(g, (2.42f - lin) / wn);
         }
     }
-    float vy = (c.y - a.y) / T + 0.5f * g * T;
-    return v3(a.x + hx * u, a.y + vy * t - 0.5f * g * t * t, a.z + hz * u);
+    return v3(a.x + hx * u, a.y + hy * u + g * w, a.z + hz * u);
 }
 
 static void update_play(float dt) {
@@ -1348,17 +1362,46 @@ void view_update(float rdt) {
     if (hitstop > 0) { hitstop -= rdt; return; }   // 타격 순간: 모든 움직임을 잠깐 멈춘다
     float dt = rdt * speed;
     phase_t += dt;
+    ball_sq_t += dt;
     // 배속에서도 스프링·이동이 터지지 않게 1/15초 이하로 나눠서 (1/30초로 나누면 프레임이 한 번 밀린 2배속에서
     // 갱신이 두 배가 되고 → 또 밀리는 악순환으로 30fps에 갇혔다)
     { int n = (int)(dt / 0.07f) + 1; for (int k = 0; k < n; k++) update_players(dt / n); }
     switch (phase) {
     case PH_SETUP: update_setup(dt); break;
     case PH_PLAY: update_play(dt); break;
-    case PH_AFTER:
-        ball_ang+=ball_spin*dt*0.6f;
-        ball = arc(bounce_from, bounce_to, 0.9f, clampf(phase_t / 0.55f, 0, 1));
+    case PH_AFTER: {
+        // 바닥에 떨어진 공: 떨어지던 실제 속도로 튀고(반발계수 세로 0.6·가로 0.75) 굴러서 멈춘다. 닿을 때마다 납작
+        static V3 bp, bv;
+        if (phase_t <= dt + 0.0001f) {
+            bp = ball; bv = ball_v;
+            float h = sqrtf(bv.x * bv.x + bv.z * bv.z);
+            if (h < 0.5f) { bv.x = (bounce_to.x - bounce_from.x) * 1.6f; bv.z = (bounce_to.z - bounce_from.z) * 1.6f; }
+            else if (h > 7) { bv.x *= 7 / h; bv.z *= 7 / h; }           // 화면 밖으로 날아가지 않게
+            if (bp.y <= 0.02f) { bp.y = 0; bv.y = 0.6f * absf(bv.y); bv.x *= 0.75f; bv.z *= 0.75f; }
+        }
+        for (int n = 0; n < 4; n++) {
+            float h = dt / 4;
+            bv.y -= G_EFF * h;
+            bv.x -= bv.x * 0.3f * h; bv.z -= bv.z * 0.3f * h;
+            bp = v3(bp.x + bv.x * h, bp.y + bv.y * h, bp.z + bv.z * h);
+            if (bp.y < 0) {
+                bp.y = 0;
+                if (bv.y < -1.2f) {   // 튐: 세기에 비례해 납작
+                    ball_squash(clampf(-bv.y / 25, 0.08f, 0.28f), 1.5707963f);
+                    bv.y = -0.6f * bv.y; bv.x *= 0.75f; bv.z *= 0.75f;
+                } else {              // 구름: 굴림 마찰로 감속
+                    bv.y = 0;
+                    float sp = sqrtf(bv.x * bv.x + bv.z * bv.z), dec = 2.5f * h;
+                    float f = sp > dec ? (sp - dec) / sp : 0;
+                    bv.x *= f; bv.z *= f;
+                }
+            }
+        }
+        ball = bp;
+        ball_spin *= expf(-2.5f * dt);
+        ball_ang += ball_spin * dt * 0.6f;
         if (phase_t >= 1.5f) after_done();
-        break;
+        break; }
     case PH_TIMEOUT:
         if (phase_t >= 3.4f) end_timeout();
         break;
@@ -1518,7 +1561,8 @@ static void draw_shadows(void) {
         }
     if (phase != PH_SETBREAK) {
         V3 g = proj(v3(ball.x, 0, ball.z));
-        r3_ellipse(g.x, g.y, 0.16f * g.z, 0.06f * g.z, col_hex(0x000000), (int)clampf(14 - ball.y * 2, 4, 14));
+        float hk = clampf(ball.y / 4, 0, 1);
+        r3_ellipse(g.x, g.y, 0.15f * g.z * (0.85f + 0.5f * hk), 0.055f * g.z * (0.85f + 0.5f * hk), col_hex(0x000000), (int)clampf(16 - ball.y * 3, 3, 16));
     }
 }
 
@@ -1767,7 +1811,8 @@ static void draw_player(int t, int pi) {
 // 구면 패널은 처음 한 번만 만들고 매 프레임 회전한다. 가장자리에서 무늬가 압축돼 구르는 느낌을 낸다.
 static V3 ball_mesh[7][7];
 static bool ball_mesh_ready;
-static void draw_ball_surface(float x,float y,float r,float angle,float axis) {
+// m: 화면 2x2 변형 (찌그러짐·늘어남), 단위원 점 q → (m0 q.x + m1 q.y, m2 q.x + m3 q.y)
+static void draw_ball_surface(float x,float y,float r,float angle,float axis,const float *m) {
     if(!ball_mesh_ready) {
         for(int j=0;j<=6;j++) {
             float t=j*3.14159265f/6,st=sinf(t),ct=cosf(t);
@@ -1778,6 +1823,7 @@ static void draw_ball_surface(float x,float y,float r,float angle,float axis) {
         }
         ball_mesh_ready=true;
     }
+#define BP(p) v2(x+r*(m[0]*(p).x+m[1]*(p).y),y+r*(m[2]*(p).x+m[3]*(p).y))
     V3 n[7][7];float ca=cosf(angle),sa=sinf(angle),cx=cosf(axis),sx=sinf(axis);
     for(int j=0;j<=6;j++) for(int i=0;i<=6;i++) {
         V3 a=ball_mesh[j][i];float b=a.y*ca-a.z*sa;
@@ -1791,7 +1837,7 @@ static void draw_ball_surface(float x,float y,float r,float angle,float axis) {
         float a1=(q[2].x-q[0].x)*(q[3].y-q[0].y)-(q[2].y-q[0].y)*(q[3].x-q[0].x);
         if(a0>0.00001f && a1>0.00001f) {
             float light=clampf(0.72f+0.07f*(q[0].z+q[1].z+q[2].z+q[3].z)-0.03f*(q[0].y+q[1].y+q[2].y+q[3].y)-0.02f*(q[0].x+q[1].x+q[2].x+q[3].x),0.54f,1.04f);
-            r3_quad(v2(x+q[0].x*r,y+q[0].y*r),v2(x+q[1].x*r,y+q[1].y*r),v2(x+q[2].x*r,y+q[2].y*r),v2(x+q[3].x*r,y+q[3].y*r),col_mul(paint,light),31);
+            r3_quad(BP(q[0]),BP(q[1]),BP(q[2]),BP(q[3]),col_mul(paint,light),31);
             continue;
         }
         for(int k=0;k<2;k++) {
@@ -1799,22 +1845,51 @@ static void draw_ball_surface(float x,float y,float r,float angle,float axis) {
             float area=(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
             if(area<=0.00001f) continue;
             float light=clampf(0.72f+0.28f*(a.z+b.z+c.z)/3-0.12f*(a.y+b.y+c.y)/3-0.08f*(a.x+b.x+c.x)/3,0.54f,1.04f);
-            r3_tri(v2(x+a.x*r,y+a.y*r),v2(x+b.x*r,y+b.y*r),v2(x+c.x*r,y+c.y*r),col_mul(paint,light),31);
+            r3_tri(BP(a),BP(b),BP(c),col_mul(paint,light),31);
         }
     }
 }
 
+// 변형된 원(타원) 테두리: 단위원 16점을 m 으로 변형한 볼록 다각형
+static void ball_disc(float x, float y, float r, const float *m, Col col, int alpha) {
+    V2 p[16];
+    for (int i = 0; i < 16; i++) { float a = i * 0.3926991f, c = cosf(a), s = sinf(a); p[i] = v2(x + r * (m[0] * c + m[1] * s), y + r * (m[2] * c + m[3] * s)); }
+    r3_poly(p, 16, col, alpha);
+}
+
 static void draw_ball(void) {
-    if (phase == PH_PLAY && bi < R.nbeats && R.beats[bi].kind == BK_ATTACK)
-        for (int i = 1; i < ntrail; i++) r3_circle(trail[i].x, trail[i].y, maxf(1, 2.2f - i * 0.3f), col_hex(0xfff2a0), 12 - i * 2);
     V3 f = proj(ball);
     float r = roundf(maxf(2.6f, 0.17f * f.z) * 2) * 0.5f;
     f.x = roundf(f.x); f.y = roundf(f.y);
-    r3_circle(f.x, f.y, r + 1.3f, col_hex(0x182439), 28);
-    r3_circle(f.x, f.y, r + 0.6f, col_hex(0xfff7dc), 31);
-    r3_circle(f.x, f.y, r, col_hex(0xf6d743), 31);
+    // 화면 속도 (1/60초당 픽셀): 빠를수록 진행 방향으로 늘어남
+    float sx = 0, sy = 0, spd = 0;
+    if (!replay_on) { V2 a = p2(ball), b = p2(v3(ball.x + ball_v.x / 60, ball.y + ball_v.y / 60, ball.z + ball_v.z / 60)); sx = b.x - a.x; sy = b.y - a.y; spd = sqrtf(sx * sx + sy * sy); }
+    // 잔상: 스파이크만이 아니라 빠른 공이면 속도에 비례해
+    if (!replay_on && spd > 2.5f && phase == PH_PLAY) {
+        float k = clampf((spd - 2.5f) / 6, 0, 1);
+        for (int i = 1; i < ntrail; i++) r3_circle(trail[i].x, trail[i].y, maxf(1, r * (0.9f - i * 0.13f)), col_hex(0xfff2a0), (int)((12 - i * 2) * (0.4f + 0.6f * k)));
+    }
+    float m[4] = {1, 0, 0, 1};
+    if (!replay_on) {
+        float st = 1 + clampf((spd - 2) / 16, 0, 0.3f);                 // 늘어남 (최대 1.3배)
+        float sq = ball_sq_t < 0.25f ? ball_sq_amp * expf(-ball_sq_t / 0.035f) * cosf(ball_sq_t * 70) : 0;   // 찌그러짐 출렁임
+        float ma[4] = {1, 0, 0, 1}, mb[4] = {1, 0, 0, 1};
+        if (spd > 0.01f) {   // 진행 방향 늘이기, 수직은 부피 보존만큼 얇게
+            float c = sx / spd, s = sy / spd, a = st, b = 1 / sqrtf(st);
+            ma[0] = a * c * c + b * s * s; ma[1] = (a - b) * c * s; ma[2] = ma[1]; ma[3] = a * s * s + b * c * c;
+        }
+        if (sq != 0) {       // 맞은 방향으로 납작, 옆으로 퍼짐
+            float c = cosf(ball_sq_dir), s = sinf(ball_sq_dir), a = 1 - sq, b = 1 + sq * 0.6f;
+            mb[0] = a * c * c + b * s * s; mb[1] = (a - b) * c * s; mb[2] = mb[1]; mb[3] = a * s * s + b * c * c;
+        }
+        m[0] = ma[0] * mb[0] + ma[1] * mb[2]; m[1] = ma[0] * mb[1] + ma[1] * mb[3];
+        m[2] = ma[2] * mb[0] + ma[3] * mb[2]; m[3] = ma[2] * mb[1] + ma[3] * mb[3];
+    }
+    ball_disc(f.x, f.y, r + 1.3f, m, col_hex(0x182439), 28);
+    ball_disc(f.x, f.y, r + 0.6f, m, col_hex(0xfff7dc), 31);
+    ball_disc(f.x, f.y, r, m, col_hex(0xf6d743), 31);
     uint32_t surface_start=cpuGetTiming();
-    draw_ball_surface(f.x,f.y,r,ball_ang,ball_axis);
+    draw_ball_surface(f.x,f.y,r,ball_ang,ball_axis,m);
     pf_t[7]=(cpuGetTiming()-surface_start)/34;
 }
 
