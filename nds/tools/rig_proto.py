@@ -122,8 +122,10 @@ def run_keys(kpall):
 # ---- 보행 자료로 정의한 달리기 한 주기 (원화 측정 대신) ----
 # 각도는 화면 세계 기준, 수직에서 앞(+)/뒤(-) 도. 무릎·팔꿈치는 굽힘 도.
 # 8구간(12.5%): 착지 → 디딤(가장 낮음) → 차기 → 공중 → 뒤꿈치 올림 → 접어 넘김 → 무릎 올림 → 뻗기
-GAIT_LEG = [(25, 20), (5, 40), (-15, 15), (-15, 70), (-5, 100), (20, 120), (50, 100), (45, 50)]
-LEAN_DEG = 14
+# 사용자 참고 그림(착지 단계: 착지·중간착지·차고나가기 / 걸음 단계: 마무리동작·둔부굴곡·다리내려오기) 기준 코트 달리기
+# 한 발이 거의 항상 바닥 (디딤 0~37.5%), 공중 구간은 차고나가기~반대발 착지 사이 아주 짧게
+GAIT_LEG = [(20, 15), (5, 35), (-10, 25), (-20, 10), (-10, 90), (15, 110), (35, 95), (35, 40)]
+LEAN_DEG = 6
 _a = sum(th * math.cos(2 * math.pi * k / 8) for k, (th, _) in enumerate(GAIT_LEG))
 _b = sum(th * math.sin(2 * math.pi * k / 8) for k, (th, _) in enumerate(GAIT_LEG))
 PHI = math.atan2(_b, _a)   # 가까운 허벅지가 가장 앞으로 나오는 위상 (cos(2πt-PHI) 최대)
@@ -138,14 +140,14 @@ def gait_keys():
         # 팔: 보통 달리기는 팔꿈치가 계속 굽은 채 흔든다 (안쪽각 75~105° 근처, 단거리 전력질주의 '엉덩이 옆에서 폄'은 쓰지 않음)
         # c: +1 앞 끝, -1 뒤 끝. 위팔은 수직에서 앞 45° ~ 뒤 45°
         # 굽힘(=180-안쪽각): 앞 105°(안쪽 75°), 엉덩이 옆 65°(안쪽 115°), 뒤 80°(안쪽 100°)
-        def armang(c):
-            flex = 65 + (40 if c > 0 else 15) * c * c
-            return 45 * c, flex
+        def armang(c):   # 사용자 참고 그림 실측(좌우 뒤집어 읽음): 위팔 앞 30~45° / 뒤 35~58°, 팔꿈치 굽힘 앞뒤 끝 70~100°
+            # 앞 팔은 아래팔을 세워 손이 가슴 높이, 뒤 팔은 팔꿈치를 뒤로 빼고 손은 허리 옆 → 위팔 -5+45c, 굽힘 60+25c²
+            return -5 + 45 * c, 60 + 25 * c * c
         # 팔은 같은 쪽 허벅지와 정반대 박자: 허벅지 각 곡선의 기본 주기 위상 PHI 를 구해 그 반대로
         cn = -math.cos(2 * math.pi * t - PHI)
         ua, el = armang(cn)                                     # 가까운 팔: 가까운 허벅지가 가장 앞일 때 가장 뒤
         ua2, el2 = armang(-cn)                                  # 먼 팔: 반대
-        lean = LEAN_DEG + 1.5 * math.cos(4 * math.pi * (t - 1 / 8))  # 디딤 때 조금 더 숙임
+        lean = LEAN_DEG + 1.0 * math.cos(4 * math.pi * (t - 1 / 8))  # 디딤 때 조금 더 숙임
         A = {'torso': D(-90 + lean), 'head': BA['head'] + D(lean * 0.25),
              'nthigh': leg(i)[0], 'nshin': leg(i)[1], 'fthigh': leg(i + 4)[0], 'fshin': leg(i + 4)[1],
              'nuarm': D(90 - ua), 'nfarm': D(90 - (ua + el)), 'fuarm': D(90 - ua2), 'ffarm': D(90 - (ua2 + el2))}
@@ -156,13 +158,10 @@ def gait_keys():
     bob = []
     for i, A in enumerate(keys):
         dn, df = depth(A['nthigh'], A['nshin']), depth(A['fthigh'], A['fshin'])
-        stance = dn if i % 4 < 3 and i < 4 else (df if i % 4 < 3 else None)
-        bob.append(stance if stance is not None else max(dn, df) + 0.03 * (Lt + Ls))
+        bob.append(max(dn, df))          # 키 자세마다 한 발이 바닥: 더 아래로 뻗은 발목이 바닥에 닿게
     for i, A in enumerate(keys):   # 검사: 더 앞에 나온 다리 쪽 팔이 뒤 (같은 쪽 팔다리가 같이 나가면 멈춤)
         dl = A['fthigh'] - A['nthigh']; da = A['fuarm'] - A['nuarm']   # 화면 각: 작을수록 앞
         assert dl * da <= 0 or abs(dl) < math.radians(8) or abs(da) < math.radians(8), f'키 {i}: 같은 쪽 팔다리가 같이 나감'
-    for i in (3, 7):   # 공중: 차고 나간 뒤라 앞뒤 디딤보다 높게 (포물선 꼭대기)
-        bob[i] = max(bob[i], (bob[i - 1] + bob[(i + 1) % 8]) / 2 + 0.025 * (Lt + Ls))
     return keys, bob
 
 def interp(keys, bob, t):
