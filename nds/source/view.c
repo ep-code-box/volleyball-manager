@@ -735,7 +735,7 @@ static V2 role_spot(int t, int pi, bool offense) {
         return v2(4.0f, role == POS_OH ? 8.2f : 0.8f);                     // 날개 도움닫기 시작
     }
     // 수비: 후위는 전문 자리로 바꿔 선다 (세터·아포짓 오른쪽 뒤, 리베로 왼쪽 뒤, 아웃사이드·미들 가운데 뒤) → 감독이 고른 수비 대형의 그 자리
-    if (!offense) return match_def_spot(&M, t, (role == POS_S || role == POS_OP) ? 1 : (role == POS_L ? 5 : 6));
+    if (!offense) return match_def_spot(&M, t, match_def_slot(&M, t, pi));   // 엔진이 공 받을 사람을 고르는 기준과 같은 자리
     if (role == POS_S) return v2(1.0f, 3.2f);                              // 후위 세터도 공격 때는 네트로 파고든다
     if (role == POS_L) return v2(3.3f, 6.2f);                              // 리베로: 공격 커버
     if (role == POS_OH) return v2(5.6f, 4.5f);                             // 파이프 준비
@@ -836,7 +836,10 @@ static void start_beat(int i) {
                 if (!st->on || st->leaving || st->an != AN_NONE || st->jt >= 0) continue;
                 if (b->kind == BK_SERVE && t != b->team) continue;   // 서브가 날아가는 동안 받는 팀은 리시브 대형 그대로
                 if (t == nb->team && pi == nb->pi) continue;
-                if (i + 2 < R.nbeats && t == R.beats[i + 2].team && pi == R.beats[i + 2].pi) continue;
+                // 두 박자 뒤에 칠 선수는 미리 준비하게 둔다 — 단 공격·토스할 선수만. 수비 팀의 디그 담당은 먼저 전술 자리에 선 뒤
+                // 공격 순간에 공으로 뛴다 (예전엔 디그 담당도 빠져서 전술 자리에 안 서고 엉뚱한 곳에서 뛰어갔다)
+                if (i + 2 < R.nbeats && t == R.beats[i + 2].team && pi == R.beats[i + 2].pi &&
+                    (R.beats[i + 2].kind == BK_ATTACK || R.beats[i + 2].kind == BK_SET)) continue;
                 V2 r = role_spot(t, pi, t == own);
                 V3 to = match_world(t, r.x, r.y, 0);
                 // 같은 팀 다른 선수의 목표·현재 위치와 1m 안이면 옆으로 비켜 선다 (겹쳐 서지 않게)

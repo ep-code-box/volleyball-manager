@@ -120,8 +120,27 @@ static int up_slot(const Match *m, int team) {
     int d = m->teams[team].coach.defense % DEF_COUNT;
     return d == DEF_ROTATION ? (g_att_y < 4.5f ? 1 : 5) : (d == DEF_MIDUP ? 6 : 0);
 }
+// 수비 때 서는 자리 번호: 전위는 그 자리, 후위는 역할로 바꿔 선다 (5-1 전문 수비 자리)
+//  세터·아포짓 → 1번(오른쪽 뒤), 리베로·미들 → 5번(왼쪽 뒤), 아웃사이드 → 6번(가운데 뒤)
+//  엔진(누가 받나)과 화면(어디 서 있나)이 같은 기준을 써야 전술대로 선 선수가 공을 받는다
+int match_def_slot(const Match *m, int team, int pi) {
+    const int *c = m->court[team];
+    int pos = 6;
+    for (int p = 1; p <= 6; p++) if (c[p] == pi) pos = p;
+    if (pos >= 2 && pos <= 4) return pos;
+    int used[7] = {0}, mine = 0;
+    for (int p = 1; p <= 6; p++) {
+        if (p >= 2 && p <= 4) continue;
+        int r = m->teams[team].roster[c[p]].pos;
+        int sl = (r == POS_S || r == POS_OP) ? 1 : ((r == POS_L || r == POS_MB) ? 5 : 6);
+        used[sl]++;
+        if (c[p] == pi) mine = sl;
+    }
+    if (used[1] != 1 || used[5] != 1 || used[6] != 1) return pos;   // 흔치 않은 배치: 로테이션 자리 그대로
+    return mine;
+}
 // 공격을 받을 때 서는 수비 자리 (예전엔 전위가 네트에 붙은 기본 자리 그대로 계산돼 '가장 가까운 수비수'가 엉뚱하게 골라졌다)
-static V3 def_spot(Match *m, int team, int pos) {
+static V3 def_spot(Match *m, int team, int pos) {   // pos: 수비 자리 번호 (match_def_slot)
     int d = m->teams[team].coach.defense % DEF_COUNT;
     V2 b = match_def_spot(m, team, pos);
     if (pos == 1 || pos >= 5) {
@@ -499,12 +518,13 @@ static int pick_digger(Match *m, int def, const int *blk, int nb, bool tip) {
     int opi[6];
     float w[6];
     int n = 0;
-    for (int pos = 1; pos <= 6; pos++) {
-        int pi = m->court[def][pos];
+    for (int cp = 1; cp <= 6; cp++) {
+        int pi = m->court[def][cp];
         if (in_list(blk, nb, pi)) continue;
         int role = P(def, pi)->pos;
         float x;
         int up = up_slot(m, def);   // 블록 뒤로 올라오는 후위 자리 (페리미터는 없음)
+        int pos = match_def_slot(m, def, pi);   // 아래는 수비 때 실제로 서는 자리 번호로 판단 (화면과 같은 기준)
         if (tip) {   // 페인트: 블록 뒤 담당이 있으면 그 선수가 거의 다 받는다
             x = (pos >= 2 && pos <= 4) ? (up ? 1.0f : 2.0f) : 0.8f;
             if (pos == up) x = 3.2f;
@@ -527,7 +547,7 @@ static int nearest(Match *m, int team, V3 p, const int *ex, int nex) {
     for (int pos = 1; pos <= 6; pos++) {
         int pi = m->court[team][pos];
         if (in_list(ex, nex, pi)) continue;
-        float d = dist3(def_spot(m, team, pos), p);
+        float d = dist3(def_spot(m, team, match_def_slot(m, team, pi)), p);
         if (d < bd) { bd = d; best = pi; }
     }
     return best;
@@ -822,7 +842,7 @@ static void rally_loop(Match *m, int team, int toucher, float qf, int first_kind
         V3 target = attack_target(def, contact, sh.shot, sh.dir, hkind);
         // 공이 떨어질 곳과 가장 가까운 수비수(블로커 제외)의 수비 자리 거리: 빈 곳일수록 득점, 정면이면 디그
         int cov = nearest(m, def, target, blockers, nb);
-        float cov_gap = cov >= 0 ? dist3(def_spot(m, def, pos_of(m, def, cov)), target) : 4.0f;
+        float cov_gap = cov >= 0 ? dist3(def_spot(m, def, match_def_slot(m, def, cov)), target) : 4.0f;
 
         float p_err, p_stuff, p_touch, p_kill;
         if (sh.shot == SH_ROLL) { p_err = 0.04f; p_stuff = 0.03f; p_touch = 0.05f; p_kill = clampf(0.22f + (tech - D) * 0.004f + (nb - 1) * 0.04f, 0.1f, 0.45f); }
