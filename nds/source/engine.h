@@ -104,5 +104,6 @@ void match_mvp(const Match *m, int *team, int *pi);
 V3 match_world(int team, float d, float zf, float y);
 void match_formation_spots(const Match *m, int team, V2 out[MAX_ROSTER], bool has[MAX_ROSTER]);
 bool coach_knows(const Coach *c, int pi, int habit);
-V2 match_receive_spot(const Match *m, int team, int pi);   // 서브 리시브 대형에서 서는 자리 (코트 좌표)
+V2 match_receive_spot(const Match *m, int team, int pi);
+V2 match_def_spot(const Match *m, int team, int slot);   // 수비 대형에서 후위 자리(1 오른쪽·5 왼쪽·6 가운데)·전위(2~4, 블로킹 안 뜬 선수)가 서는 곳 (코트 좌표)   // 서브 리시브 대형에서 서는 자리 (코트 좌표)
 extern int match_swap;   // 코트 방향: 0 = 팀0 왼쪽, 1 = 팀0 오른쪽 (세트마다 바뀌고 5세트는 8점에서)

@@ -96,11 +96,44 @@ static int pos_of(Match *m, int team, int pi) {
 }
 
 static V2 home_of(Match *m, int team, int pi) { return BASE[pos_of(m, team, pi)]; }
-// 공격을 받을 때 서는 수비 자리: 후위는 기본 자리, 블로킹에 안 뜬 전위는 네트에서 3.2m 로 물러나 페인트·연타를 받는다
-// (예전엔 전위가 네트에 붙은 기본 자리 그대로 계산돼 '가장 가까운 수비수'가 엉뚱하게 골라졌다)
+// 수비 대형별 자리 (코트 좌표: x = 네트에서 깊이, y = 옆 위치, y 작을수록 오른쪽 = 1·2번 자리 쪽)
+//  페리미터(2-0-4): 블록 뒤를 비우고 후위 셋이 가장자리 깊게 — 강타에 강하고 블록 뒤 페인트에 약하다
+//  로테이션(2-1-3): 오른쪽 뒤(1번)가 블록 뒤로 올라와 페인트를 받고, 가운데 뒤는 그쪽 깊은 곳으로 돈다 — 깊은 가운데가 빈다
+//  미들 업(6번 업): 가운데 뒤(6번)가 블록 뒤로 올라온다 — 페인트에 가장 강하고, 깊은 가운데·대각 깊은 곳이 약하다
+// 전위(블로킹에 안 뜬 선수)는 어느 대형이든 네트에서 3.2m 로 물러나 짧은 공을 받는다
+static const V2 DEF_BACK[DEF_COUNT][3] = {   // [대형][1번, 5번, 6번]
+    {{7.0f, 1.0f}, {7.0f, 8.0f}, {8.2f, 4.5f}},
+    {{3.6f, 1.8f}, {6.8f, 7.6f}, {7.6f, 2.6f}},
+    {{7.4f, 0.9f}, {7.4f, 8.1f}, {2.6f, 4.5f}},
+};
+V2 match_def_spot(const Match *m, int team, int slot) {
+    int d = m->teams[team].coach.defense % DEF_COUNT;
+    if (slot == 1) return DEF_BACK[d][0];
+    if (slot == 5) return DEF_BACK[d][1];
+    if (slot == 6) return DEF_BACK[d][2];
+    return v2(3.2f, BASE[slot].y);
+}
+// 지금 공격이 들어오는 옆 위치 (수비 팀 코트 좌표 y). 블록 뒤 담당은 블록을 따라 이쪽으로 옮겨 선다
+static float g_att_y = 4.5f;
+// 블록 뒤로 올라오는 후위 자리: 로테이션은 공격 쪽 뒤(오른쪽 공격이면 1번, 왼쪽이면 5번), 미들업은 6번, 페리미터는 없음
+static int up_slot(const Match *m, int team) {
+    int d = m->teams[team].coach.defense % DEF_COUNT;
+    return d == DEF_ROTATION ? (g_att_y < 4.5f ? 1 : 5) : (d == DEF_MIDUP ? 6 : 0);
+}
+// 공격을 받을 때 서는 수비 자리 (예전엔 전위가 네트에 붙은 기본 자리 그대로 계산돼 '가장 가까운 수비수'가 엉뚱하게 골라졌다)
 static V3 def_spot(Match *m, int team, int pos) {
-    V2 b = BASE[pos];
-    if (pos >= 2 && pos <= 4) b.x = 3.2f;
+    int d = m->teams[team].coach.defense % DEF_COUNT;
+    V2 b = match_def_spot(m, team, pos);
+    if (pos == 1 || pos >= 5) {
+        int up = up_slot(m, team);
+        float ay = clampf(g_att_y, 1.2f, 7.8f);
+        if (d == DEF_ROTATION) {   // 공격 쪽 뒤가 블록 뒤로, 가운데 뒤는 그쪽 깊은 곳으로, 반대쪽 뒤는 앞으로 돈다
+            bool right = up == 1;
+            if (pos == up) b = v2(3.4f, right ? maxf(1.2f, ay + 0.6f) : minf(7.8f, ay - 0.6f));
+            else if (pos == 6) b = v2(7.6f, right ? 2.6f : 6.4f);
+            else b = v2(6.8f, right ? 7.6f : 1.4f);
+        } else if (d == DEF_MIDUP && pos == 6) b = v2(2.6f, ay);   // 블록 바로 뒤
+    }
     return match_world(team, b.x, b.y, 0);
 }
 
@@ -186,29 +219,59 @@ static float serve_acc(Match *m, int s, int server) {
     return clampf(sp->a[A_SERVE_CTRL] / 100.0f * (0.5f + T(s)->coach.tactics / 200.0f) + ((sp->traits & TR_AIM_SERVE) ? 0.2f : 0.0f), 0, 1);
 }
 
-// 서브 리시브 대형 (W): 날개는 앞, 가운데는 깊게, 세터는 네트에 붙어 숨는다. view 도 이 자리를 쓴다
-V2 match_receive_spot(const Match *m, int team, int pi) {
-    int pos = 6;
-    for (int p = 1; p <= 6; p++) if (m->court[team][p] == pi) pos = p;
-    int role = m->teams[team].roster[pi].pos;
-    if (role == POS_S) return v2(1.05f, 2.9f);                // 세터: 네트 앞에서 토스 준비
-    if (pos >= 2 && pos <= 4) {
-        V2 v = BASE[pos];
-        if (role == POS_OH) return v2(4.3f, v.y * 0.88f + 0.5f);   // 전위 아웃사이드: 앞쪽에서 리시브
-        return v2(pos == 3 ? 2.3f : 1.6f, v.y);                // 미들·아포짓: 네트 근처 (옆에서 보는 화면에 한 줄로 겹치지 않게 깊이를 엇갈린다)
-    }
-    if (pos == 6) return v2(7.5f, 4.5f);                      // 후위 가운데: 가장 깊게
-    return v2(6.1f, pos == 5 ? 7.1f : 1.9f);                  // 후위 좌·우: 가운데보다 앞, 사이드라인 안쪽
+// 서브 리시브: 감독이 정한 인원(3·4·5인)만 받고, 나머지는 공격 준비 자리로 빠진다. view 도 이 자리를 쓴다
+//  3인: 리베로 + 아웃사이드 둘 (모자라면 후위 아포짓 → 후위 미들) / 4인: +1 / 5인(W): 세터 빼고 전원
+static bool is_receiver(const Match *m, int team, int pi, const int c[7]) {
+    int want = 3 + m->teams[team].coach.receive % RCV_COUNT;
+    int order[6], n = 0;
+    // 받는 순서: 리베로·아웃사이드 → 후위 아포짓 → 후위 미들 → 전위 아포짓 → 전위 미들 (세터는 받지 않는다)
+    static const int pri[][2] = {{POS_L, 0}, {POS_OH, 0}, {POS_OP, 1}, {POS_MB, 1}, {POS_OP, 2}, {POS_MB, 2}};
+    for (int k = 0; k < 6 && n < 6; k++)
+        for (int pos = 1; pos <= 6; pos++) {
+            int r = m->teams[team].roster[c[pos]].pos;
+            bool back = pos == 1 || pos >= 5;
+            if (r != pri[k][0]) continue;
+            if (pri[k][1] == 1 && !back) continue;
+            if (pri[k][1] == 2 && back) continue;
+            order[n++] = c[pos];
+        }
+    for (int i = 0; i < n && i < want; i++) if (order[i] == pi) return true;
+    return false;
 }
+// c: 그 순간 코트 배치 (랠리 계산·화면은 m->court, 작전판은 다음 랠리 배치)
+static V2 receive_spot_c(const Match *m, int team, int pi, const int c[7]) {
+    int pos = 6;
+    for (int p = 1; p <= 6; p++) if (c[p] == pi) pos = p;
+    int role = m->teams[team].roster[pi].pos;
+    if (role == POS_S) return v2(1.05f, 2.9f);                // 세터: 네트 앞에 숨어 토스 준비
+    if (!is_receiver(m, team, pi, c)) {                        // 리시브에서 빠진 선수: 공격 준비 자리
+        if (pos >= 2 && pos <= 4) return v2(pos == 3 ? 2.3f : 1.6f, BASE[pos].y);   // 전위: 네트 근처 (깊이를 엇갈려 겹치지 않게)
+        return v2(7.9f, BASE[pos].y < 4.5f ? 0.7f : (BASE[pos].y > 4.5f ? 8.3f : 4.5f));   // 후위: 리시버 뒤 구석에 숨는다
+    }
+    // 리시버끼리 옆 위치 순서대로 자리 배정 (로테이션 앞뒤·좌우 순서를 크게 어기지 않게)
+    int rs[6], n = 0;
+    for (int p = 1; p <= 6; p++) if (is_receiver(m, team, c[p], c)) rs[n++] = c[p];
+    for (int i = 1; i < n; i++) for (int j = i; j > 0; j--) {   // 옆 위치(y) 순으로 정렬
+        int pa = 6, pb = 6;
+        for (int p = 1; p <= 6; p++) { if (c[p] == rs[j - 1]) pa = p; if (c[p] == rs[j]) pb = p; }
+        if (BASE[pa].y > BASE[pb].y || (BASE[pa].y == BASE[pb].y && pa > pb)) { int t = rs[j]; rs[j] = rs[j - 1]; rs[j - 1] = t; }
+    }
+    int k = 0;
+    for (int i = 0; i < n; i++) if (rs[i] == pi) k = i;
+    static const V2 S3[3] = {{6.0f, 1.6f}, {6.5f, 4.5f}, {6.0f, 7.4f}};
+    static const V2 S4[4] = {{5.3f, 1.3f}, {6.6f, 3.4f}, {6.6f, 5.6f}, {5.3f, 7.7f}};
+    static const V2 S5[5] = {{4.3f, 1.4f}, {7.2f, 2.9f}, {4.6f, 4.5f}, {7.2f, 6.1f}, {4.3f, 7.6f}};   // W
+    if (n <= 3) return S3[k < 3 ? k : 2];
+    if (n == 4) return S4[k];
+    return S5[k < 5 ? k : 4];
+}
+V2 match_receive_spot(const Match *m, int team, int pi) { return receive_spot_c(m, team, pi, m->court[team]); }
 static V2 rcv_spot(Match *m, int team, int pi) { return match_receive_spot(m, team, pi); }
 
 static int receivers(Match *m, int team, int out[6]) {
+    const int *c = m->court[team];
     int n = 0;
-    for (int pos = 1; pos <= 6; pos++) {
-        int pi = m->court[team][pos];
-        int role = P(team, pi)->pos;
-        if (role == POS_L || role == POS_OH || (role == POS_OP && (pos == 1 || pos >= 5))) out[n++] = pi;
-    }
+    for (int pos = 1; pos <= 6; pos++) if (is_receiver(m, team, c[pos], c)) out[n++] = c[pos];
     return n;
 }
 
@@ -441,8 +504,17 @@ static int pick_digger(Match *m, int def, const int *blk, int nb, bool tip) {
         if (in_list(blk, nb, pi)) continue;
         int role = P(def, pi)->pos;
         float x;
-        if (tip) { x = (pos >= 2 && pos <= 4) ? 2.0f : 0.8f; if (role == POS_S) x = 1.5f; }
-        else { x = (pos == 1 || pos >= 5) ? 1.5f : 0.6f; if (role == POS_L) x = 3.0f; else if (role == POS_S) x *= 0.4f; }
+        int up = up_slot(m, def);   // 블록 뒤로 올라오는 후위 자리 (페리미터는 없음)
+        if (tip) {   // 페인트: 블록 뒤 담당이 있으면 그 선수가 거의 다 받는다
+            x = (pos >= 2 && pos <= 4) ? (up ? 1.0f : 2.0f) : 0.8f;
+            if (pos == up) x = 3.2f;
+            if (role == POS_S && pos != up) x = minf(x, 1.5f);
+        } else {     // 강타: 깊게 선 후위가 받는다. 블록 뒤로 올라온 선수는 거의 못 받는다
+            x = (pos == 1 || pos >= 5) ? 1.5f : 0.6f;
+            if (pos == up) x = 0.5f;
+            else if (up && (pos == 1 || pos >= 5)) x = 1.8f;
+            if (role == POS_L && pos != up) x = 3.0f; else if (role == POS_S) x *= 0.4f;
+        }
         opi[n] = pi; w[n++] = x;
     }
     if (n == 0) return m->court[def][6];
@@ -542,7 +614,10 @@ void match_sim_rally(Match *m, Rally *r) {
     if (style == SV_SPIKE && has_habit(rp, H_JUMP_SHY)) { Rr -= 10; trigger(m, rv, receiver, H_JUMP_SHY); }
     if ((safe && known(m, rv, server, H_SAFE_AFTER_ERR)) || (same && known(m, rv, server, H_SAME_TARGET))) Rr += 10;
     float p_err = clampf(sty->err + risk * 0.08f - (sv_ctl - 70) * 0.002f + (zone == Z_SHORT ? 0.03f : 0), 0.02f, 0.22f);
-    float p_ace = clampf(sty->ace + risk * 0.04f + (S - Rr) * 0.003f + (zone == Z_SEAM ? 0.03f : 0), 0.01f, 0.2f);
+    // 리시브 인원: 적을수록 한 사람이 맡는 넓이가 넓어 에이스·'사이로' 서브에 약하고, 많을수록 좁아진다 (대신 약한 리시버가 받게 된다)
+    static const float RCV_AREA[RCV_COUNT] = {0.0f, -0.015f, -0.03f}, RCV_SEAM[RCV_COUNT] = {0.03f, 0.02f, 0.01f};
+    int rcvn = T(rv)->coach.receive % RCV_COUNT;
+    float p_ace = clampf(sty->ace + risk * 0.04f + (S - Rr) * 0.003f + RCV_AREA[rcvn] + (zone == Z_SEAM ? RCV_SEAM[rcvn] : 0), 0.01f, 0.2f);
     if (ord(m, s, O_SERVE_SAFE)) { p_err *= 0.35f; p_ace *= 0.7f; }
     float wob = style == SV_SPIKE ? 0.0f : (sp->a[A_FLOAT_MOVE] / 100.0f) * (style == SV_FLOAT ? 0.35f : 0.28f);
     char stxt[60];
@@ -669,6 +744,7 @@ static void rally_loop(Match *m, int team, int toucher, float qf, int first_kind
         float a_d = spot.x + randf_range(0, noise * 1.4f);
         float a_z = clampf(spot.y + randf_range(-noise, noise) * 1.2f, 0.4f, 8.6f);
         V3 contact = match_world(att, a_d, a_z, spot.z + (player_attack_reach(hp) - 300.0f) * 0.01f);
+        g_att_y = 9.0f - a_z;   // 수비 팀 코트에서 본 공격 옆 위치 (두 팀 코트는 서로 거울)
         if (hkind == AK_DUMP) contact = set_pos;
         else {
             float sdur = 0.45f, speak = 3.3f;
@@ -763,6 +839,8 @@ static void rally_loop(Match *m, int team, int toucher, float qf, int first_kind
             p_kill = clampf(0.29f + (A - B) * 0.005f + (A - D) * 0.002f + sq * 0.08f, 0.15f, 0.6f);
         }
         if (sh.shot != SH_TOOL) p_kill = clampf(p_kill + clampf((cov_gap - 1.8f) * 0.05f, -0.07f, 0.10f), 0.05f, 0.7f);
+        // 강타: 깊게 선 후위가 셋이면(페리미터) 받기 쉽고, 한 명이 블록 뒤로 올라오면(로테이션·미들업) 깊은 곳이 빈다
+        if (sh.shot == SH_POWER) { static const float DEEP[DEF_COUNT] = {-0.03f, 0.015f, 0.02f}; p_kill += DEEP[T(def)->coach.defense % DEF_COUNT]; }
         if (read_it) p_kill -= 0.08f;
         if (atk_counter) p_kill -= 0.12f;
         if (ex >= 6) p_kill += 0.1f;
@@ -1263,12 +1341,5 @@ void match_formation_spots(const Match *m, int team, V2 out[MAX_ROSTER], bool ha
     int c[7];
     match_court_of(m, team, c);
     memset(has, 0, sizeof(bool) * MAX_ROSTER);
-    for (int pos = 1; pos <= 6; pos++) {
-        int pi = c[pos], role = m->teams[team].roster[pi].pos;
-        V2 v = BASE[pos];
-        if (pos >= 2 && pos <= 4) v = role == POS_OH ? v2(5.0f, v.y) : (role == POS_S ? v2(1.0f, 2.2f) : v2(1.3f, v.y));
-        else v = role == POS_S ? v2(3.0f, 1.8f) : v2(6.6f, v.y);
-        out[pi] = v;
-        has[pi] = true;
-    }
+    for (int pos = 1; pos <= 6; pos++) { out[c[pos]] = receive_spot_c(m, team, c[pos], c); has[c[pos]] = true; }   // 실제 리시브 대형
 }

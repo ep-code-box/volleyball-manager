@@ -87,6 +87,8 @@ typedef struct {
 } Player;
 
 #define MAX_ROSTER 12
+enum { DEF_PERIMETER, DEF_ROTATION, DEF_MIDUP, DEF_COUNT };
+enum { RCV_3, RCV_4, RCV_5, RCV_COUNT };
 
 typedef struct {
     const char *name;
@@ -95,6 +97,8 @@ typedef struct {
     bool serve_weak;           // true: 약한 리시버 목적타 / false: 분산
     float tempo, ace_reliance;
     bool block_commit;         // false: 리드 / true: 커밋
+    uint8_t defense;           // 수비 대형: DEF_PERIMETER(2-0-4) / DEF_ROTATION(2-1-3) / DEF_MIDUP(6번 업)
+    uint8_t receive;           // 서브 리시브 인원: RCV_3(리베로+아웃사이드) / RCV_4 / RCV_5(세터 빼고 전원, W)
     int timeout_run;
     float sub_energy;
     // 경기 중 분석

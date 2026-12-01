@@ -307,10 +307,9 @@ static void formation(int t, int s, V3 out[MAX_ROSTER]) {
     for (int pos = 1; pos <= 6; pos++) {
         int pi = R.lineup[t][pos];
         V2 v = BASE[pos];
-        if (t != s) v = match_receive_spot(&M, t, pi);                  // 받는 팀: W 리시브 대형
+        if (t != s) v = match_receive_spot(&M, t, pi);                  // 받는 팀: 감독이 정한 인원의 리시브 대형
         else if (pos >= 2 && pos <= 4) v = v2(1.1f, v.y);               // 서브 팀: 전위는 블로킹 자리
-        else if (pos == 5) v = v2(5.8f, 7.0f);                          // 서브 팀 후위 수비: 좌·우는 앞, 가운데는 깊게
-        else if (pos == 6) v = v2(7.2f, 4.5f);
+        else if (pos == 5 || pos == 6) v = match_def_spot(&M, t, pos); // 서브 팀 후위: 수비 대형 자리 (1번은 서버)
         out[pi] = match_world(t, v.x, v.y, 0);
     }
 }
@@ -735,10 +734,12 @@ static V2 role_spot(int t, int pi, bool offense) {
         if (role == POS_MB) return v2(2.6f, 4.0f);                         // 속공 도움닫기
         return v2(4.0f, role == POS_OH ? 8.2f : 0.8f);                     // 날개 도움닫기 시작
     }
-    if (role == POS_S) return offense ? v2(1.0f, 3.2f) : v2(6.0f, 1.3f);  // 후위 세터도 공격 때는 네트로 파고든다
-    if (role == POS_L) return offense ? v2(3.3f, 6.2f) : v2(6.2f, 7.8f);   // 리베로: 공격 커버 / 왼쪽 뒤 수비
-    if (role == POS_OH) return offense ? v2(5.6f, 4.5f) : v2(7.8f, 4.5f);  // 파이프 준비 / 가운데 뒤
-    return offense ? v2(5.6f, 1.6f) : v2(6.0f, 1.3f);                      // 아포짓: 백어택 준비 / 오른쪽 뒤
+    // 수비: 후위는 전문 자리로 바꿔 선다 (세터·아포짓 오른쪽 뒤, 리베로 왼쪽 뒤, 아웃사이드·미들 가운데 뒤) → 감독이 고른 수비 대형의 그 자리
+    if (!offense) return match_def_spot(&M, t, (role == POS_S || role == POS_OP) ? 1 : (role == POS_L ? 5 : 6));
+    if (role == POS_S) return v2(1.0f, 3.2f);                              // 후위 세터도 공격 때는 네트로 파고든다
+    if (role == POS_L) return v2(3.3f, 6.2f);                              // 리베로: 공격 커버
+    if (role == POS_OH) return v2(5.6f, 4.5f);                             // 파이프 준비
+    return v2(5.6f, 1.6f);                                                 // 아포짓: 백어택 준비
 }
 
 static void start_beat(int i) {

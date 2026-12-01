@@ -105,7 +105,7 @@ func _ready() -> void:
 		elif a == "--prof":
 			prof = true
 		elif a.begins_with("--keys="):
-			var names := {"A": NDS_A, "B": NDS_B, "START": NDS_START, "DOWN": NDS_DOWN, "UP": NDS_UP, "LEFT": NDS_LEFT, "RIGHT": NDS_RIGHT}
+			var names := {"A": NDS_A, "B": NDS_B, "X": NDS_X, "START": NDS_START, "DOWN": NDS_DOWN, "UP": NDS_UP, "LEFT": NDS_LEFT, "RIGHT": NDS_RIGHT}
 			for kv in a.split("=")[1].split(","):
 				var p := kv.split("@")
 				test_keys[int(p[1])] = names.get(p[0], 0)

@@ -97,16 +97,16 @@ static int nregs;
 static void reg(int x, int y, int w, int h, int kind, int val) {
     if (nregs < 40) regs[nregs++] = (Region){x, y, w, h, kind, val};
 }
-enum { RG_ZONE, RG_PLAYER, RG_RISK, RG_TEMPO, RG_ACE, RG_BLOCK, RG_MARK, RG_AUTO };
+enum { RG_ZONE, RG_PLAYER, RG_RISK, RG_TEMPO, RG_ACE, RG_BLOCK, RG_MARK, RG_AUTO, RG_DEF, RG_RCV };
 
 static void seg(Canvas *c, int x, int y, const char *label, const char *const *opts, int n, int cur, int kind) {
     cv_text(c, &FONT_COND, x, y, label, C_DIM, 0);
     int w = 132 / n;
     for (int i = 0; i < n; i++) {
         int bx = x + i * w;
-        cv_button(c, bx, y + 11, w - 2, 15, i == cur ? C_GOLD : C_BTN);
-        cv_text_c(c, &FONT_COND, bx, w - 2, y + 13, opts[i], i == cur ? C_BLACK : C_WHITE);
-        reg(bx, y + 12, w - 2, 13, kind, i);
+        cv_button(c, bx, y + 10, w - 2, 13, i == cur ? C_GOLD : C_BTN);   // 7줄이 들어가게 낮게 (24px 간격)
+        cv_text_c(c, &FONT_COND, bx, w - 2, y + 11, opts[i], i == cur ? C_BLACK : C_WHITE);
+        reg(bx, y + 10, w - 2, 13, kind, i);
     }
 }
 
@@ -170,21 +170,25 @@ static void draw_board(Canvas *c) {
     cv_text(c, &FONT_COND, BX0, BY0 + 9 * BS + 3, tgt, C_GOLD, 112);
     // 오른쪽 전술
     static const char *R3[] = {"안전", "보통", "강하게"}, *T3[] = {"높게", "보통", "빠르게"}, *A3[] = {"고르게", "보통", "에이스"}, *B2[] = {"리드", "커밋"};
-    int x = 118, y = 18;
-    seg(c, x, y, "서브 세기", R3, 3, nearest_idx(co->serve_risk, RISK, 3), RG_RISK); y += 28;
-    seg(c, x, y, "템포", T3, 3, nearest_idx(co->tempo, TEMPO, 3), RG_TEMPO); y += 28;
-    seg(c, x, y, "공격 배분", A3, 3, nearest_idx(co->ace_reliance, ACE, 3), RG_ACE); y += 28;
-    seg(c, x, y, "블로킹", B2, 2, co->block_commit ? 1 : 0, RG_BLOCK); y += 28;
-    cv_text(c, &FONT_COND, x, y, "집중 마크", C_DIM, 0);
+    static const char *D3[] = {"페리미터", "로테이션", "미들업"}, *V3n[] = {"3인", "4인", "5인"};
+    int x = 118, y = 17;
+    seg(c, x, y, "서브 세기", R3, 3, nearest_idx(co->serve_risk, RISK, 3), RG_RISK); y += 24;
+    seg(c, x, y, "템포", T3, 3, nearest_idx(co->tempo, TEMPO, 3), RG_TEMPO); y += 24;
+    seg(c, x, y, "공격 배분", A3, 3, nearest_idx(co->ace_reliance, ACE, 3), RG_ACE); y += 24;
+    seg(c, x, y, "블로킹", B2, 2, co->block_commit ? 1 : 0, RG_BLOCK); y += 24;
+    seg(c, x, y, "수비 대형", D3, 3, co->defense % DEF_COUNT, RG_DEF); y += 24;
+    seg(c, x, y, "서브 리시브", V3n, 3, co->receive % RCV_COUNT, RG_RCV); y += 24;
+    // 집중 마크·사이로: 오른쪽에 자리가 없어 왼쪽 코트 그림 아래 (목표 글 밑)
+    int my = BY0 + 9 * BS + 14;
     const char *mk = co->focus_manual && co->focus >= 0 ? M.teams[o].roster[co->focus].name : "자동 (분석)";
-    cv_button(c, x, y + 11, 86, 15, co->focus_manual ? C_GOLD : C_BTN);
-    cv_text_c(c, &FONT_COND, x, 86, y + 13, mk, co->focus_manual ? C_BLACK : C_WHITE);
-    reg(x, y + 12, 86, 13, RG_MARK, 0);
+    snprintf(buf, sizeof(buf), "마크 %s", mk);
+    cv_button(c, BX0, my, 70, 13, co->focus_manual ? C_GOLD : C_BTN);
+    cv_text_c(c, &FONT_COND, BX0, 70, my + 1, buf, co->focus_manual ? C_BLACK : C_WHITE);
+    reg(BX0, my, 70, 13, RG_MARK, 0);
     bool seam = M.plan_zone[h] == Z_SEAM;
-    cv_button(c, x + 88, y + 11, 44, 15, seam ? C_GOLD : C_BTN);
-    cv_text_c(c, &FONT_COND, x + 88, 44, y + 13, "사이로", seam ? C_BLACK : C_WHITE);
-    reg(x + 88, y + 12, 44, 13, RG_ZONE, Z_SEAM);
-    cv_text(c, &FONT_COND, 118, 156, "십자키·A 선택 · B 닫기", C_DIM, 0);
+    cv_button(c, BX0 + 72, my, 38, 13, seam ? C_GOLD : C_BTN);
+    cv_text_c(c, &FONT_COND, BX0 + 72, 38, my + 1, "사이로", seam ? C_BLACK : C_WHITE);
+    reg(BX0 + 72, my, 38, 13, RG_ZONE, Z_SEAM);
     // 십자키 커서
     if (board_sel >= nregs) board_sel = 0;
     if (nregs > 0) {
@@ -232,6 +236,14 @@ static void board_click(int kind, int val) {
     case RG_TEMPO: co->tempo = TEMPO[val]; set_toast("템포 변경"); break;
     case RG_ACE: co->ace_reliance = ACE[val]; set_toast("공격 배분 변경"); break;
     case RG_BLOCK: co->block_commit = val == 1; set_toast(val ? "블로킹: 커밋" : "블로킹: 리드"); break;
+    case RG_DEF: {
+        static const char *msg[] = {"페리미터: 강타에 강하고 페인트에 약함", "로테이션: 페인트 대비, 가운데 깊은 곳 약함", "미들업: 페인트에 가장 강함"};
+        co->defense = val; set_toast(msg[val]); break;
+    }
+    case RG_RCV: {
+        static const char *msg[] = {"리시브 3인: 리베로·아웃사이드", "리시브 4인", "리시브 5인: 세터 빼고 전원"};
+        co->receive = val; set_toast(msg[val]); break;
+    }
     case RG_MARK: {
         int c7[7], list[6], n = 0;
         match_court_of(&M, o, c7);
