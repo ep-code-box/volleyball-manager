@@ -211,7 +211,7 @@ void build_teams(Team *a, Team *b) {
     memcpy(a->starters, st0, sizeof(st0));
     a->libero = 6;
     a->coach = (Coach){.name = "권태호", .tactics = 78, .motivation = 80, .serve_risk = 0.65f, .serve_weak = true,
-        .tempo = 0.4f, .ace_reliance = 0.75f, .block_commit = false, .defense = DEF_ROTATION, .receive = RCV_3, .timeout_run = 3, .sub_energy = 20};
+        .tempo = 0.4f, .ace_reliance = 0.75f, .block_commit = false, .defense = DEF_ROTATION, .receive = RCV_3, .route = ROUTE_WING, .cover = COVER_32, .timeout_run = 3, .sub_energy = 20};
     a->staff[A_SETTING] = 2; a->staff[A_DIG] = 2; a->staff[A_RECEIVE] = 2;
     a->staff_desc = "세터 코치 · 수비 코치";
     finish_team(a);
@@ -250,7 +250,7 @@ void build_teams(Team *a, Team *b) {
     memcpy(b->starters, st0, sizeof(st0));
     b->libero = 6;
     b->coach = (Coach){.name = "마르코 벨리니", .tactics = 88, .motivation = 68, .serve_risk = 0.4f, .serve_weak = false,
-        .tempo = 0.75f, .ace_reliance = 0.4f, .block_commit = true, .defense = DEF_MIDUP, .receive = RCV_3, .timeout_run = 4, .sub_energy = 24};
+        .tempo = 0.75f, .ace_reliance = 0.4f, .block_commit = true, .defense = DEF_MIDUP, .receive = RCV_3, .route = ROUTE_MIDDLE, .cover = COVER_23, .timeout_run = 4, .sub_energy = 24};
     b->staff[A_BLOCK] = 2; b->staff[A_STAMINA] = 10;
     b->staff_desc = "수석 코치 · 트레이너";
     finish_team(b);
@@ -352,7 +352,7 @@ void build_story_opp(Team *b, int opp) {
     memcpy(b->starters, st0, sizeof(st0));
     b->libero = 6;
     b->coach = (Coach){.name = "정만수", .tactics = 66, .motivation = 70, .serve_risk = 0.6f, .serve_weak = true,
-        .tempo = 0.7f, .ace_reliance = 0.65f, .block_commit = false, .defense = DEF_PERIMETER, .receive = RCV_4, .timeout_run = 4, .sub_energy = 24};
+        .tempo = 0.7f, .ace_reliance = 0.65f, .block_commit = false, .defense = DEF_PERIMETER, .receive = RCV_4, .route = ROUTE_BACK, .cover = COVER_MIN, .timeout_run = 4, .sub_energy = 24};
     b->staff_desc = "대학 코치진";
     finish_team(b);
 }

@@ -362,7 +362,7 @@ static int pick_play(Match *m, int team, int hkind, int q) {
     switch (hkind) {
     case AK_QUICK: return q == 3 ? (r < 0.5f ? PL_A : (r < 0.8f ? PL_B : PL_MOVE)) : (r < 0.35f ? PL_A : (r < 0.8f ? PL_B : PL_MOVE));
     case AK_LEFT:
-        if (q == 3 && mb_front && r < 0.22f) return PL_TIME;
+        if (q == 3 && mb_front && r < (T(team)->coach.route % ROUTE_COUNT == ROUTE_MIDDLE ? 0.4f : 0.22f)) return PL_TIME;
         return q >= 2 && randf() < tempo * 0.6f ? PL_FAST_OPEN : PL_OPEN;
     case AK_RIGHT: return q >= 2 && r < tempo * 0.5f ? PL_FAST_RIGHT : PL_RIGHT;
     case AK_PIPE: return PL_PIPE;
@@ -426,6 +426,15 @@ static HitPick pick_hitter(Match *m, int team, int setter, int q) {
         if (gq && okind[i] == AK_QUICK) w *= 3.0f;
         if (hh && opi[i] == m->last_kill[team]) w *= 2.5f;
         if (qj) w *= okind[i] == AK_QUICK ? 0.4f : 1.2f;
+        {   // 감독 공격 루트: 그쪽 공격을 자주 고른다 / 커버 대형: 커버에 사람을 많이 쓰면 후위 공격 준비가 늦다
+            int rt = coach->route % ROUTE_COUNT, k = okind[i];
+            bool wing = k == AK_LEFT || k == AK_RIGHT, mid = k == AK_QUICK, back = k == AK_PIPE || k == AK_BACK;
+            if (rt == ROUTE_WING) w *= wing ? 1.6f : 0.6f;
+            else if (rt == ROUTE_MIDDLE) w *= mid ? 2.2f : (wing ? 0.8f : 0.7f);
+            else if (rt == ROUTE_BACK) w *= back ? 2.4f : 0.85f;
+            static const float BACKREADY[COVER_COUNT] = {0.7f, 1.0f, 1.4f};
+            if (back) w *= BACKREADY[coach->cover % COVER_COUNT];
+        }
         if (ord(m, team, O_FEED) && opi[i] == m->orders[team][O_FEED].pi) w *= 3.0f;
         if (ord(m, team, O_TEMPO)) w *= okind[i] == AK_QUICK ? 2.5f : (okind[i] == AK_PIPE ? 1.6f : 1.0f);
         if (ord(m, team, O_DIG_UP) && okind[i] == AK_QUICK) w *= 0.6f;
@@ -801,6 +810,12 @@ static void rally_loop(Match *m, int team, int toucher, float qf, int first_kind
         }
         float B = bsum / nb + (nb - 1) * 8.0f + (reach / nb - 290.0f) * 0.4f + quick_bonus;
         // 세트플레이로 블로커를 흔든다: 시간차는 먼저 뜬 블로커를 속이고, 빠른 토스·이동 공격은 따라붙기 어렵다
+        {   // 공격 루트를 한쪽으로 몰면 상대 감독(전술 능력)이 읽어 그 루트의 블로킹이 강해진다
+            int rt = T(att)->coach.route % ROUTE_COUNT;
+            bool match_rt = (rt == ROUTE_WING && (hkind == AK_LEFT || hkind == AK_RIGHT)) || (rt == ROUTE_MIDDLE && hkind == AK_QUICK)
+                         || (rt == ROUTE_BACK && (hkind == AK_PIPE || hkind == AK_BACK));
+            if (match_rt) B += 6.0f * T(def)->coach.tactics / 100.0f;
+        }
         if (play == PL_TIME) B -= 7 + quick_bonus * 0.5f;
         else if (play == PL_FAST_OPEN || play == PL_FAST_RIGHT) B -= 4;
         else if (play == PL_MOVE) B -= 6;
@@ -843,6 +858,8 @@ static void rally_loop(Match *m, int team, int toucher, float qf, int first_kind
         // 공이 떨어질 곳과 가장 가까운 수비수(블로커 제외)의 수비 자리 거리: 빈 곳일수록 득점, 정면이면 디그
         int cov = nearest(m, def, target, blockers, nb);
         float cov_gap = cov >= 0 ? dist3(def_spot(m, def, match_def_slot(m, def, cov)), target) : 4.0f;
+        // 수비 팀이 방금 공격했다면 커버 대형이 반격 수비에 영향: 커버에 많이 붙었을수록 수비 자리로 늦게 돌아온다
+        if (ex >= 1) { static const float BACKTO[COVER_COUNT] = {0.35f, 0.1f, -0.35f}; cov_gap = maxf(0, cov_gap + BACKTO[T(def)->coach.cover % COVER_COUNT]); }
 
         float p_err, p_stuff, p_touch, p_kill;
         if (sh.shot == SH_ROLL) { p_err = 0.04f; p_stuff = 0.03f; p_touch = 0.05f; p_kill = clampf(0.22f + (tech - D) * 0.004f + (nb - 1) * 0.04f, 0.1f, 0.45f); }
@@ -854,7 +871,7 @@ static void rally_loop(Match *m, int team, int toucher, float qf, int first_kind
         else if (sh.shot == SH_TOOL) { p_err = clampf(0.16f - (tech - 70) * 0.003f, 0.06f, 0.25f); p_stuff = 0.06f; p_touch = 0; p_kill = clampf(0.36f + (tech - B) * 0.005f, 0.15f, 0.6f); }
         else {
             p_err = clampf(0.08f - sq * 0.04f + (B - A) * 0.001f + (sh.dir == 2 ? 0.015f : 0), 0.03f, 0.16f);
-            p_stuff = clampf(0.075f + (B - A) * 0.004f + (nb - 1) * 0.03f - (sh.dir == 2 ? 0.02f : 0), 0.02f, 0.22f);
+            p_stuff = clampf(0.095f + (B - A) * 0.005f + (nb - 1) * 0.035f - (sh.dir == 2 ? 0.02f : 0), 0.02f, 0.26f);   // 커버로 살리는 공이 있어 막히는 횟수 자체는 조금 많게
             p_touch = 0.1f + (nb - 1) * 0.03f;
             p_kill = clampf(0.29f + (A - B) * 0.005f + (A - D) * 0.002f + sq * 0.08f, 0.15f, 0.6f);
         }
@@ -891,10 +908,27 @@ static void rally_loop(Match *m, int team, int toucher, float qf, int first_kind
         }
         roll -= p_err;
 
-        // ── 블로킹 득점
+        // ── 블로킹 득점 (공격 커버 대형이 받아 내면 랠리가 이어진다)
         if (roll < p_stuff) {
             int mb = blockers[0];
             Player *bp = P(def, mb);
+            static const float COVER_P[COVER_COUNT] = {0.36f, 0.28f, 0.1f};   // 3-2 / 2-3 / 최소
+            int cov_pi = -1;
+            {   // 막힌 공은 공격수 앞 네트 가까이 떨어진다 → 공격수 빼고 가장 가까운 우리 선수가 커버
+                V3 cp = match_world(att, randf_range(0.8f, 2.8f), clampf(a_z + randf_range(-1.2f, 1.2f), 0.4f, 8.6f), 0);
+                int ex1[1] = {hitter};
+                cov_pi = nearest(m, att, cp, ex1, 1);
+                float cskill = cov_pi >= 0 ? (R(m, att, cov_pi, A_DIG) - 65.0f) * 0.004f : 0;
+                if (cov_pi >= 0 && randf() < clampf(COVER_P[T(att)->coach.cover % COVER_COUNT] + cskill, 0.03f, 0.55f)) {
+                    Beat *ab = beat(m, BK_ATTACK, att, hitter, bc, 0.16f, 0, atxt);
+                    SET_BLK(ab);
+                    snprintf(buf, sizeof(buf), "%s 블로킹! — %s 커버", bp->name, P(att, cov_pi)->name);
+                    beat(m, BK_BLOCK, def, mb, v3(cp.x, 0.6f, cp.z), 0.5f, 2.6f, buf);
+                    P(att, cov_pi)->st_dig++;
+                    touch = cov_pi; qf = randf_range(0.25f, 0.7f); first_kind = BK_DIG;   // 공격권은 그대로, 커버한 선수가 첫 터치
+                    continue;
+                }
+            }
             Beat *ab = beat(m, BK_ATTACK, att, hitter, bc, 0.16f, 0, atxt);
             SET_BLK(ab);
             V3 land = match_world(att, randf_range(0.6f, 3.5f), clampf(a_z + randf_range(-1.5f, 1.5f), 0.3f, 8.7f), 0);

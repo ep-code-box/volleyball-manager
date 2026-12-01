@@ -98,7 +98,7 @@ static int nregs;
 static void reg(int x, int y, int w, int h, int kind, int val) {
     if (nregs < 40) regs[nregs++] = (Region){x, y, w, h, kind, val};
 }
-enum { RG_ZONE, RG_PLAYER, RG_RISK, RG_TEMPO, RG_ACE, RG_BLOCK, RG_MARK, RG_AUTO, RG_DEF, RG_RCV, RG_TAB };
+enum { RG_ZONE, RG_PLAYER, RG_RISK, RG_TEMPO, RG_ACE, RG_BLOCK, RG_MARK, RG_AUTO, RG_DEF, RG_RCV, RG_TAB, RG_ROUTE, RG_COVER };
 
 // 선택 줄: 이름 + 같은 너비 버튼 n개 (w: 줄 전체 너비)
 static void seg(Canvas *c, int x, int y, int w, const char *label, const char *const *opts, int n, int cur, int kind) {
@@ -193,17 +193,25 @@ static void board_serve(Canvas *c) {
     cv_text(c, &FONT_COND, x, 146, "색: 초록 리시브 강함 · 빨강 약함", C_DIM, w);
 }
 
-// ── 공격 탭: 두 가지만, 고른 값의 효과를 한 줄로
+// ── 공격 탭: 네 줄, 설명은 커서가 있는 줄 것만 맨 아래 한 줄로 (빽빽하지 않게)
 static void board_attack(Canvas *c) {
     Coach *co = &M.teams[M.human].coach;
     static const char *T3[] = {"높게", "보통", "빠르게"}, *A3[] = {"고르게", "보통", "에이스"};
-    static const char *TD[] = {"높은 토스: 안정적이지만 블로킹이 따라붙기 쉬움", "보통 템포", "빠른 토스: 블로킹을 따돌리지만 토스 범실 위험"};
-    static const char *AD[] = {"여러 공격수에게 고르게: 읽히기 어렵다", "보통", "에이스에게 몰아주기: 강하지만 집중 마크에 약함"};
+    static const char *RT[] = {"자동", "측면", "중앙", "후위"}, *CV[] = {"3-2", "2-3", "최소"};
+    static const char *TD[] = {"높은 토스: 안정적, 블로킹이 붙기 쉬움", "보통 템포", "빠른 토스: 블로킹을 따돌림, 토스 범실 위험"};
+    static const char *AD[] = {"고르게: 읽히기 어렵다", "보통", "에이스에게 몰아주기: 강하지만 마크에 약함"};
+    static const char *RD[] = {"세터가 상황 따라 고른다", "날개 공격 위주 (몰수록 상대가 읽는다)", "속공·시간차 위주 (몰수록 상대가 읽는다)", "파이프·백어택 섞기 (몰수록 상대가 읽는다)"};
+    static const char *CD[] = {"3-2: 막힌 공을 가장 잘 살림, 반격 수비 늦음", "2-3: 중간", "최소: 후위 공격·반격 수비 빠름, 막히면 실점"};
     int t = nearest_idx(co->tempo, TEMPO, 3), a = nearest_idx(co->ace_reliance, ACE, 3);
-    seg(c, 10, 30, 236, "템포", T3, 3, t, RG_TEMPO);
-    cv_text(c, &FONT_COND, 10, 62, TD[t], C_WHITE, 236);
-    seg(c, 10, 92, 236, "공격 배분", A3, 3, a, RG_ACE);
-    cv_text(c, &FONT_COND, 10, 124, AD[a], C_WHITE, 236);
+    int rt = co->route % ROUTE_COUNT, cv = co->cover % COVER_COUNT;
+    seg(c, 10, 22, 236, "템포", T3, 3, t, RG_TEMPO);
+    seg(c, 10, 54, 236, "공격 배분", A3, 3, a, RG_ACE);
+    seg(c, 10, 86, 236, "공격 루트", RT, 4, rt, RG_ROUTE);
+    seg(c, 10, 118, 236, "공격 커버", CV, 3, cv, RG_COVER);
+    // 커서가 있는 줄의 설명 (터치로만 고를 때는 마지막에 바꾼 줄)
+    int k = board_sel < nregs ? regs[board_sel].kind : RG_TEMPO;
+    const char *d = k == RG_ACE ? AD[a] : (k == RG_ROUTE ? RD[rt] : (k == RG_COVER ? CD[cv] : TD[t]));
+    if (toast_t <= 0) cv_text(c, &FONT_COND, 10, 151, d, C_GOLD, 236);   // 바꾼 직후엔 알림이 같은 자리에 뜬다
 }
 
 // ── 수비 탭: 우리 수비 대형 그림 + 대형·리시브·블로킹·마크
@@ -298,6 +306,8 @@ static void board_click(int kind, int val) {
         else set_toast("서브 목표: 자동");
         break;
     case RG_TAB: board_tab = val; break;
+    case RG_ROUTE: co->route = val; { static const char *m2[] = {"공격 루트: 자동", "공격 루트: 측면", "공격 루트: 중앙", "공격 루트: 후위"}; set_toast(m2[val]); } break;
+    case RG_COVER: co->cover = val; { static const char *m2[] = {"공격 커버: 3-2", "공격 커버: 2-3", "공격 커버: 최소"}; set_toast(m2[val]); } break;
     case RG_RISK: co->serve_risk = RISK[val]; set_toast("서브 세기 변경"); break;
     case RG_TEMPO: co->tempo = TEMPO[val]; set_toast("템포 변경"); break;
     case RG_ACE: co->ace_reliance = ACE[val]; set_toast("공격 배분 변경"); break;
@@ -527,7 +537,7 @@ void ui_update(uint32_t down, uint32_t held, int tx, int ty, bool touched) {
     if (board_on)
         for (int i = nregs - 1; i >= 0; i--) {
             Region *r = &regs[i];
-            if (tx >= r->x && tx < r->x + r->w && ty >= r->y && ty < r->y + r->h) { board_click(r->kind, r->val); return; }
+            if (tx >= r->x && tx < r->x + r->w && ty >= r->y && ty < r->y + r->h) { board_sel = (int)(r - regs); board_click(r->kind, r->val); return; }   // 터치한 칸으로 커서도 옮긴다 (설명 줄이 따라오게)
         }
 }
 
