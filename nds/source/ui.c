@@ -22,6 +22,7 @@ static float dec_t;
 static int card_team = -1, card_pi = -1;
 static bool board_on;
 static int board_sel;   // 작전판 십자키 커서 (regs 인덱스)
+static int board_tab;   // 작전판 탭: 0 서브, 1 공격, 2 수비
 static char toast[80];
 static int toast_t;
 static bool dirty = true;   // 바뀐 게 있을 때만 다시 그린다
@@ -85,7 +86,7 @@ static int nearest_idx(float v, const float *a, int n) {
 }
 
 #define BX0 4
-#define BY0 30
+#define BY0 32
 #define BS 12   // 1m = 12px
 
 static int zf_x(float zf) { return BX0 + (int)((9 - zf) * BS); }
@@ -97,98 +98,162 @@ static int nregs;
 static void reg(int x, int y, int w, int h, int kind, int val) {
     if (nregs < 40) regs[nregs++] = (Region){x, y, w, h, kind, val};
 }
-enum { RG_ZONE, RG_PLAYER, RG_RISK, RG_TEMPO, RG_ACE, RG_BLOCK, RG_MARK, RG_AUTO, RG_DEF, RG_RCV };
+enum { RG_ZONE, RG_PLAYER, RG_RISK, RG_TEMPO, RG_ACE, RG_BLOCK, RG_MARK, RG_AUTO, RG_DEF, RG_RCV, RG_TAB };
 
-static void seg(Canvas *c, int x, int y, const char *label, const char *const *opts, int n, int cur, int kind) {
+// 선택 줄: 이름 + 같은 너비 버튼 n개 (w: 줄 전체 너비)
+static void seg(Canvas *c, int x, int y, int w, const char *label, const char *const *opts, int n, int cur, int kind) {
     cv_text(c, &FONT_COND, x, y, label, C_DIM, 0);
-    int w = 132 / n;
+    int bw = w / n;
     for (int i = 0; i < n; i++) {
-        int bx = x + i * w;
-        cv_button(c, bx, y + 10, w - 2, 13, i == cur ? C_GOLD : C_BTN);   // 7줄이 들어가게 낮게 (24px 간격)
-        cv_text_c(c, &FONT_COND, bx, w - 2, y + 11, opts[i], i == cur ? C_BLACK : C_WHITE);
-        reg(bx, y + 10, w - 2, 13, kind, i);
+        int bx = x + i * bw;
+        cv_button(c, bx, y + 12, bw - 3, 16, i == cur ? C_GOLD : C_BTN);
+        cv_text_c(c, &FONT_COND, bx, bw - 3, y + 14, opts[i], i == cur ? C_BLACK : C_WHITE);
+        reg(bx, y + 12, bw - 3, 16, kind, i);
     }
 }
 
-static void draw_board(Canvas *c) {
-    nregs = 0;
+// 작은 코트 그림 (위에서 본 반쪽, 네트가 위): x0,y0 왼쪽 위, s = 1m 당 픽셀
+static void mini_court(Canvas *c, int x0, int y0, int s) {
+    cv_rect(c, x0, y0, 9 * s, 9 * s, C_COURT);
+    cv_rect(c, x0, y0, 9 * s, 3 * s, C_COURT2);
+    cv_rect(c, x0 - 3, y0 - 1, 9 * s + 6, 2, C_WHITE);
+}
+
+static void board_tabs(Canvas *c) {
+    static const char *TB[3] = {"서브", "공격", "수비"};
+    cv_rect(c, 0, 0, 256, 18, C_BLACK);
+    cv_text(c, &FONT_REG, 4, 2, "작전판", C_GOLD, 0);
+    for (int i = 0; i < 3; i++) {
+        int x = 70 + i * 62;
+        bool on = board_tab == i;
+        cv_button(c, x, 1, 58, 16, on ? C_GOLD : C_BTN);
+        cv_text_c(c, &FONT_COND, x, 58, 3, TB[i], on ? C_BLACK : C_WHITE);
+        reg(x, 1, 58, 16, RG_TAB, i);
+    }
+}
+
+// ── 서브 탭: 상대 리시브 대형(탭해서 목표) + 서버·세기·목표
+static void board_serve(Canvas *c) {
     int h = M.human, o = 1 - h;
     Coach *co = &M.teams[h].coach;
-    cv_rect(c, 0, 0, 256, 16, C_BLACK);
-    cv_text(c, &FONT_REG, 4, 1, "작전판", C_GOLD, 0);
-    int c7[7];
-    match_court_of(&M, h, c7);
-    int nsrv = M.serving == h ? c7[1] : M.lineup[h][1];
     char buf[96];
-    snprintf(buf, sizeof(buf), "%s %s (%s)", M.serving == h ? "서버" : "다음 서버", M.teams[h].roster[nsrv].name,
-             serve_name(M.teams[h].roster[nsrv].serve_style));
-    cv_text(c, &FONT_COND, 50, 2, buf, C_DIM, 204);
-    // 상대 코트 (위에서 본 그림, 네트가 위)
-    cv_text(c, &FONT_COND, BX0, 17, "상대 코트 · 탭해서 서브 목표", C_DIM, 0);
-    cv_rect(c, BX0, BY0, 9 * BS, 9 * BS, C_COURT);
-    cv_rect(c, BX0, BY0, 9 * BS, 3 * BS, C_COURT2);
-    cv_rect(c, BX0 - 3, BY0 - 1, 9 * BS + 6, 2, C_WHITE);
-    // 구역
+    cv_text(c, &FONT_COND, BX0, 21, "상대 리시브 · 탭해서 목표", C_DIM, 112);
+    mini_court(c, BX0, BY0 + 4, BS);
     static const struct { int zone; float z0, z1, d0, d1; const char *lb; } Z[4] = {
         {Z_1, 0, 3, 6, 9, "1"}, {Z_6, 3, 6, 6, 9, "6"}, {Z_5, 6, 9, 6, 9, "5"}, {Z_SHORT, 0, 9, 2, 4.5f, "짧게"},
     };
     for (int i = 0; i < 4; i++) {
-        int x0 = zf_x(Z[i].z1), x1 = zf_x(Z[i].z0), y0 = d_y(Z[i].d0), y1 = d_y(Z[i].d1);
+        int x0 = zf_x(Z[i].z1), x1 = zf_x(Z[i].z0), y0 = d_y(Z[i].d0) + 4, y1 = d_y(Z[i].d1) + 4;
         bool sel = M.plan_zone[h] == Z[i].zone;
         if (sel) cv_rect(c, x0 + 1, y0 + 1, x1 - x0 - 2, y1 - y0 - 2, C_GOLD_D);
         cv_frame(c, x0, y0, x1 - x0, y1 - y0, sel ? C_GOLD : C_COURT2);
         cv_text(c, &FONT_COND, x0 + 2, y1 - 12, Z[i].lb, sel ? C_GOLD : C_WHITE, 0);
         reg(x0, y0, x1 - x0, y1 - y0, RG_ZONE, Z[i].zone);
     }
-    // 상대 선수 (리시브 능력 색)
     V2 spots[MAX_ROSTER];
     bool has[MAX_ROSTER];
     match_formation_spots(&M, o, spots, has);
     for (int pi = 0; pi < MAX_ROSTER; pi++) {
         if (!has[pi]) continue;
         const Player *p = &M.teams[o].roster[pi];
-        int x = zf_x(spots[pi].y), y = d_y(spots[pi].x);
+        int x = zf_x(spots[pi].y), y = d_y(spots[pi].x) + 4;
         int rv = p->a[A_RECEIVE];
         uint8_t ring = rv >= 80 ? C_GREEN : (rv >= 60 ? C_GOLD : C_RED);
-        bool rcv = p->pos == POS_L || p->pos == POS_OH || p->pos == POS_OP;
+        bool rcv = spots[pi].x > 3.5f;   // 리시브 자리(깊은 곳)에 선 선수만 능력 색
         if (M.plan_pi[h] == pi) cv_circle(c, x, y, 9, C_GOLD);
         cv_circle(c, x, y, 7, rcv ? ring : C_GRAY);
-        cv_circle(c, x, y, 5, p->pos == POS_L ? C_BLACK : C_T1);
+        cv_circle(c, x, y, 5, p->pos == POS_L ? C_BLACK : (o == 0 ? C_T0 : C_T1));
         snprintf(buf, sizeof(buf), "%d", p->num);
         cv_text_c(c, &FONT_COND, x - 8, 16, y - 5, buf, C_WHITE);
         if ((p->habits >> H_JUMP_SHY & 1) && coach_knows(co, pi, H_JUMP_SHY)) cv_text(c, &FONT_REG, x + 6, y - 12, "!", C_RED, 0);
         reg(x - 8, y - 8, 16, 16, RG_PLAYER, pi);
     }
-    // 서브 목표 요약
+    // 오른쪽
+    int x = 124, w = 128;
+    int c7[7];
+    match_court_of(&M, h, c7);
+    int nsrv = M.serving == h ? c7[1] : M.lineup[h][1];
+    cv_text(c, &FONT_COND, x, 22, M.serving == h ? "서버" : "다음 서버", C_DIM, 0);
+    snprintf(buf, sizeof(buf), "%s · %s", M.teams[h].roster[nsrv].name, serve_name(M.teams[h].roster[nsrv].serve_style));
+    cv_text(c, &FONT_COND, x, 34, buf, C_WHITE, w);
+    static const char *R3[] = {"안전", "보통", "강하게"};
+    seg(c, x, 54, w, "서브 세기", R3, 3, nearest_idx(co->serve_risk, RISK, 3), RG_RISK);
     const char *tgt = "감독 자동 판단";
-    if (M.plan_pi[h] >= 0) { snprintf(buf, sizeof(buf), "목표: %s", M.teams[o].roster[M.plan_pi[h]].name); tgt = buf; }
+    if (M.plan_pi[h] >= 0) { snprintf(buf, sizeof(buf), "%s 목적타", M.teams[o].roster[M.plan_pi[h]].name); tgt = buf; }
     else if (M.plan_zone[h] >= 0) {
         static const char *ZN[] = {"1번 구역", "5번 구역", "엔드라인 중앙", "짧은 서브", "리시버 사이"};
-        snprintf(buf, sizeof(buf), "목표: %s", ZN[M.plan_zone[h]]);
-        tgt = buf;
-    } else { static char tb[40]; snprintf(tb, sizeof(tb), "목표: %s", tgt); tgt = tb; }
-    cv_text(c, &FONT_COND, BX0, BY0 + 9 * BS + 3, tgt, C_GOLD, 112);
-    // 오른쪽 전술
-    static const char *R3[] = {"안전", "보통", "강하게"}, *T3[] = {"높게", "보통", "빠르게"}, *A3[] = {"고르게", "보통", "에이스"}, *B2[] = {"리드", "커밋"};
-    static const char *D3[] = {"페리미터", "로테이션", "미들업"}, *V3n[] = {"3인", "4인", "5인"};
-    int x = 118, y = 17;
-    seg(c, x, y, "서브 세기", R3, 3, nearest_idx(co->serve_risk, RISK, 3), RG_RISK); y += 24;
-    seg(c, x, y, "템포", T3, 3, nearest_idx(co->tempo, TEMPO, 3), RG_TEMPO); y += 24;
-    seg(c, x, y, "공격 배분", A3, 3, nearest_idx(co->ace_reliance, ACE, 3), RG_ACE); y += 24;
-    seg(c, x, y, "블로킹", B2, 2, co->block_commit ? 1 : 0, RG_BLOCK); y += 24;
-    seg(c, x, y, "수비 대형", D3, 3, co->defense % DEF_COUNT, RG_DEF); y += 24;
-    seg(c, x, y, "서브 리시브", V3n, 3, co->receive % RCV_COUNT, RG_RCV); y += 24;
-    // 집중 마크·사이로: 오른쪽에 자리가 없어 왼쪽 코트 그림 아래 (목표 글 밑)
-    int my = BY0 + 9 * BS + 14;
-    const char *mk = co->focus_manual && co->focus >= 0 ? M.teams[o].roster[co->focus].name : "자동 (분석)";
-    snprintf(buf, sizeof(buf), "마크 %s", mk);
-    cv_button(c, BX0, my, 70, 13, co->focus_manual ? C_GOLD : C_BTN);
-    cv_text_c(c, &FONT_COND, BX0, 70, my + 1, buf, co->focus_manual ? C_BLACK : C_WHITE);
-    reg(BX0, my, 70, 13, RG_MARK, 0);
+        tgt = ZN[M.plan_zone[h]];
+    }
+    cv_text(c, &FONT_COND, x, 92, "서브 목표", C_DIM, 0);
+    cv_text(c, &FONT_COND, x, 104, tgt, C_GOLD, w);
     bool seam = M.plan_zone[h] == Z_SEAM;
-    cv_button(c, BX0 + 72, my, 38, 13, seam ? C_GOLD : C_BTN);
-    cv_text_c(c, &FONT_COND, BX0 + 72, 38, my + 1, "사이로", seam ? C_BLACK : C_WHITE);
-    reg(BX0 + 72, my, 38, 13, RG_ZONE, Z_SEAM);
+    cv_button(c, x, 122, w - 3, 16, seam ? C_GOLD : C_BTN);
+    cv_text_c(c, &FONT_COND, x, w - 3, 124, "리시버 사이로", seam ? C_BLACK : C_WHITE);
+    reg(x, 122, w - 3, 16, RG_ZONE, Z_SEAM);
+    cv_text(c, &FONT_COND, x, 146, "색: 초록 리시브 강함 · 빨강 약함", C_DIM, w);
+}
+
+// ── 공격 탭: 두 가지만, 고른 값의 효과를 한 줄로
+static void board_attack(Canvas *c) {
+    Coach *co = &M.teams[M.human].coach;
+    static const char *T3[] = {"높게", "보통", "빠르게"}, *A3[] = {"고르게", "보통", "에이스"};
+    static const char *TD[] = {"높은 토스: 안정적이지만 블로킹이 따라붙기 쉬움", "보통 템포", "빠른 토스: 블로킹을 따돌리지만 토스 범실 위험"};
+    static const char *AD[] = {"여러 공격수에게 고르게: 읽히기 어렵다", "보통", "에이스에게 몰아주기: 강하지만 집중 마크에 약함"};
+    int t = nearest_idx(co->tempo, TEMPO, 3), a = nearest_idx(co->ace_reliance, ACE, 3);
+    seg(c, 10, 30, 236, "템포", T3, 3, t, RG_TEMPO);
+    cv_text(c, &FONT_COND, 10, 62, TD[t], C_WHITE, 236);
+    seg(c, 10, 92, 236, "공격 배분", A3, 3, a, RG_ACE);
+    cv_text(c, &FONT_COND, 10, 124, AD[a], C_WHITE, 236);
+}
+
+// ── 수비 탭: 우리 수비 대형 그림 + 대형·리시브·블로킹·마크
+static void board_defense(Canvas *c) {
+    int h = M.human, o = 1 - h;
+    Coach *co = &M.teams[h].coach;
+    char buf[64];
+    // 왼쪽: 우리 코트 수비 대형 (블로커 둘은 네트, 나머지는 고른 대형 자리)
+    const int S = 11, X0 = 8, Y0 = 34;
+    cv_text(c, &FONT_COND, X0, 21, "우리 수비 대형", C_DIM, 0);
+    mini_court(c, X0, Y0, S);
+    #define MX(yy) (X0 + (int)((9 - (yy)) * S))
+    #define MY(xx) (Y0 + (int)((xx) * S))
+    for (int k = 0; k < 2; k++) { int bx = MX(k ? 3.0f : 6.0f), by = MY(0.5f); cv_circle(c, bx, by, 5, C_GRAY); cv_text_c(c, &FONT_COND, bx - 8, 16, by - 5, "B", C_WHITE); }
+    static const int SL[4] = {4, 1, 5, 6};   // 블로킹 안 뜬 전위(왼쪽 앞으로 가정) + 후위 셋
+    static const char *LB[4] = {"전", "1", "5", "6"};
+    for (int k = 0; k < 4; k++) {
+        V2 v = match_def_spot(&M, h, SL[k]);
+        int x = MX(v.y), y = MY(v.x);
+        bool up = v.x < 4.0f && SL[k] != 4;   // 블록 뒤로 올라온 후위
+        cv_circle(c, x, y, 6, up ? C_GOLD : (h == 0 ? C_T0 : C_T1));
+        cv_text_c(c, &FONT_COND, x - 8, 16, y - 5, LB[k], up ? C_BLACK : C_WHITE);
+    }
+    #undef MX
+    #undef MY
+    static const char *DD[3][2] = {{"강타에 강함", "블록 뒤 페인트 약함"}, {"공격 쪽 뒤가 페인트", "깊은 가운데 약함"}, {"페인트에 가장 강함", "깊은 곳 약함"}};
+    int d = co->defense % DEF_COUNT;
+    cv_text(c, &FONT_COND, X0, Y0 + 9 * S + 3, DD[d][0], C_GREEN, 104);
+    cv_text(c, &FONT_COND, X0, Y0 + 9 * S + 15, DD[d][1], C_RED, 104);
+    // 오른쪽
+    int x = 118, w = 134;
+    static const char *D3[] = {"페리미터", "로테이션", "미들업"}, *V3n[] = {"3인", "4인", "5인"}, *B2[] = {"리드", "커밋"};
+    seg(c, x, 21, w, "수비 대형", D3, 3, d, RG_DEF);
+    seg(c, x, 53, w, "서브 리시브 인원", V3n, 3, co->receive % RCV_COUNT, RG_RCV);
+    seg(c, x, 85, w, "블로킹", B2, 2, co->block_commit ? 1 : 0, RG_BLOCK);
+    cv_text(c, &FONT_COND, x, 117, "집중 마크 (블로킹)", C_DIM, 0);
+    const char *mk = co->focus_manual && co->focus >= 0 ? M.teams[o].roster[co->focus].name : "자동 (분석)";
+    snprintf(buf, sizeof(buf), "%s", mk);
+    cv_button(c, x, 129, w - 3, 16, co->focus_manual ? C_GOLD : C_BTN);
+    cv_text_c(c, &FONT_COND, x, w - 3, 131, buf, co->focus_manual ? C_BLACK : C_WHITE);
+    reg(x, 129, w - 3, 16, RG_MARK, 0);
+}
+
+static void draw_board(Canvas *c) {
+    nregs = 0;
+    cv_rect(c, 0, 0, 256, 166, C_HUD);
+    board_tabs(c);
+    if (board_tab == 0) board_serve(c);
+    else if (board_tab == 1) board_attack(c);
+    else board_defense(c);
     // 십자키 커서
     if (board_sel >= nregs) board_sel = 0;
     if (nregs > 0) {
@@ -232,6 +297,7 @@ static void board_click(int kind, int val) {
         if (M.plan_pi[h] >= 0) { snprintf(buf, sizeof(buf), "목적타: %s", M.teams[o].roster[val].name); set_toast(buf); }
         else set_toast("서브 목표: 자동");
         break;
+    case RG_TAB: board_tab = val; break;
     case RG_RISK: co->serve_risk = RISK[val]; set_toast("서브 세기 변경"); break;
     case RG_TEMPO: co->tempo = TEMPO[val]; set_toast("템포 변경"); break;
     case RG_ACE: co->ace_reliance = ACE[val]; set_toast("공격 배분 변경"); break;
