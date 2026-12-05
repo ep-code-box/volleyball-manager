@@ -1,7 +1,7 @@
 {
   "sets": [
     {
-      "art": "gpt_h0",
+      "art": "gpt_r0",
       "frames": [
         {
           "name": "IDLE0",
@@ -2121,7 +2121,7 @@
       ]
     },
     {
-      "art": "gpt_h1",
+      "art": "gpt_r0",
       "frames": [
         {
           "name": "IDLE0",
@@ -4241,7 +4241,7 @@
       ]
     },
     {
-      "art": "gpt_h2",
+      "art": "gpt_r0",
       "frames": [
         {
           "name": "IDLE0",
@@ -6331,7 +6331,7 @@
       ]
     },
     {
-      "art": "gpt_h3",
+      "art": "gpt_r0",
       "frames": [
         {
           "name": "IDLE0",
