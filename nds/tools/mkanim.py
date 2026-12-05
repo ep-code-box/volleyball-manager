@@ -555,13 +555,26 @@ PAL = [(0, 0, 0), (26, 20, 30), (241, 199, 165), (210, 160, 125), (42, 29, 26), 
        (20, 14, 30), (255, 255, 255)]
 
 
-def hand_xy(a, mode):
-    """공 닿는 손의 위치 (프레임 좌표). forward: 가장 오른쪽 덩어리, up: 가장 위 덩어리"""
+def hand_xy(a, mode, head_at=None):
+    """공 닿는 손의 위치 (프레임 좌표). forward: 가장 오른쪽 덩어리, up: 가장 위 덩어리
+    head_at=(x, y): 머리 중심. 그 점에 가장 가까운 살색 덩어리(얼굴)는 손에서 뺀다"""
     # 손 = 피부(2·3) 중 머리 둘레(머리카락 4·5에서 5칸)를 뺀 곳. 몸 전체로 재면 팔을 앞으로 뻗은 점프 서브에서 머리가 '가장 위'로 잡혔다
     from scipy import ndimage
     skin = (a == 2) | (a == 3)
     head = ndimage.binary_dilation((a == 4) | (a == 5), iterations=5)
-    ys, xs = np.nonzero(skin & ~head)
+    cand = skin & ~head
+    if head_at is not None:
+        # 8.5등신 재작화(2026-12-06)는 얼굴이 머리카락에서 5칸 넘게 드러나 '가장 위 덩어리'로 얼굴이 잡혔다(공이 머리에 붙음)
+        lab, n = ndimage.label(cand)
+        if n > 1:
+            hx, hy = head_at
+            yy, xx = np.nonzero(lab)
+            d = (xx - hx) ** 2 + (yy - hy) ** 2
+            face = lab[yy[d.argmin()], xx[d.argmin()]]
+            fy, fx = np.nonzero(lab == face)
+            if ((fx - hx) ** 2 + (fy - hy) ** 2).min() <= 36:   # 머리 중심 6칸 안에 닿는 덩어리만 얼굴로 본다
+                cand = cand & (lab != face)
+    ys, xs = np.nonzero(cand)
     if len(ys) < 4:
         ys, xs = np.nonzero(a > 1)
     if len(ys) == 0:

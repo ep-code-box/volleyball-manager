@@ -16,6 +16,10 @@
 #define H 192.0f
 #define CAM_Z (-10.7f)
 #define CAM_H 11.9f
+// 높이 과장: 선수를 실제의 약 1.43배(BODY_SCALE×텍셀 기준)로 그리므로 높이(네트·공·점프)도 화면에서 1.35배로 키운다.
+// 2026-12-06 사용자 "점프를 좀 더 시원하게, 블록 위치 고려해서 네트 높이": 높이가 실제 그대로면 블로킹 때 엉덩이까지
+// 네트 위로 올라가고 스파이크 타점에 거의 서서 손이 닿았다. 엔진(2.24m 네트·타점)은 실제 값 그대로, 화면 투영만 세로로 늘린다
+#define H_K 1.35f
 #define FOCAL 240.0f
 #define CX 128.0f
 #define CY 113.0f
@@ -190,7 +194,7 @@ static bool replay_on;
 #define SCR_CY 112.0f
 
 static V3 proj_base(V3 p) {
-    float dz = p.z - CAM_Z, dy = p.y - CAM_H;
+    float dz = p.z - CAM_Z, dy = p.y * H_K - CAM_H;
     float depth = maxf(dz * cos_t - dy * sin_t, 0.5f);
     float vert = dz * sin_t + dy * cos_t;
     float k = FOCAL / depth;
@@ -283,7 +287,7 @@ void view_cam(float *z, float *px, float *py) {
     *py = pf.y - (SCR_CY + shake_off.y) / zoom + ARENA_OFF;   // 경기 배경은 60픽셀 내려 그린다 (관중석이 캔버스 위로 잘리지 않게)
 }
 static V2 p2(V3 p) { V3 v = proj(p); return v2(v.x, v.y); }
-static float depth_of(V3 p) { return (p.z - CAM_Z) * cos_t - (p.y - CAM_H) * sin_t; }
+static float depth_of(V3 p) { return (p.z - CAM_Z) * cos_t - (p.y * H_K - CAM_H) * sin_t; }
 
 static V3 arc(V3 a, V3 c, float peak, float t) {
     V3 p = v3_lerp(a, c, t);
@@ -443,19 +447,19 @@ static float arrive_lead(int an) {
 
 // 선수는 화면에 선 직사각형이고 공은 3차원 투영된다. 두 좌표계를 맞춘 실제 손 위치.
 static V3 hand_world(const Player *p, V3 foot, float jump, const SprFrame *fr, float dir) {
-    float m=tex_m(p,fr), dz=foot.z-CAM_Z;
+    float m=tex_m(p,fr), dz=foot.z-CAM_Z, jr=jump*H_K;   // 계산은 화면 높이(H_K 배)로, 돌려줄 때 실제 높이로
     float h=(fr->ground-fr->ny)*m;
-    float y=(h*(dz*cos_t+CAM_H*sin_t)+jump*dz)/(dz+h*sin_t);
-    float df=dz*cos_t-(jump-CAM_H)*sin_t, db=dz*cos_t-(y-CAM_H)*sin_t;
-    return v3(cam_x+(foot.x-cam_x+dir*(fr->nx-fr->fx)*m)*db/df,y,foot.z);
+    float y=(h*(dz*cos_t+CAM_H*sin_t)+jr*dz)/(dz+h*sin_t);
+    float df=dz*cos_t-(jr-CAM_H)*sin_t, db=dz*cos_t-(y-CAM_H)*sin_t;
+    return v3(cam_x+(foot.x-cam_x+dir*(fr->nx-fr->fx)*m)*db/df,y/H_K,foot.z);
 }
 
 // 접촉 순간 손이 공 높이에 오도록 점프 높이를 정한다
 static float jump_for(int team, int an, const Player *p, int facing, float ball_y, float ball_z) {
     float dx;
     const SprFrame *fr = contact_fr(team, p, an, facing, &dx);
-    float dz=ball_z-CAM_Z, db=dz*cos_t-(ball_y-CAM_H)*sin_t;
-    return clampf(ball_y-(fr->ground-fr->ny)*tex_m(p,fr)*db/dz,0.2f,1.15f);
+    float dz=ball_z-CAM_Z, db=dz*cos_t-(ball_y*H_K-CAM_H)*sin_t;
+    return clampf(ball_y-(fr->ground-fr->ny)*tex_m(p,fr)*db/dz/H_K,0.2f,1.15f);
 }
 
 // 공 위치에 손이 오도록 서는 자리: 손이 몸(발)보다 앞(dirx 쪽)에 있는 만큼 뒤에 선다
@@ -1313,8 +1317,8 @@ static void update_play(float dt) {
             if(st->on && st->an && st->toucher) {
                 const Player *p=&M.teams[nb->team].roster[nb->pi]; float dir;
                 const SprFrame *fr=contact_fr(nb->team,p,st->an,st->facing,&dir);
-                float dz=b->to.z-CAM_Z, db=dz*cos_t-(b->to.y-CAM_H)*sin_t;
-                float jump=b->to.y-(fr->ground-fr->ny)*tex_m(p,fr)*db/dz;
+                float dz=b->to.z-CAM_Z, db=dz*cos_t-(b->to.y*H_K-CAM_H)*sin_t;
+                float jump=b->to.y-(fr->ground-fr->ny)*tex_m(p,fr)*db/dz/H_K;
                 b->to.x=hand_world(p,st->to,jump,fr,dir).x;
             }
         }

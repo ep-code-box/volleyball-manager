@@ -232,7 +232,7 @@ def render(art, frame):
     if 'head_xy' in frame:
         meta[0] = round(ox + (frame['head_xy'][0] - sx.min()) * scale)
         meta[1] = round(oy + (frame['head_xy'][1] - sy.min()) * scale)
-    meta[4:] = mkanim.hand_xy(labels, mode)
+    meta[4:] = mkanim.hand_xy(labels, mode, (meta[0], meta[1]))
     if 'hand_xy' in frame:
         meta[4:] = [round(ox+(frame['hand_xy'][0]-sx.min())*scale),round(oy+(frame['hand_xy'][1]-sy.min())*scale)]
     return rgba, meta
