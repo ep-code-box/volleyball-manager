@@ -1498,8 +1498,12 @@ void view_update(float rdt) {
     }
     case PH_AFTER: {   // 득점한 쪽 세리머니로 다가간다
         int w = after_w;
-        ft = v3(side(w) == 0 ? -4.0f : 4.0f, 1.0f, 4.0f);
-        zt = 2.2f; fs = 1.8f;
+        if (phase_t < 1.2f) { ft = v3(ball.x, 0.8f, lerpf(4.5f, ball.z, 0.7f)); zt = 1.9f; fs = 6.0f; }   // 먼저 공이 떨어져 튀는 곳
+        else {   // 그다음 이긴 팀 세리머니, 굴러가는 공도 화면 안에 걸치게
+            float cx = side(w) == 0 ? -4.0f : 4.0f;
+            ft = v3(lerpf(cx, ball.x, 0.25f), 1.0f, 4.0f);
+            zt = 1.9f; fs = 1.8f;
+        }
         break;
     }
     case PH_SUB:
