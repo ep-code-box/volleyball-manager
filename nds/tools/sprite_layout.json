@@ -2117,6 +2117,217 @@
             704.69,
             594.76
           ]
+        },
+        {
+          "name": "RUN0_RUN4",
+          "box": [
+            14,
+            14,
+            72,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            68,
+            47
+          ]
+        },
+        {
+          "name": "RUN4_RUN1",
+          "box": [
+            18,
+            13,
+            75,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            72,
+            36
+          ]
+        },
+        {
+          "name": "RUN1_RUN2",
+          "box": [
+            7,
+            19,
+            86,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            74,
+            61
+          ]
+        },
+        {
+          "name": "RUN2_RUN5",
+          "box": [
+            22,
+            20,
+            67,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            64,
+            52
+          ]
+        },
+        {
+          "name": "RUN5_RUN3",
+          "box": [
+            18,
+            10,
+            76,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            73,
+            34
+          ]
+        },
+        {
+          "name": "RUN3_RUN0",
+          "box": [
+            10,
+            15,
+            79,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            72,
+            47
+          ]
+        },
+        {
+          "name": "APPR1_JUMPUP",
+          "box": [
+            17,
+            45,
+            70,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            67,
+            56
+          ]
+        },
+        {
+          "name": "JUMPUP_BACKSWING",
+          "box": [
+            15,
+            22,
+            91,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            80,
+            24
+          ]
+        },
+        {
+          "name": "SET_FOLLOW_SET_RECOVER",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 394.89,
+          "head_xy": [
+            575.68,
+            351.81
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 17
+        },
+        {
+          "name": "SET0_BACKSET",
+          "box": [
+            22,
+            18,
+            73,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            63,
+            20
+          ],
+          "anchor_x": 374.2,
+          "head_xy": [
+            654.53,
+            329.3
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 13
+        },
+        {
+          "name": "DIVE_PUSH_DIVE_FLIGHT",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 702.79,
+          "head_xy": [
+            1363.45,
+            297.9
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 8
         }
       ]
     },
@@ -4237,6 +4448,217 @@
             704.69,
             594.76
           ]
+        },
+        {
+          "name": "RUN0_RUN4",
+          "box": [
+            14,
+            14,
+            72,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            68,
+            47
+          ]
+        },
+        {
+          "name": "RUN4_RUN1",
+          "box": [
+            18,
+            13,
+            75,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            72,
+            36
+          ]
+        },
+        {
+          "name": "RUN1_RUN2",
+          "box": [
+            7,
+            19,
+            86,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            74,
+            61
+          ]
+        },
+        {
+          "name": "RUN2_RUN5",
+          "box": [
+            22,
+            20,
+            67,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            64,
+            52
+          ]
+        },
+        {
+          "name": "RUN5_RUN3",
+          "box": [
+            18,
+            10,
+            76,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            73,
+            34
+          ]
+        },
+        {
+          "name": "RUN3_RUN0",
+          "box": [
+            10,
+            15,
+            79,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            72,
+            47
+          ]
+        },
+        {
+          "name": "APPR1_JUMPUP",
+          "box": [
+            17,
+            45,
+            70,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            67,
+            56
+          ]
+        },
+        {
+          "name": "JUMPUP_BACKSWING",
+          "box": [
+            15,
+            22,
+            91,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            80,
+            24
+          ]
+        },
+        {
+          "name": "SET_FOLLOW_SET_RECOVER",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 394.89,
+          "head_xy": [
+            575.68,
+            351.81
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 17
+        },
+        {
+          "name": "SET0_BACKSET",
+          "box": [
+            22,
+            18,
+            73,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            63,
+            20
+          ],
+          "anchor_x": 374.2,
+          "head_xy": [
+            654.53,
+            329.3
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 13
+        },
+        {
+          "name": "DIVE_PUSH_DIVE_FLIGHT",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 702.79,
+          "head_xy": [
+            1363.45,
+            297.9
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 8
         }
       ]
     },
@@ -6357,6 +6779,217 @@
             704.69,
             594.76
           ]
+        },
+        {
+          "name": "RUN0_RUN4",
+          "box": [
+            14,
+            14,
+            72,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            68,
+            47
+          ]
+        },
+        {
+          "name": "RUN4_RUN1",
+          "box": [
+            18,
+            13,
+            75,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            72,
+            36
+          ]
+        },
+        {
+          "name": "RUN1_RUN2",
+          "box": [
+            7,
+            19,
+            86,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            74,
+            61
+          ]
+        },
+        {
+          "name": "RUN2_RUN5",
+          "box": [
+            22,
+            20,
+            67,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            64,
+            52
+          ]
+        },
+        {
+          "name": "RUN5_RUN3",
+          "box": [
+            18,
+            10,
+            76,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            73,
+            34
+          ]
+        },
+        {
+          "name": "RUN3_RUN0",
+          "box": [
+            10,
+            15,
+            79,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            72,
+            47
+          ]
+        },
+        {
+          "name": "APPR1_JUMPUP",
+          "box": [
+            17,
+            45,
+            70,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            67,
+            56
+          ]
+        },
+        {
+          "name": "JUMPUP_BACKSWING",
+          "box": [
+            15,
+            22,
+            91,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            80,
+            24
+          ]
+        },
+        {
+          "name": "SET_FOLLOW_SET_RECOVER",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 394.89,
+          "head_xy": [
+            575.68,
+            351.81
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 17
+        },
+        {
+          "name": "SET0_BACKSET",
+          "box": [
+            22,
+            18,
+            73,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            63,
+            20
+          ],
+          "anchor_x": 374.2,
+          "head_xy": [
+            654.53,
+            329.3
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 13
+        },
+        {
+          "name": "DIVE_PUSH_DIVE_FLIGHT",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 702.79,
+          "head_xy": [
+            1363.45,
+            297.9
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 8
         }
       ]
     },
@@ -8477,6 +9110,217 @@
             704.69,
             594.76
           ]
+        },
+        {
+          "name": "RUN0_RUN4",
+          "box": [
+            14,
+            14,
+            72,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            68,
+            47
+          ]
+        },
+        {
+          "name": "RUN4_RUN1",
+          "box": [
+            18,
+            13,
+            75,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            72,
+            36
+          ]
+        },
+        {
+          "name": "RUN1_RUN2",
+          "box": [
+            7,
+            19,
+            86,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            74,
+            61
+          ]
+        },
+        {
+          "name": "RUN2_RUN5",
+          "box": [
+            22,
+            20,
+            67,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            64,
+            52
+          ]
+        },
+        {
+          "name": "RUN5_RUN3",
+          "box": [
+            18,
+            10,
+            76,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            73,
+            34
+          ]
+        },
+        {
+          "name": "RUN3_RUN0",
+          "box": [
+            10,
+            15,
+            79,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            72,
+            47
+          ]
+        },
+        {
+          "name": "APPR1_JUMPUP",
+          "box": [
+            17,
+            45,
+            70,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            67,
+            56
+          ]
+        },
+        {
+          "name": "JUMPUP_BACKSWING",
+          "box": [
+            15,
+            22,
+            91,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            80,
+            24
+          ]
+        },
+        {
+          "name": "SET_FOLLOW_SET_RECOVER",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 394.89,
+          "head_xy": [
+            575.68,
+            351.81
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 17
+        },
+        {
+          "name": "SET0_BACKSET",
+          "box": [
+            22,
+            18,
+            73,
+            108
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            63,
+            20
+          ],
+          "anchor_x": 374.2,
+          "head_xy": [
+            654.53,
+            329.3
+          ],
+          "hand_mode": "up",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 13
+        },
+        {
+          "name": "DIVE_PUSH_DIVE_FLIGHT",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 702.79,
+          "head_xy": [
+            1363.45,
+            297.9
+          ],
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/motion_inbetweens_20261128/hair0_motion30.png",
+          "motion_cell": 8
         }
       ]
     }

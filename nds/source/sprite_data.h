@@ -117,6 +117,17 @@ enum {
     FR_WALK5,
     FR_WALK6,
     FR_WALK7,
+    FR_RUN0_RUN4,
+    FR_RUN4_RUN1,
+    FR_RUN1_RUN2,
+    FR_RUN2_RUN5,
+    FR_RUN5_RUN3,
+    FR_RUN3_RUN0,
+    FR_APPR1_JUMPUP,
+    FR_JUMPUP_BACKSWING,
+    FR_SET_FOLLOW_SET_RECOVER,
+    FR_SET0_BACKSET,
+    FR_DIVE_PUSH_DIVE_FLIGHT,
     FR_COUNT
 };
 // 대체 프레임: 그림이 생기면 FRAMES 에 들어와 이 줄이 사라진다

@@ -85,18 +85,18 @@ static const KF k_pass[] = {{-0.3f, FR_DIG0}, {-0.2f, FR_DIG_MID1}, {-0.07f, FR_
 static const KF k_passside[] = {{-0.4f, FR_DIG0}, {-0.3f, FR_PASSSIDE}, {0.05f, FR_PASS1}};
 static const KF k_overpass[] = {{-0.3f, FR_OVERPASS}};
 static const KF k_dig[] = {{-0.3f, FR_DIG0}, {-0.2f, FR_DIG_MID1}, {-0.07f, FR_DIG_MID2}, {-0.02f, FR_DIG1}, {0.12f, FR_DIG_FOLLOW}, {0.3f, FR_DIG_RECOVER}};
-static const KF k_dive[] = {{-0.35f, FR_DIVE0}, {-0.22f, FR_DIVE_PUSH}, {-0.13f, FR_DIVE_FLIGHT}, {-0.04f, FR_DIVE1}, {0.22f, FR_DIVE_LAND}, {0.48f, FR_DIVE2}, {0.72f, FR_READY0}};
-static const KF k_set[] = {{-0.3f, FR_SET0}, {-0.2f, FR_SET_RAISE}, {-0.08f, FR_SET_CATCH}, {-0.02f, FR_SET1}, {0.1f, FR_SET_FOLLOW}, {0.28f, FR_SET_RECOVER}};
-static const KF k_backset[] = {{-0.3f, FR_SET0}, {-0.02f, FR_BACKSET}};
+static const KF k_dive[] = {{-0.35f, FR_DIVE0}, {-0.22f, FR_DIVE_PUSH}, {-0.175f, FR_DIVE_PUSH_DIVE_FLIGHT}, {-0.13f, FR_DIVE_FLIGHT}, {-0.04f, FR_DIVE1}, {0.22f, FR_DIVE_LAND}, {0.48f, FR_DIVE2}, {0.72f, FR_READY0}};
+static const KF k_set[] = {{-0.3f, FR_SET0}, {-0.2f, FR_SET_RAISE}, {-0.08f, FR_SET_CATCH}, {-0.02f, FR_SET1}, {0.1f, FR_SET_FOLLOW}, {0.19f, FR_SET_FOLLOW_SET_RECOVER}, {0.28f, FR_SET_RECOVER}};
+static const KF k_backset[] = {{-0.3f, FR_SET0}, {-0.16f, FR_SET0_BACKSET}, {-0.02f, FR_BACKSET}};
 static const KF k_jumpset[] = {{-0.3f, FR_SET0}, {-0.2f, FR_SET_RAISE}, {-0.08f, FR_SET_CATCH}, {-0.02f, FR_SET1}, {0.1f, FR_SET_FOLLOW}, {0.28f, FR_LAND}};
 static const KF k_underset[] = {{-0.25f, FR_PASS0}, {0.0f, FR_UNDERSET}};
-static const KF k_spike[] = {{-0.85f, FR_APPR0}, {-0.55f, FR_APPR1}, {-0.34f, FR_JUMPUP}, {-0.2f, FR_BACKSWING}, {-0.12f, FR_SPIKE_ELBOW}, {-0.06f, FR_SPIKE_ACCEL}, {-0.03f, FR_HIT}, {0.1f, FR_FOLLOW}, {0.28f, FR_SPIKE_LAND}};
-static const KF k_quick[] = {{-0.45f, FR_APPR1}, {-0.32f, FR_JUMPUP}, {-0.16f, FR_BACKSWING}, {-0.10f, FR_SPIKE_ELBOW}, {-0.06f, FR_SPIKE_ACCEL}, {-0.03f, FR_HIT}, {0.1f, FR_FOLLOW}, {0.28f, FR_SPIKE_LAND}};
-static const KF k_tip[] = {{-0.85f, FR_APPR0}, {-0.55f, FR_APPR1}, {-0.34f, FR_JUMPUP}, {-0.2f, FR_BACKSWING},
+static const KF k_spike[] = {{-0.85f, FR_APPR0}, {-0.55f, FR_APPR1}, {-0.45f, FR_APPR1_JUMPUP}, {-0.34f, FR_JUMPUP}, {-0.27f, FR_JUMPUP_BACKSWING}, {-0.2f, FR_BACKSWING}, {-0.12f, FR_SPIKE_ELBOW}, {-0.06f, FR_SPIKE_ACCEL}, {-0.03f, FR_HIT}, {0.1f, FR_FOLLOW}, {0.28f, FR_SPIKE_LAND}};
+static const KF k_quick[] = {{-0.45f, FR_APPR1}, {-0.385f, FR_APPR1_JUMPUP}, {-0.32f, FR_JUMPUP}, {-0.24f, FR_JUMPUP_BACKSWING}, {-0.16f, FR_BACKSWING}, {-0.10f, FR_SPIKE_ELBOW}, {-0.06f, FR_SPIKE_ACCEL}, {-0.03f, FR_HIT}, {0.1f, FR_FOLLOW}, {0.28f, FR_SPIKE_LAND}};
+static const KF k_tip[] = {{-0.85f, FR_APPR0}, {-0.55f, FR_APPR1}, {-0.45f, FR_APPR1_JUMPUP}, {-0.34f, FR_JUMPUP}, {-0.27f, FR_JUMPUP_BACKSWING}, {-0.2f, FR_BACKSWING},
                            {-0.05f, FR_TIP}, {0.2f, FR_LAND}};
-static const KF k_roll[] = {{-0.85f, FR_APPR0}, {-0.55f, FR_APPR1}, {-0.34f, FR_JUMPUP}, {-0.2f, FR_BACKSWING},
+static const KF k_roll[] = {{-0.85f, FR_APPR0}, {-0.55f, FR_APPR1}, {-0.45f, FR_APPR1_JUMPUP}, {-0.34f, FR_JUMPUP}, {-0.27f, FR_JUMPUP_BACKSWING}, {-0.2f, FR_BACKSWING},
                             {-0.05f, FR_ROLLSHOT}, {0.2f, FR_LAND}};
-static const KF k_push[] = {{-0.85f, FR_APPR0}, {-0.55f, FR_APPR1}, {-0.34f, FR_JUMPUP}, {-0.15f, FR_BLOCK0},
+static const KF k_push[] = {{-0.85f, FR_APPR0}, {-0.55f, FR_APPR1}, {-0.45f, FR_APPR1_JUMPUP}, {-0.34f, FR_JUMPUP}, {-0.15f, FR_BLOCK0},
                             {-0.04f, FR_PUSH}, {0.2f, FR_LAND}};
 static const KF k_dump_tip[] = {{-0.3f, FR_JUMPSET0}, {-0.05f, FR_TIP}, {0.22f, FR_LAND}};
 static const KF k_dump_push[] = {{-0.3f, FR_JUMPSET0}, {-0.05f, FR_PUSH}, {0.22f, FR_LAND}};
@@ -114,7 +114,7 @@ static const KF k_digknee[] = {{-0.35f, FR_DIG0}, {-0.22f, FR_DIG_MID1}, {-0.12f
 static const KF k_diglow[] = {{-0.35f, FR_DIG0}, {-0.2f, FR_DIG_MID1}, {-0.06f, FR_DIGLOW}};
 static const KF k_digside[] = {{-0.4f, FR_DIG0}, {-0.3f, FR_SIDE0}, {-0.12f, FR_DIGSIDE0}, {0.05f, FR_DIGSIDE1}};
 static const KF k_dighigh[] = {{-0.4f, FR_DIG0}, {-0.3f, FR_DIGHIGH0}, {0.0f, FR_DIGHIGH1}};
-static const KF k_diveroll[] = {{-0.35f, FR_DIVE0}, {-0.22f, FR_DIVE_PUSH}, {-0.13f, FR_DIVE_FLIGHT}, {-0.04f, FR_DIVE1}, {0.22f, FR_DIVE_LAND}, {0.38f, FR_ROLL0}, {0.56f, FR_ROLL1}, {0.76f, FR_READY0}};
+static const KF k_diveroll[] = {{-0.35f, FR_DIVE0}, {-0.22f, FR_DIVE_PUSH}, {-0.175f, FR_DIVE_PUSH_DIVE_FLIGHT}, {-0.13f, FR_DIVE_FLIGHT}, {-0.04f, FR_DIVE1}, {0.22f, FR_DIVE_LAND}, {0.38f, FR_ROLL0}, {0.56f, FR_ROLL1}, {0.76f, FR_READY0}};
 static const KF k_pancake[] = {{-0.3f, FR_DIVE0}, {-0.20f, FR_DIVE_PUSH}, {-0.05f, FR_PANCAKE}, {0.22f, FR_DIVE_LAND}, {0.45f, FR_DIVE2}, {0.7f, FR_READY0}};
 static const KF k_hifive[] = {{0.0f, FR_CHEER1}, {0.35f, FR_IDLE0}};
 static const KF k_passlow[] = {{-0.35f, FR_DIG0}, {-0.2f, FR_DIG_MID1}, {-0.1f, FR_DIG_MID2}, {-0.05f, FR_RCVLOW}};      // 무릎 아래 리시브 (그림이 없으면 낮은 디그로 대신)
@@ -1695,8 +1695,8 @@ static int pick_frame(int t, int pi, PState *st, bool *flip) {
             static const int JOG[6]={FR_JOG0,FR_JOG1,FR_JOG2,FR_JOG3,FR_JOG4,FR_JOG5};
             return JOG[(int)(st->dist/0.20f)%6];
         }
-        static const int RUN[6]={FR_RUN0,FR_RUN4,FR_RUN1,FR_RUN2,FR_RUN5,FR_RUN3};
-        return RUN[(int)(st->dist/0.38f)%6];
+        static const int RUN[12]={FR_RUN0,FR_RUN0_RUN4,FR_RUN4,FR_RUN4_RUN1,FR_RUN1,FR_RUN1_RUN2,FR_RUN2,FR_RUN2_RUN5,FR_RUN5,FR_RUN5_RUN3,FR_RUN3,FR_RUN3_RUN0};
+        return RUN[(int)(st->dist/0.19f)%12];
     }
     st->gait_kind=0;
     // 접촉 준비가 시작되기 전에는 손을 벌려 둔다. 손을 모으는 단계는 동작 표에서만 부른다.

@@ -20,7 +20,7 @@ def height(n):
 def upper(n):
     r = d['raw'][n]
     return (r['torso'] + r['head'] * 2.5) / 2   # 머리는 몸통의 약 0.4 배라 비슷한 무게로
-GROUPS = [(r'IDLE\d', height), (r'READY\d', upper), (r'WALK\d', height), (r'RUN\d', upper), (r'SIDE\d', height), (r'CARRY\d', height)]
+GROUPS = [(r'IDLE\d', height), (r'READY\d', upper), (r'WALK\d', height), (r'RUN\d(_RUN\d)?', upper), (r'SIDE\d', height), (r'CARRY\d', height)]
 for g, meas in GROUPS:
     names = sorted(n for n in d['raw'] if re.fullmatch(g, n) and n in s)
     if len(names) < 2: continue
@@ -28,4 +28,16 @@ for g, meas in GROUPS:
     R = {n: meas(n) for n in names}; mr = float(np.median(list(R.values())))
     for n in names: s[n] = M * R[n] / mr
     print(f'{g:9s} ' + ' '.join(f'{n}:{s[n]:.3f}' for n in names))
+# 묶음 전체 크기를 대기(IDLE0)에 맞춘다: 관절 측정은 달리기·옆걸음 그림의 몸을 짧게 재서(다리 굽힘·기울기)
+# 화면에선 오히려 크게 그려졌다(2026-12-06 사용자 "뛸 때 커진다": 상의 +16%·+26%, 얼굴도 같은 쪽).
+# 화면 상의 크기 ∝ sqrt(원화 빨강 면적) ÷ size 를 묶음 중앙값으로 대기와 같게
+def red(n):
+    a = np.asarray(Image.open(os.path.join(D, n + '.png')).convert('RGB')).astype(int)
+    return float(((a[..., 0] > 150) & (a[..., 1] < 90) & (a[..., 2] < 90)).sum()) ** 0.5
+ref = red('IDLE0') / s['IDLE0']
+for g in (r'RUN\d(_RUN\d)?', r'SIDE\d'):
+    names = sorted(n for n in s if re.fullmatch(g, n))
+    k = float(np.median([red(n) / s[n] for n in names])) / ref
+    for n in names: s[n] *= k
+    print(f'{g:9s} 묶음 크기 보정 ×{k:.3f} (1보다 크면 작게 그림)')
 json.dump(d, open(p, 'w'), ensure_ascii=False, indent=1)
