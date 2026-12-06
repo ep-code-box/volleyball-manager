@@ -39,7 +39,7 @@ for name, body in re.findall(r'static const KF (k_\w+)\[\] = \{(.*?)\};', src, r
     for (t0, a), (t1, b) in zip(ks, ks[1:]):
         r = diff(KP.get(a), KP.get(b))
         if r: rows.append((name, a, b, t1 - t0, r[0], r[1]))
-RUN = re.search(r'static const int RUN\[6\]=\{(.*?)\}', src)[1].replace('FR_', '').split(',')
+RUN = re.search(r'static const int RUN\[\d+\]=\{(.*?)\}', src)[1].replace('FR_', '').split(',')
 for a, b in zip(RUN, RUN[1:] + RUN[:1]):
     r = diff(KP.get(a), KP.get(b)); rows.append(('달리기 주기', a, b, 0, r[0], r[1])) if r else None
 W = [f'WALK{i}' for i in range(8)]

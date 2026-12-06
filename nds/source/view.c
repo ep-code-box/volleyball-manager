@@ -1630,15 +1630,24 @@ static int walk_phase_at(float distance,float cycle,bool backward) {
     return k;
 }
 
+// 걷기 14장: 한 걸음 = 디딤·사이·무릎 굽힘·사이·교차·사이 6장을 고르게, 겹치는 디딤 자세(WALK3·WALK7)는 짧게
+// (2026-12-06 사용자 "걸을 때 또각또각" — 한 걸음이 3장뿐이던 것에 사이 그림 6장을 넣음)
 static int walk_frame_at(float distance,bool backward) {
-    static const int frames[8]={FR_WALK0,FR_WALK1,FR_WALK2,FR_WALK3,FR_WALK4,FR_WALK5,FR_WALK6,FR_WALK7};
-    return frames[walk_phase_at(distance,1.08f,backward)];
+    static const int frames[14]={FR_WALK0,FR_WALK0_WALK1,FR_WALK1,FR_WALK1_WALK2,FR_WALK2,FR_WALK2_WALK3,FR_WALK3,
+                                 FR_WALK4,FR_WALK4_WALK5,FR_WALK5,FR_WALK5_WALK6,FR_WALK6,FR_WALK6_WALK7,FR_WALK7};
+    float phase=distance/1.08f;phase-=floorf(phase);
+    if(backward)phase=0.999999f-phase;
+    int half=phase>=0.5f?7:0;float h=(phase-(half?0.5f:0.0f))*2.0f;   // 반걸음 안 0..1
+    int k=h>=0.92f?6:(int)(h/0.92f*6.0f);
+    return frames[half+k];
 }
 
 static bool walking_frame(int f) {
     switch(f) {
     case FR_WALK0:case FR_WALK1:case FR_WALK2:case FR_WALK3:
-    case FR_WALK4:case FR_WALK5:case FR_WALK6:case FR_WALK7:return true;
+    case FR_WALK4:case FR_WALK5:case FR_WALK6:case FR_WALK7:
+    case FR_WALK0_WALK1:case FR_WALK1_WALK2:case FR_WALK2_WALK3:
+    case FR_WALK4_WALK5:case FR_WALK5_WALK6:case FR_WALK6_WALK7:return true;
     default:return false;
     }
 }
