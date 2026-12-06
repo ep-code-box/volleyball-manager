@@ -1,0 +1,87 @@
+요청 spike_p1 14:22:34
+  File "/Users/lastep/Code/volleyball-manager/nds/tools/gpt/gpt_edit.py", line 62, in <module>
+    open(dst, 'wb').write(base64.b64decode(d.split(',', 1)[1]))
+IndexError: list index out of range
+받음 spike_p1
+요청 spike_p1 14:24:46
+첨부 attached
+입력 ok
+보냄 sent
+내 메시지 확인 no
+받음 art/incoming/cuts_v2/spike_p1.png
+받음 spike_p1
+요청 spike_p2 14:27:09
+첨부 attached
+입력 ok
+보냄 sent
+내 메시지 확인 no
+받음 art/incoming/cuts_v2/spike_p2.png
+받음 spike_p2
+요청 spike_p3 14:28:51
+첨부 attached
+입력 ok
+보냄 sent
+내 메시지 확인 no
+받음 art/incoming/cuts_v2/spike_p3.png
+받음 spike_p3
+요청 block_p1 14:30:23
+첨부 attached
+입력 ok
+보냄 sent
+내 메시지 확인 no
+받음 art/incoming/cuts_v2/block_p1.png
+받음 block_p1
+요청 block_p2 14:31:56
+첨부 attached
+입력 ok
+보냄 sent
+내 메시지 확인 no
+받음 art/incoming/cuts_v2/block_p2.png
+받음 block_p2
+요청 block_p3 14:33:39
+첨부 attached
+입력 ok
+보냄 sent
+내 메시지 확인 no
+받음 art/incoming/cuts_v2/block_p3.png
+받음 block_p3
+요청 dig_p1 14:35:32
+첨부 attached
+입력 ok
+보냄 sent
+내 메시지 확인 no
+받음 art/incoming/cuts_v2/dig_p1.png
+받음 dig_p1
+요청 dig_p2 14:37:15
+첨부 attached
+입력 ok
+보냄 sent
+내 메시지 확인 no
+받음 art/incoming/cuts_v2/dig_p2.png
+받음 dig_p2
+요청 dig_p3 14:38:48
+첨부 attached
+입력 ok
+보냄 sent
+내 메시지 확인 no
+받음 art/incoming/cuts_v2/dig_p3.png
+받음 dig_p3
+요청 spike_p3 14:42:05
+첨부 attached
+입력 ok
+보냄 sent
+내 메시지 확인 no
+받음 art/incoming/cuts_v2/spike_p3.png
+실패 spike_p3
+요청 block_p1 14:46:13
+받음 art/incoming/cuts_v2/block_p1.png
+받음 block_p1
+요청 block_p2 14:47:45
+받음 art/incoming/cuts_v2/block_p2.png
+받음 block_p2
+요청 block_p3 14:49:39
+받음 art/incoming/cuts_v2/block_p3.png
+받음 block_p3
+요청 dig_p3 14:51:34
+받음 art/incoming/cuts_v2/dig_p3.png
+받음 dig_p3
