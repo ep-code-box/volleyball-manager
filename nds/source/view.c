@@ -106,7 +106,8 @@ static const KF k_block[] = {{-0.45f, FR_BLOCKREADY}, {-0.35f, FR_BLOCK_CROUCH},
 static const KF k_softblock[] = {{-0.45f, FR_BLOCKREADY}, {-0.35f, FR_BLOCK_CROUCH}, {-0.22f, FR_BLOCK0}, {-0.05f, FR_SOFTBLOCK}, {0.13f, FR_BLOCK_FALL}, {0.3f, FR_BLOCK_LAND}};
 static const KF k_serve_spike[] = {{-0.8f, FR_STOSS}, {-0.55f, FR_APPR0}, {-0.42f, FR_APPR1}, {-0.32f, FR_SJUMPBACK},
                                    {-0.04f, FR_SJUMPHIT}, {0.12f, FR_FOLLOW}, {0.3f, FR_LAND}};
-static const KF k_serve_jf[] = {{-0.62f, FR_FTOSS}, {-0.4f, FR_APPR1}, {-0.3f, FR_SJUMPBACK}, {-0.03f, FR_FHIT}, {0.2f, FR_LAND}};
+static const KF k_serve_jf[] = {{-0.62f, FR_FTOSS}, {-0.48f, FR_APPR0}, {-0.39f, FR_APPR1}, {-0.33f, FR_APPR1_JUMPUP}, {-0.25f, FR_SJUMPBACK},   // 걸음·도약을 거쳐 (웅크림만 0.1초 끼면 눕는 것처럼 보였다)
+                                {-0.03f, FR_FHIT}, {0.2f, FR_LAND}};
 static const KF k_serve_float[] = {{-0.5f, FR_FTOSS}, {-0.05f, FR_FHIT}};
 static const KF k_cheer[] = {{0.0f, FR_CHEER0}, {0.4f, FR_CHEER1}, {0.8f, FR_CHEER2}};
 static const KF k_cheer2[] = {{0.0f, FR_CHEER2}, {0.45f, FR_CHEER1}, {0.9f, FR_CHEER0}};
@@ -246,6 +247,10 @@ static void camera_keep_ball(void) {
         camera_guard_x=clampf(camera_guard_x,sx-(setup_body?208.0f:232.0f),sx-(setup_body?48.0f:24.0f));
         camera_guard_y=clampf(camera_guard_y,sy-156.0f,sy-(setup_body?56.0f:44.0f));
         if(setup_body)camera_guard_y=maxf(camera_guard_y,floor_y-156.0f);
+        if(airborne_serve) {   // 서브 토스: 공만 따라 올라가면 웅크린 서버가 화면 아래에 잘려 누운 것처럼 보였다 → 발도 화면 안에
+            V3 f=proj_base(v3(server->pos.x,0,server->pos.z));
+            camera_guard_y=maxf(camera_guard_y,SCR_CY+(f.y-pf.y)*zoom-184.0f);
+        }
     }
     pf.x+=camera_guard_x/maxf(zoom,0.1f);
     pf.y+=camera_guard_y/maxf(zoom,0.1f);
@@ -1504,7 +1509,7 @@ void view_update(float rdt) {
         V3 sp = ps[R.serving][R.server].pos;
         float rt = R.routine * 0.42f + quirk_of(&M.teams[R.serving].roster[R.server]).pause;
         if (toss_t < 0) { ft = v3(sp.x * 0.85f, 1.0f, sp.z * 0.7f + 1.4f); zt = 1.8f; }
-        else if (toss_t < rt + 0.1f) { ft = v3(sp.x, 1.1f, sp.z * 0.9f + 0.4f); zt = 2.6f; fs = 3.0f; }   // 서브 루틴 클로즈업
+        else if (toss_t < rt - 0.3f) { ft = v3(sp.x, 1.1f, sp.z * 0.9f + 0.4f); zt = 2.6f; fs = 3.0f; }   // 서브 루틴 클로즈업 (토스 0.3초 전부터 미리 넓혀 공과 발이 같이 들어오게)
         else { ft = v3(sp.x * 0.6f, 1.0f, lerpf(4.5f, sp.z, 0.4f)); zt = 1.45f; fs = 3.2f; }
         break;
     }
