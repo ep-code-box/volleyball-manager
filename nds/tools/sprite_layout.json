@@ -1,7 +1,7 @@
 {
   "sets": [
     {
-      "art": "gpt_r0",
+      "art": "gpt_h0r",
       "frames": [
         {
           "name": "IDLE0",
@@ -218,12 +218,19 @@
             69,
             56
           ],
-          "anchor_x": 432.28,
+          "anchor_x": 456.51,
           "head_xy": [
-            531.41,
-            193.92
+            577.52,
+            194.27
           ],
-          "hand_mode": "forward"
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
+          "motion_cell": 1,
+          "hand_xy": [
+            742.98,
+            558.88
+          ],
+          "temp_copy_of": "WALK0"
         },
         {
           "name": "WALK1",
@@ -270,12 +277,19 @@
             54,
             58
           ],
-          "anchor_x": 428.51,
+          "anchor_x": 405.61,
           "head_xy": [
-            548.99,
-            196.35
+            527.25,
+            199.76
           ],
-          "hand_mode": "forward"
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
+          "motion_cell": 2,
+          "hand_xy": [
+            655.12,
+            638.17
+          ],
+          "temp_copy_of": "WALK1"
         },
         {
           "name": "PASS0",
@@ -1276,12 +1290,19 @@
             69,
             67
           ],
-          "anchor_x": 347.5,
+          "anchor_x": 400.72,
           "head_xy": [
-            479.09,
-            185.21
+            537.25,
+            197.69
           ],
-          "hand_mode": "forward"
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
+          "motion_cell": 3,
+          "hand_xy": [
+            541.08,
+            723.44
+          ],
+          "temp_copy_of": "WALK2"
         },
         {
           "name": "WALK3",
@@ -2116,12 +2137,19 @@
             48,
             20
           ],
-          "anchor_x": 427.53,
+          "anchor_x": 502.14,
           "head_xy": [
-            516.95,
-            158.45
+            571.82,
+            192.96
           ],
-          "hand_mode": "forward"
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
+          "motion_cell": 5,
+          "hand_xy": [
+            785.28,
+            537.38
+          ],
+          "temp_copy_of": "WALK4"
         },
         {
           "name": "WALK5",
@@ -2168,12 +2196,19 @@
             48,
             20
           ],
-          "anchor_x": 414.29,
+          "anchor_x": 422.45,
           "head_xy": [
-            542.95,
-            161.1
+            558.48,
+            163.72
           ],
-          "hand_mode": "forward"
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
+          "motion_cell": 6,
+          "hand_xy": [
+            700.51,
+            633.43
+          ],
+          "temp_copy_of": "WALK5"
         },
         {
           "name": "WALK6",
@@ -2220,12 +2255,19 @@
             48,
             20
           ],
-          "anchor_x": 458.45,
+          "anchor_x": 397.11,
           "head_xy": [
-            607.8,
-            191.46
+            505.25,
+            164.38
           ],
-          "hand_mode": "forward"
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
+          "motion_cell": 7,
+          "hand_xy": [
+            522.11,
+            701.99
+          ],
+          "temp_copy_of": "WALK6"
         },
         {
           "name": "WALK7",
@@ -2470,7 +2512,7 @@
       ]
     },
     {
-      "art": "gpt_r0",
+      "art": "gpt_h1r",
       "frames": [
         {
           "name": "IDLE0",
@@ -2687,12 +2729,19 @@
             69,
             56
           ],
-          "anchor_x": 432.28,
+          "anchor_x": 456.51,
           "head_xy": [
-            531.41,
-            193.92
+            577.52,
+            194.27
           ],
-          "hand_mode": "forward"
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
+          "motion_cell": 1,
+          "hand_xy": [
+            742.98,
+            558.88
+          ],
+          "temp_copy_of": "WALK0"
         },
         {
           "name": "WALK1",
@@ -2739,12 +2788,19 @@
             54,
             58
           ],
-          "anchor_x": 428.51,
+          "anchor_x": 405.61,
           "head_xy": [
-            548.99,
-            196.35
+            527.25,
+            199.76
           ],
-          "hand_mode": "forward"
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
+          "motion_cell": 2,
+          "hand_xy": [
+            655.12,
+            638.17
+          ],
+          "temp_copy_of": "WALK1"
         },
         {
           "name": "PASS0",
@@ -3745,12 +3801,19 @@
             69,
             67
           ],
-          "anchor_x": 347.5,
+          "anchor_x": 400.72,
           "head_xy": [
-            479.09,
-            185.21
+            537.25,
+            197.69
           ],
-          "hand_mode": "forward"
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
+          "motion_cell": 3,
+          "hand_xy": [
+            541.08,
+            723.44
+          ],
+          "temp_copy_of": "WALK2"
         },
         {
           "name": "WALK3",
@@ -4585,12 +4648,19 @@
             48,
             20
           ],
-          "anchor_x": 427.53,
+          "anchor_x": 502.14,
           "head_xy": [
-            516.95,
-            158.45
+            571.82,
+            192.96
           ],
-          "hand_mode": "forward"
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
+          "motion_cell": 5,
+          "hand_xy": [
+            785.28,
+            537.38
+          ],
+          "temp_copy_of": "WALK4"
         },
         {
           "name": "WALK5",
@@ -4637,12 +4707,19 @@
             48,
             20
           ],
-          "anchor_x": 414.29,
+          "anchor_x": 422.45,
           "head_xy": [
-            542.95,
-            161.1
+            558.48,
+            163.72
           ],
-          "hand_mode": "forward"
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
+          "motion_cell": 6,
+          "hand_xy": [
+            700.51,
+            633.43
+          ],
+          "temp_copy_of": "WALK5"
         },
         {
           "name": "WALK6",
@@ -4689,12 +4766,19 @@
             48,
             20
           ],
-          "anchor_x": 458.45,
+          "anchor_x": 397.11,
           "head_xy": [
-            607.8,
-            191.46
+            505.25,
+            164.38
           ],
-          "hand_mode": "forward"
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
+          "motion_cell": 7,
+          "hand_xy": [
+            522.11,
+            701.99
+          ],
+          "temp_copy_of": "WALK6"
         },
         {
           "name": "WALK7",
@@ -4939,7 +5023,7 @@
       ]
     },
     {
-      "art": "gpt_r0",
+      "art": "gpt_h2r",
       "frames": [
         {
           "name": "IDLE0",
@@ -5156,12 +5240,19 @@
             69,
             56
           ],
-          "anchor_x": 432.28,
+          "anchor_x": 456.51,
           "head_xy": [
-            531.41,
-            193.92
+            577.52,
+            194.27
           ],
-          "hand_mode": "forward"
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
+          "motion_cell": 1,
+          "hand_xy": [
+            742.98,
+            558.88
+          ],
+          "temp_copy_of": "WALK0"
         },
         {
           "name": "WALK1",
@@ -5208,12 +5299,19 @@
             54,
             58
           ],
-          "anchor_x": 428.51,
+          "anchor_x": 405.61,
           "head_xy": [
-            548.99,
-            196.35
+            527.25,
+            199.76
           ],
-          "hand_mode": "forward"
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
+          "motion_cell": 2,
+          "hand_xy": [
+            655.12,
+            638.17
+          ],
+          "temp_copy_of": "WALK1"
         },
         {
           "name": "PASS0",
@@ -6214,12 +6312,19 @@
             69,
             67
           ],
-          "anchor_x": 347.5,
+          "anchor_x": 400.72,
           "head_xy": [
-            479.09,
-            185.21
+            537.25,
+            197.69
           ],
-          "hand_mode": "forward"
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
+          "motion_cell": 3,
+          "hand_xy": [
+            541.08,
+            723.44
+          ],
+          "temp_copy_of": "WALK2"
         },
         {
           "name": "WALK3",
@@ -7054,12 +7159,19 @@
             48,
             20
           ],
-          "anchor_x": 427.53,
+          "anchor_x": 502.14,
           "head_xy": [
-            516.95,
-            158.45
+            571.82,
+            192.96
           ],
-          "hand_mode": "forward"
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
+          "motion_cell": 5,
+          "hand_xy": [
+            785.28,
+            537.38
+          ],
+          "temp_copy_of": "WALK4"
         },
         {
           "name": "WALK5",
@@ -7106,12 +7218,19 @@
             48,
             20
           ],
-          "anchor_x": 414.29,
+          "anchor_x": 422.45,
           "head_xy": [
-            542.95,
-            161.1
+            558.48,
+            163.72
           ],
-          "hand_mode": "forward"
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
+          "motion_cell": 6,
+          "hand_xy": [
+            700.51,
+            633.43
+          ],
+          "temp_copy_of": "WALK5"
         },
         {
           "name": "WALK6",
@@ -7158,12 +7277,19 @@
             48,
             20
           ],
-          "anchor_x": 458.45,
+          "anchor_x": 397.11,
           "head_xy": [
-            607.8,
-            191.46
+            505.25,
+            164.38
           ],
-          "hand_mode": "forward"
+          "hand_mode": "forward",
+          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
+          "motion_cell": 7,
+          "hand_xy": [
+            522.11,
+            701.99
+          ],
+          "temp_copy_of": "WALK6"
         },
         {
           "name": "WALK7",

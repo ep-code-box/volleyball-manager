@@ -193,7 +193,9 @@ def render(art, frame):
     alpha = mask[sy.min():sy.max() + 1, sx.min():sx.max() + 1].astype(np.float32)
     x0, y0, x1, y1 = frame['box']
     # 자세별 옛 경계 상자에 끼워 맞추지 않고 같은 뼈 길이로 크기를 맞춘다.
-    base_scale, sizes = body_reference(art)
+    # 머리 모양 세트(gpt_h<번호>r)는 gpt_r0 에서 머리만 바꾼 같은 몸·같은 좌표라 몸 크기 기준도 gpt_r0 것을 쓴다
+    # (세트마다 재면 똥머리처럼 머리가 높은 세트의 몸이 작아진다)
+    base_scale, sizes = body_reference('gpt_r0' if re.fullmatch(r'gpt_h\d+r', art) else art)
     target_scale = base_scale * sizes['IDLE0'] / sizes[frame['name']]
     # 가로 동작은 넓고 낮게, 세로 동작은 좁고 높게 저장한다. 가로세로 배율은 같다.
     scale = min(target_scale, (FRAME_W - 4) / crop.shape[1], (FRAME_H - 8) / crop.shape[0])
