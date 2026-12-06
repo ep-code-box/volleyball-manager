@@ -54,6 +54,8 @@ typedef struct {
     float wpx;         // 그리는 폭 (정수 픽셀, 0.6픽셀 넘게 바뀔 때만 갱신 — draw_player)
     bool toucher;      // 이 동작으로 실제로 공을 만진다 (못 받는 공에 날리는 다이빙은 false)
     float need_max;    // 계측: 이번 접촉까지 맞추느라 낸 가장 빠른 속력
+    V3 ap;             // 득점 뒤(PH_AFTER) 서 있을 자리: 처음엔 공이 떨어진 순간의 자리, 이긴 팀은 모이는 자리
+    uint8_t react;     // 득점 뒤 반응: 0 아직, 1 환호·실망함, 2 모여서 하이파이브함
 } PState;
 
 // 선수마다 다른 쿠세: 이름에서 정해지는 버릇 + 능력치(스피드)에서 정해지는 달리기 속력
@@ -942,6 +944,35 @@ static void end_timeout(void) {
     phase = PH_SETUP; phase_t = 0; toss_t = -1;
 }
 
+// 득점 뒤 반응: 이긴 팀 환호(절반은 뛰어오름), 진 팀 실망. 공을 다루던 동작·점프가 끝난 선수부터
+static int after_w;
+static void after_react(void) {
+    for (int t = 0; t < 2; t++)
+        for (int pi = 0; pi < MAX_ROSTER; pi++) {
+            PState *st = &ps[t][pi];
+            if (!st->on || st->leaving || st->react || st->an != AN_NONE || st->jt >= 0 || st->jd > -0.5f) continue;
+            st->react = 1;
+            if (t == after_w) { anim(t, pi, randf() < 0.5f ? AN_CHEER : AN_CHEER2, randf() * 0.15f); if (randf() < 0.5f) { st->jd = 0.05f; st->jh = 0.45f; } }
+            else if (randf() < 0.75f) anim(t, pi, AN_SAD, randf() * 0.2f);
+        }
+}
+// 이긴 팀이 가운데로 모인다: 각자 지금 있는 방향 쪽 둘레 자리로 (서로 가로지르지 않게)
+static void after_gather(void) {
+    int t = after_w, n = 0; float cx = 0, cz = 0;
+    for (int pi = 0; pi < MAX_ROSTER; pi++) if (ps[t][pi].on && !ps[t][pi].leaving) { cx += ps[t][pi].ap.x; cz += ps[t][pi].ap.z; n++; }
+    if (!n) return;
+    cx /= n; cz /= n;
+    float sx = side(t) == 0 ? -1.0f : 1.0f;
+    cx = sx * clampf(cx * sx, 2.4f, 6.5f); cz = clampf(cz, 2.0f, 7.0f);   // 네트·코트 끝에서 떨어진 곳
+    for (int pi = 0; pi < MAX_ROSTER; pi++) {
+        PState *st = &ps[t][pi];
+        if (!st->on || st->leaving) continue;
+        float dx = st->ap.x - cx, dz = (st->ap.z - cz) * 0.8f, l = sqrtf(dx * dx + dz * dz);
+        if (l < 0.01f) { dx = (pi & 1) ? 1 : -1; dz = 0; l = 1; }
+        st->ap = v3(cx + dx / l * 0.7f, 0, cz + dz / l * 0.9f);
+    }
+}
+
 static void finish_rally(void) {
     Beat *last = &R.beats[R.nbeats - 1];
     V3 dir = v3(last->to.x - ball_from.x, 0, last->to.z - ball_from.z);
@@ -963,12 +994,9 @@ static void finish_rally(void) {
     Rally done = R;   // 다음 랠리를 미리 계산해도 로그는 이 랠리로
     pending = match_apply_point(&M, w);
     pending_has = true;
-    for (int t = 0; t < 2; t++)
-        for (int pi = 0; pi < MAX_ROSTER; pi++)
-            if (ps[t][pi].on && ps[t][pi].an == AN_NONE) {
-                if (t == w) { anim(t, pi, randf() < 0.5f ? AN_CHEER : AN_CHEER2, randf() * 0.15f); if (randf() < 0.5f) { ps[t][pi].jd = 0.05f; ps[t][pi].jh = 0.45f; } }
-                else if (randf() < 0.7f) anim(t, pi, AN_SAD, randf() * 0.2f);
-            }
+    after_w = w;
+    for (int t = 0; t < 2; t++)   // 공이 닿는 순간 모두 그 자리에 멈춘다 (다음 대형으로 곧장 걸어가지 않게)
+        for (int pi = 0; pi < MAX_ROSTER; pi++) { ps[t][pi].ap = v3(ps[t][pi].pos.x, 0, ps[t][pi].pos.z); ps[t][pi].react = 0; ps[t][pi].run = false; }
     cheer = 1;
     char buf[120];
     snprintf(buf, sizeof(buf), "%s 득점 · %s", M.teams[w].short_name, done.summary);
@@ -983,6 +1011,7 @@ static void finish_rally(void) {
         if (!decision_has) prepare_rally(false);   // 결정이 걸려 있으면 지시를 받은 뒤 계산
     }
     phase = PH_AFTER; phase_t = 0;
+    after_react();   // prepare_rally 가 점프를 지우므로 그 뒤에
     if (ball.y < 0.4f) ball_squash(0.28f, 1.5707963f);   // 바닥에 꽂히는 순간 납작
     since_hl++;
 }
@@ -1075,7 +1104,7 @@ static void update_players(float dt) {
                 st->at += dt;
                 if (st->at > ADEF[st->an].end) st->an = AN_NONE;
             }
-            V3 target = st->run ? st->to : st->home;
+            V3 target = phase == PH_AFTER ? st->ap : st->run ? st->to : st->home;
             float dx = target.x - st->pos.x, dz = target.z - st->pos.z, dist = sqrtf(dx * dx + dz * dz);
             // 공을 만진 뒤(접촉 0.12초 후) 다음 자리가 멀면 동작 자세를 풀고 걷기·달리기로 (리시브 자세로 미끄러지지 않게)
             // 다이빙·구르기·환호 같은 몸 전체 동작과 점프 중은 끝까지
@@ -1111,14 +1140,14 @@ static void update_players(float dt) {
             if (dist <= step || (dist < 0.03f)) {
                 st->pos = v3(target.x, 0, target.z);
                 st->cs = 0;
-                if (st->leaving && phase != PH_SUB) { st->on = false; st->leaving = false; }
+                if (st->leaving && phase != PH_SUB && phase != PH_AFTER) { st->on = false; st->leaving = false; }
                 // 공을 기다리는 동안(접촉 전 동작)은 자리를 지킨다: 일찍 도착해 0.7초 뒤 run 이 풀리면 목표가 원래 자리(home)로
                 // 바뀌어 공이 오기 전에 걸어 나갔다 (2026-11-26: 토스·리시브 때 공이 손에서 18~52cm 어긋난 원인)
                 if (st->run && !(st->an && st->at < 0)) { st->hold -= dt; if (st->hold <= 0) st->run = false; }
             } else { st->pos.x += dx / dist * step; st->pos.z += dz / dist * step; }
             // 같은 팀 선수끼리 화면에서 겹치면 밀어낸다. 카메라가 옆에서 보므로 앞뒤(z)로 1.8m 떨어져도 그림은 겹친다:
             // z를 줄인 거리로 재고, 밀 때는 화면 가로(x)로 주로 비켜 선다. 동작 중인 선수는 그대로, 비키는 쪽은 한가한 선수
-            if (st->an == AN_NONE && st->jt < 0 && !stay && !carry_server)
+            if (st->an == AN_NONE && st->jt < 0 && !stay && !carry_server && !(phase == PH_AFTER && t == after_w))
                 for (int o = 0; o < MAX_ROSTER; o++) {
                     PState *ot = &ps[t][o];
                     if (o == pi || !ot->on || ot->leaving) continue;
@@ -1411,7 +1440,18 @@ void view_update(float rdt) {
         ball = bp;
         ball_spin *= expf(-2.5f * dt);
         ball_ang += ball_spin * dt * 0.6f;
-        if (phase_t >= 1.5f) after_done();
+        after_react();
+        if (phase_t >= 1.35f && phase_t - dt < 1.35f) after_gather();
+        if (phase_t >= 1.35f)
+            for (int t = 0; t < 2; t++)
+                for (int pi = 0; pi < MAX_ROSTER; pi++) {
+                    PState *st = &ps[t][pi];
+                    if (!st->on || st->leaving || st->an != AN_NONE) continue;
+                    if (t != after_w) { st->ap = st->home; continue; }   // 진 팀은 천천히 제자리로
+                    float dx = st->ap.x - st->pos.x, dz = st->ap.z - st->pos.z;
+                    if (st->react == 1 && dx * dx + dz * dz < 0.01f) { st->react = 2; anim(t, pi, AN_HIFIVE, 0.25f + randf() * 0.15f); }
+                }
+        if (phase_t >= 3.0f) after_done();
         break; }
     case PH_TIMEOUT:
         if (phase_t >= 3.4f) end_timeout();
@@ -1457,8 +1497,8 @@ void view_update(float rdt) {
         break;
     }
     case PH_AFTER: {   // 득점한 쪽 세리머니로 다가간다
-        int w = R.winner;
-        ft = v3(w == 0 ? -4.0f : 4.0f, 1.0f, 4.0f);
+        int w = after_w;
+        ft = v3(side(w) == 0 ? -4.0f : 4.0f, 1.0f, 4.0f);
         zt = 2.2f; fs = 1.8f;
         break;
     }
