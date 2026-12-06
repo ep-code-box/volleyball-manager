@@ -11,7 +11,8 @@ config/features=PackedStringArray("4.5")
 
 window/size/viewport_width=512
 window/size/viewport_height=768
-window/size/always_on_top=true
+window/size/always_on_top=false
+window/size/always_on_top.editor=true
 window/stretch/mode="canvas_items"
 window/stretch/aspect="keep"
 

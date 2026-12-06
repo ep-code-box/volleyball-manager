@@ -37,12 +37,44 @@ static GDExtensionObjectPtr create(void *ud, GDExtensionBool post) {
 }
 static void destroy(void *ud, GDExtensionClassInstancePtr inst) { (void)ud; (void)inst; }
 
+#ifdef __APPLE__
+// macOS: 게임 창을 모든 Space 에 같이 띄우고 다른 앱의 전체화면 위에도 뜨게 (2026-12-07 사용자: 항상 위가 좋은데 전체화면엔 안 온다)
+// 같은 Space 안의 '항상 위'는 project.godot 의 always_on_top. Godot 에 Space 설정이 없어 Objective-C 런타임으로 직접 바꾼다.
+// 다른 앱 전체화면 위에 뜨려면 앱이 보조 앱(Dock 아이콘 없음)이어야 한다
+#include <objc/runtime.h>
+#include <objc/message.h>
+#include <stdlib.h>
+#include <string.h>
+static int pin_tries;
+static void pin_all_spaces(void) {
+    if (pin_tries < 0 || pin_tries++ > 600) return;   // 창이 생길 때까지 처음 몇 초만 시도 (헤드리스는 창이 없어 그냥 끝)
+    if (pin_tries == 1 && strcmp(getprogname(), "Godot") != 0) { pin_tries = -1; return; }   // 개발용(Godot 로 바로 띄울 때)만. 배포판은 보통 창 그대로
+    Class c = objc_getClass("NSApplication");
+    if (!c) return;
+    id app = ((id (*)(Class, SEL))objc_msgSend)(c, sel_registerName("sharedApplication"));
+    if (!app) return;
+    id wins = ((id (*)(id, SEL))objc_msgSend)(app, sel_registerName("windows"));
+    unsigned long n = wins ? ((unsigned long (*)(id, SEL))objc_msgSend)(wins, sel_registerName("count")) : 0;
+    if (!n) return;
+    ((BOOL (*)(id, SEL, long))objc_msgSend)(app, sel_registerName("setActivationPolicy:"), 1);   // NSApplicationActivationPolicyAccessory
+    for (unsigned long i = 0; i < n; i++) {
+        id w = ((id (*)(id, SEL, unsigned long))objc_msgSend)(wins, sel_registerName("objectAtIndex:"), i);
+        ((void (*)(id, SEL, unsigned long))objc_msgSend)(w, sel_registerName("setCollectionBehavior:"), (1UL << 0) | (1UL << 8));   // 모든 Space + 전체화면 보조
+        ((void (*)(id, SEL, long))objc_msgSend)(w, sel_registerName("setLevel:"), 3);   // NSFloatingWindowLevel
+        ((void (*)(id, SEL, BOOL))objc_msgSend)(w, sel_registerName("setHidesOnDeactivate:"), NO);
+    }
+    pin_tries = -1;
+}
+#else
+static void pin_all_spaces(void) {}
+#endif
+
 // ── 메서드: 인자는 int 또는 PackedByteArray, 반환은 int
 enum { M_INIT, M_FRAME, M_TOP, M_BOTTOM, M_SCALE, M_GPU, M_MESH, M_TEX, M_LAYERS };
 static int64_t run(int m, const int64_t *iv, uint8_t *buf, int64_t bufsize) {
     switch (m) {
     case M_INIT: host_init((int)iv[0], (uint32_t)iv[1]); return host_scale();
-    case M_FRAME: return host_frame_el((uint32_t)iv[0], (uint32_t)iv[1], (int)iv[2], (int)iv[3], (iv[4] & 1) != 0, (int)(iv[4] >> 1));   // 비트0 터치, 비트1~ 진행 프레임 수(0이면 1)
+    case M_FRAME: pin_all_spaces(); return host_frame_el((uint32_t)iv[0], (uint32_t)iv[1], (int)iv[2], (int)iv[3], (iv[4] & 1) != 0, (int)(iv[4] >> 1));   // 비트0 터치, 비트1~ 진행 프레임 수(0이면 1)
     case M_TOP: {
         int s = host_scale();
         if (!buf || bufsize < (int64_t)256 * s * 192 * s * 4) return 0;

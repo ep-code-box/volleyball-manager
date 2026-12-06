@@ -7,7 +7,7 @@ CFLAGS := -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -fPIC -fvisibility=hid
 
 $(OUT): $(SRC) $(wildcard $(NDS)/*.h) shim/nds.h host.h
 	@mkdir -p ../bin
-	cc $(CFLAGS) -shared -o $@ $(SRC) -lm
+	cc $(CFLAGS) -shared -o $@ $(SRC) -lm -lobjc
 
 clean:
 	rm -f $(OUT)
