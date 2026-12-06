@@ -1622,24 +1622,20 @@ static bool receiving_anim(int an) {
            an==AN_DIG || an==AN_DIGLOW || an==AN_DIGKNEE || an==AN_DIGSIDE || an==AN_DIGHIGH;
 }
 
-static int walk_phase_at(float distance,float cycle,bool backward) {
-    static const float starts[8]={0,0.14f,0.30f,0.46f,0.50f,0.64f,0.80f,0.96f};
-    float phase=distance/cycle;phase-=floorf(phase);
-    if(backward)phase=0.999999f-phase;
-    int k=0;for(int i=1;i<8;i++)if(phase>=starts[i])k=i;
-    return k;
-}
-
 // 걷기 14장: 한 걸음 = 디딤·사이·무릎 굽힘·사이·교차·사이 6장을 고르게, 겹치는 디딤 자세(WALK3·WALK7)는 짧게
 // (2026-12-06 사용자 "걸을 때 또각또각" — 한 걸음이 3장뿐이던 것에 사이 그림 6장을 넣음)
-static int walk_frame_at(float distance,bool backward) {
-    static const int frames[14]={FR_WALK0,FR_WALK0_WALK1,FR_WALK1,FR_WALK1_WALK2,FR_WALK2,FR_WALK2_WALK3,FR_WALK3,
-                                 FR_WALK4,FR_WALK4_WALK5,FR_WALK5,FR_WALK5_WALK6,FR_WALK6,FR_WALK6_WALK7,FR_WALK7};
-    float phase=distance/1.08f;phase-=floorf(phase);
+static int step14_at(float distance,float cycle,bool backward) {   // 14장 걷기 주기의 칸 번호 (걷기·공 들고 걷기 공용)
+    float phase=distance/cycle;phase-=floorf(phase);
     if(backward)phase=0.999999f-phase;
     int half=phase>=0.5f?7:0;float h=(phase-(half?0.5f:0.0f))*2.0f;   // 반걸음 안 0..1
     int k=h>=0.92f?6:(int)(h/0.92f*6.0f);
-    return frames[half+k];
+    return half+k;
+}
+
+static int walk_frame_at(float distance,bool backward) {
+    static const int frames[14]={FR_WALK0,FR_WALK0_WALK1,FR_WALK1,FR_WALK1_WALK2,FR_WALK2,FR_WALK2_WALK3,FR_WALK3,
+                                 FR_WALK4,FR_WALK4_WALK5,FR_WALK5,FR_WALK5_WALK6,FR_WALK6,FR_WALK6_WALK7,FR_WALK7};
+    return frames[step14_at(distance,1.08f,backward)];
 }
 
 static bool walking_frame(int f) {
@@ -1663,8 +1659,9 @@ static int pick_frame(int t, int pi, PState *st, bool *flip) {
     if(phase==PH_SETUP && t==R.serving && pi==R.server && toss_t<0) {
         // 공을 든 양팔은 고정하고 전용 보행 주기만 진행한다. 공도 이 프레임의 받침점에 붙인다.
         if((side(t)==0?-st->vx:st->vx)>0.1f) *flip=!*flip;
-        static const int CARRY[8]={FR_CARRY0,FR_CARRY1,FR_CARRY2,FR_CARRY3,FR_CARRY4,FR_CARRY5,FR_CARRY6,FR_CARRY7};
-        return sp<0.22f ? FR_CARRY2 : CARRY[walk_phase_at(st->dist,1.12f,false)];
+        static const int CARRY[14]={FR_CARRY0,FR_CARRY0_CARRY1,FR_CARRY1,FR_CARRY1_CARRY2,FR_CARRY2,FR_CARRY2_CARRY3,FR_CARRY3,
+                                    FR_CARRY4,FR_CARRY4_CARRY5,FR_CARRY5,FR_CARRY5_CARRY6,FR_CARRY6,FR_CARRY6_CARRY7,FR_CARRY7};
+        return sp<0.22f ? FR_CARRY2 : CARRY[step14_at(st->dist,1.12f,false)];
     }
     V3 move_target=st->run?st->to:st->home;
     float remaining=absf(move_target.x-st->pos.x)+absf(move_target.z-st->pos.z);

@@ -12,7 +12,7 @@ extern const uint16_t SPR_STORAGE_SCALE_Q12[];   // 자세 보정을 적용하�
 #define SPR_H 128
 #define SPR_GROUND 108
 #define SPR_BASE_W 96   // 무대 배율의 기존 기준 폭
-#define SPR_BYTES 9760   // 최대 압축 해제 크기, 캐시 행은 32바이트 정렬
+#define SPR_BYTES 9632   // 최대 압축 해제 크기, 캐시 행은 32바이트 정렬
 #define SPR_BUILTIN_HAIR 1   // 1이면 완성 그림, 0이면 분리 머리 부품을 실행 중 조립
 #define SPR_SETS 4   // 헤어 모양별 프레임 세트 (gpt_h0r, gpt_h1r, gpt_h2r, gpt_r0) — 선수 hair_style 로 고른다
 #define SPR_STAND_H 101.0f   // IDLE0 서 있는 키(텍셀)
@@ -109,12 +109,18 @@ enum {
     FR_SPIKE_ACCEL,
     FR_SPIKE_LAND,
     FR_CARRY0,
+    FR_CARRY0_CARRY1,
     FR_CARRY1,
+    FR_CARRY1_CARRY2,
     FR_CARRY2,
+    FR_CARRY2_CARRY3,
     FR_CARRY3,
     FR_CARRY4,
+    FR_CARRY4_CARRY5,
     FR_CARRY5,
+    FR_CARRY5_CARRY6,
     FR_CARRY6,
+    FR_CARRY6_CARRY7,
     FR_CARRY7,
     FR_WALK4,
     FR_WALK4_WALK5,

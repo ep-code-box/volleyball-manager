@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """8.5등신 원화(art/gpt_r0) 머리 모양 바꾸기 — 16동작 모음 시트를 ChatGPT 로 통째로 편집
+  extra 이름...  이미 만든 시트는 두고 그 프레임들만 다음 번호 시트로 덧붙임
   make           원화 110장 → art/hair/sheets_r0/g<번호>.png (4열×4행, 칸 256×384) + cells.json(칸마다 원래 자르기 위치)
   run S [G..]    스타일 S(0 단발 1 짧은 포니테일 2 똥머리)의 시트 요청 → art/hair/sheets_r0/out/g<G>_h<S>.png (있으면 건너뜀)
   split S        결과를 칸별로 잘라 원래 원화 크기·위치로 되돌림 → art/gpt_h<S>r/<프레임>.png
@@ -21,10 +22,11 @@ def bbox(im):
     ys, xs = np.nonzero(a)
     return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
 
-def make():
+def make(extra=None):
+    """extra: 이미 만든 시트는 그대로 두고 이 프레임들만 새 시트로 덧붙인다 (나중에 생긴 사이 그림)"""
     os.makedirs(D, exist_ok=True)
-    names = [f['name'] for f in json.load(open(os.path.join(ROOT, 'tools/sprite_layout.json')))['sets'][0]['frames']]
-    cells = []
+    names = extra or [f['name'] for f in json.load(open(os.path.join(ROOT, 'tools/sprite_layout.json')))['sets'][0]['frames']]
+    cells = json.load(open(f'{D}/cells.json')) if extra else []
     for g in range(0, len(names), C * R):
         sheet = Image.new('RGB', (CW * C, CH * R), 'white'); grp = []
         for k, n in enumerate(names[g:g + C * R]):
@@ -79,5 +81,6 @@ def split(s):
 if __name__ == '__main__':
     cmd = sys.argv[1]
     if cmd == 'make': make()
+    elif cmd == 'extra': make(sys.argv[2:])   # extra 프레임이름... → 다음 번호 시트로 덧붙임
     elif cmd == 'run': run(int(sys.argv[2]), [int(x) for x in sys.argv[3:]])
     elif cmd == 'split': split(int(sys.argv[2]))

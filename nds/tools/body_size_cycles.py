@@ -20,7 +20,7 @@ def height(n):
 def upper(n):
     r = d['raw'][n]
     return (r['torso'] + r['head'] * 2.5) / 2   # 머리는 몸통의 약 0.4 배라 비슷한 무게로
-GROUPS = [(r'IDLE\d', height), (r'READY\d', upper), (r'WALK\d(_WALK\d)?', height), (r'RUN\d(_RUN\d)?', upper), (r'SIDE\d', height), (r'CARRY\d', height)]
+GROUPS = [(r'IDLE\d', height), (r'READY\d', upper), (r'WALK\d(_WALK\d)?', height), (r'RUN\d(_RUN\d)?', upper), (r'SIDE\d', height), (r'CARRY\d(_CARRY\d)?', height)]
 for g, meas in GROUPS:
     names = sorted(n for n in d['raw'] if re.fullmatch(g, n) and n in s)
     if len(names) < 2: continue

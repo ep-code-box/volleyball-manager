@@ -218,19 +218,12 @@
             69,
             56
           ],
-          "anchor_x": 456.51,
+          "anchor_x": 432.28,
           "head_xy": [
-            577.52,
-            194.27
+            531.41,
+            193.92
           ],
-          "hand_mode": "forward",
-          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
-          "motion_cell": 1,
-          "hand_xy": [
-            742.98,
-            558.88
-          ],
-          "temp_copy_of": "WALK0"
+          "hand_mode": "forward"
         },
         {
           "name": "WALK1",
@@ -277,19 +270,12 @@
             54,
             58
           ],
-          "anchor_x": 405.61,
+          "anchor_x": 428.51,
           "head_xy": [
-            527.25,
-            199.76
+            548.99,
+            196.35
           ],
-          "hand_mode": "forward",
-          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
-          "motion_cell": 2,
-          "hand_xy": [
-            655.12,
-            638.17
-          ],
-          "temp_copy_of": "WALK1"
+          "hand_mode": "forward"
         },
         {
           "name": "PASS0",
@@ -1290,19 +1276,12 @@
             69,
             67
           ],
-          "anchor_x": 400.72,
+          "anchor_x": 347.5,
           "head_xy": [
-            537.25,
-            197.69
+            479.09,
+            185.21
           ],
-          "hand_mode": "forward",
-          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
-          "motion_cell": 3,
-          "hand_xy": [
-            541.08,
-            723.44
-          ],
-          "temp_copy_of": "WALK2"
+          "hand_mode": "forward"
         },
         {
           "name": "WALK3",
@@ -1890,6 +1869,33 @@
           "motion_cell": 1
         },
         {
+          "name": "CARRY0_CARRY1",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 407.56,
+          "head_xy": [
+            501.25,
+            176.49
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            624.82,
+            525.6
+          ]
+        },
+        {
           "name": "CARRY1",
           "box": [
             0,
@@ -1919,6 +1925,33 @@
           "motion_cell": 2
         },
         {
+          "name": "CARRY1_CARRY2",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 432.62,
+          "head_xy": [
+            502.54,
+            159.7
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            633.12,
+            513.13
+          ]
+        },
+        {
           "name": "CARRY2",
           "box": [
             0,
@@ -1946,6 +1979,33 @@
           "hand_mode": "forward",
           "motion_source": "art/incoming/carry_walk_20261128/hair0_carry8.png",
           "motion_cell": 3
+        },
+        {
+          "name": "CARRY2_CARRY3",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 390.99,
+          "head_xy": [
+            486.98,
+            157.15
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            615.44,
+            506.66
+          ]
         },
         {
           "name": "CARRY3",
@@ -2006,6 +2066,33 @@
           "motion_cell": 5
         },
         {
+          "name": "CARRY4_CARRY5",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 448.09,
+          "head_xy": [
+            533.05,
+            167.05
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            664.53,
+            510.68
+          ]
+        },
+        {
           "name": "CARRY5",
           "box": [
             0,
@@ -2035,6 +2122,33 @@
           "motion_cell": 6
         },
         {
+          "name": "CARRY5_CARRY6",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 430.92,
+          "head_xy": [
+            521.46,
+            161.58
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            655.28,
+            506.0
+          ]
+        },
+        {
           "name": "CARRY6",
           "box": [
             0,
@@ -2062,6 +2176,33 @@
           "hand_mode": "forward",
           "motion_source": "art/incoming/carry_walk_20261128/hair0_carry8.png",
           "motion_cell": 7
+        },
+        {
+          "name": "CARRY6_CARRY7",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 377.93,
+          "head_xy": [
+            491.91,
+            169.12
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            622.52,
+            512.28
+          ]
         },
         {
           "name": "CARRY7",
@@ -2137,19 +2278,12 @@
             48,
             20
           ],
-          "anchor_x": 502.14,
+          "anchor_x": 427.53,
           "head_xy": [
-            571.82,
-            192.96
+            516.95,
+            158.45
           ],
-          "hand_mode": "forward",
-          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
-          "motion_cell": 5,
-          "hand_xy": [
-            785.28,
-            537.38
-          ],
-          "temp_copy_of": "WALK4"
+          "hand_mode": "forward"
         },
         {
           "name": "WALK5",
@@ -2196,19 +2330,12 @@
             48,
             20
           ],
-          "anchor_x": 422.45,
+          "anchor_x": 414.29,
           "head_xy": [
-            558.48,
-            163.72
+            542.95,
+            161.1
           ],
-          "hand_mode": "forward",
-          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
-          "motion_cell": 6,
-          "hand_xy": [
-            700.51,
-            633.43
-          ],
-          "temp_copy_of": "WALK5"
+          "hand_mode": "forward"
         },
         {
           "name": "WALK6",
@@ -2255,19 +2382,12 @@
             48,
             20
           ],
-          "anchor_x": 397.11,
+          "anchor_x": 458.45,
           "head_xy": [
-            505.25,
-            164.38
+            607.8,
+            191.46
           ],
-          "hand_mode": "forward",
-          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
-          "motion_cell": 7,
-          "hand_xy": [
-            522.11,
-            701.99
-          ],
-          "temp_copy_of": "WALK6"
+          "hand_mode": "forward"
         },
         {
           "name": "WALK7",
@@ -2729,19 +2849,12 @@
             69,
             56
           ],
-          "anchor_x": 456.51,
+          "anchor_x": 432.28,
           "head_xy": [
-            577.52,
-            194.27
+            531.41,
+            193.92
           ],
-          "hand_mode": "forward",
-          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
-          "motion_cell": 1,
-          "hand_xy": [
-            742.98,
-            558.88
-          ],
-          "temp_copy_of": "WALK0"
+          "hand_mode": "forward"
         },
         {
           "name": "WALK1",
@@ -2788,19 +2901,12 @@
             54,
             58
           ],
-          "anchor_x": 405.61,
+          "anchor_x": 428.51,
           "head_xy": [
-            527.25,
-            199.76
+            548.99,
+            196.35
           ],
-          "hand_mode": "forward",
-          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
-          "motion_cell": 2,
-          "hand_xy": [
-            655.12,
-            638.17
-          ],
-          "temp_copy_of": "WALK1"
+          "hand_mode": "forward"
         },
         {
           "name": "PASS0",
@@ -3801,19 +3907,12 @@
             69,
             67
           ],
-          "anchor_x": 400.72,
+          "anchor_x": 347.5,
           "head_xy": [
-            537.25,
-            197.69
+            479.09,
+            185.21
           ],
-          "hand_mode": "forward",
-          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
-          "motion_cell": 3,
-          "hand_xy": [
-            541.08,
-            723.44
-          ],
-          "temp_copy_of": "WALK2"
+          "hand_mode": "forward"
         },
         {
           "name": "WALK3",
@@ -4401,6 +4500,33 @@
           "motion_cell": 1
         },
         {
+          "name": "CARRY0_CARRY1",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 407.56,
+          "head_xy": [
+            501.25,
+            176.49
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            624.82,
+            525.6
+          ]
+        },
+        {
           "name": "CARRY1",
           "box": [
             0,
@@ -4430,6 +4556,33 @@
           "motion_cell": 2
         },
         {
+          "name": "CARRY1_CARRY2",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 432.62,
+          "head_xy": [
+            502.54,
+            159.7
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            633.12,
+            513.13
+          ]
+        },
+        {
           "name": "CARRY2",
           "box": [
             0,
@@ -4457,6 +4610,33 @@
           "hand_mode": "forward",
           "motion_source": "art/incoming/carry_walk_20261128/hair0_carry8.png",
           "motion_cell": 3
+        },
+        {
+          "name": "CARRY2_CARRY3",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 390.99,
+          "head_xy": [
+            486.98,
+            157.15
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            615.44,
+            506.66
+          ]
         },
         {
           "name": "CARRY3",
@@ -4517,6 +4697,33 @@
           "motion_cell": 5
         },
         {
+          "name": "CARRY4_CARRY5",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 448.09,
+          "head_xy": [
+            533.05,
+            167.05
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            664.53,
+            510.68
+          ]
+        },
+        {
           "name": "CARRY5",
           "box": [
             0,
@@ -4546,6 +4753,33 @@
           "motion_cell": 6
         },
         {
+          "name": "CARRY5_CARRY6",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 430.92,
+          "head_xy": [
+            521.46,
+            161.58
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            655.28,
+            506.0
+          ]
+        },
+        {
           "name": "CARRY6",
           "box": [
             0,
@@ -4573,6 +4807,33 @@
           "hand_mode": "forward",
           "motion_source": "art/incoming/carry_walk_20261128/hair0_carry8.png",
           "motion_cell": 7
+        },
+        {
+          "name": "CARRY6_CARRY7",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 377.93,
+          "head_xy": [
+            491.91,
+            169.12
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            622.52,
+            512.28
+          ]
         },
         {
           "name": "CARRY7",
@@ -4648,19 +4909,12 @@
             48,
             20
           ],
-          "anchor_x": 502.14,
+          "anchor_x": 427.53,
           "head_xy": [
-            571.82,
-            192.96
+            516.95,
+            158.45
           ],
-          "hand_mode": "forward",
-          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
-          "motion_cell": 5,
-          "hand_xy": [
-            785.28,
-            537.38
-          ],
-          "temp_copy_of": "WALK4"
+          "hand_mode": "forward"
         },
         {
           "name": "WALK5",
@@ -4707,19 +4961,12 @@
             48,
             20
           ],
-          "anchor_x": 422.45,
+          "anchor_x": 414.29,
           "head_xy": [
-            558.48,
-            163.72
+            542.95,
+            161.1
           ],
-          "hand_mode": "forward",
-          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
-          "motion_cell": 6,
-          "hand_xy": [
-            700.51,
-            633.43
-          ],
-          "temp_copy_of": "WALK5"
+          "hand_mode": "forward"
         },
         {
           "name": "WALK6",
@@ -4766,19 +5013,12 @@
             48,
             20
           ],
-          "anchor_x": 397.11,
+          "anchor_x": 458.45,
           "head_xy": [
-            505.25,
-            164.38
+            607.8,
+            191.46
           ],
-          "hand_mode": "forward",
-          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
-          "motion_cell": 7,
-          "hand_xy": [
-            522.11,
-            701.99
-          ],
-          "temp_copy_of": "WALK6"
+          "hand_mode": "forward"
         },
         {
           "name": "WALK7",
@@ -5240,19 +5480,12 @@
             69,
             56
           ],
-          "anchor_x": 456.51,
+          "anchor_x": 432.28,
           "head_xy": [
-            577.52,
-            194.27
+            531.41,
+            193.92
           ],
-          "hand_mode": "forward",
-          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
-          "motion_cell": 1,
-          "hand_xy": [
-            742.98,
-            558.88
-          ],
-          "temp_copy_of": "WALK0"
+          "hand_mode": "forward"
         },
         {
           "name": "WALK1",
@@ -5299,19 +5532,12 @@
             54,
             58
           ],
-          "anchor_x": 405.61,
+          "anchor_x": 428.51,
           "head_xy": [
-            527.25,
-            199.76
+            548.99,
+            196.35
           ],
-          "hand_mode": "forward",
-          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
-          "motion_cell": 2,
-          "hand_xy": [
-            655.12,
-            638.17
-          ],
-          "temp_copy_of": "WALK1"
+          "hand_mode": "forward"
         },
         {
           "name": "PASS0",
@@ -6312,19 +6538,12 @@
             69,
             67
           ],
-          "anchor_x": 400.72,
+          "anchor_x": 347.5,
           "head_xy": [
-            537.25,
-            197.69
+            479.09,
+            185.21
           ],
-          "hand_mode": "forward",
-          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
-          "motion_cell": 3,
-          "hand_xy": [
-            541.08,
-            723.44
-          ],
-          "temp_copy_of": "WALK2"
+          "hand_mode": "forward"
         },
         {
           "name": "WALK3",
@@ -6912,6 +7131,33 @@
           "motion_cell": 1
         },
         {
+          "name": "CARRY0_CARRY1",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 407.56,
+          "head_xy": [
+            501.25,
+            176.49
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            624.82,
+            525.6
+          ]
+        },
+        {
           "name": "CARRY1",
           "box": [
             0,
@@ -6941,6 +7187,33 @@
           "motion_cell": 2
         },
         {
+          "name": "CARRY1_CARRY2",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 432.62,
+          "head_xy": [
+            502.54,
+            159.7
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            633.12,
+            513.13
+          ]
+        },
+        {
           "name": "CARRY2",
           "box": [
             0,
@@ -6968,6 +7241,33 @@
           "hand_mode": "forward",
           "motion_source": "art/incoming/carry_walk_20261128/hair0_carry8.png",
           "motion_cell": 3
+        },
+        {
+          "name": "CARRY2_CARRY3",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 390.99,
+          "head_xy": [
+            486.98,
+            157.15
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            615.44,
+            506.66
+          ]
         },
         {
           "name": "CARRY3",
@@ -7028,6 +7328,33 @@
           "motion_cell": 5
         },
         {
+          "name": "CARRY4_CARRY5",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 448.09,
+          "head_xy": [
+            533.05,
+            167.05
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            664.53,
+            510.68
+          ]
+        },
+        {
           "name": "CARRY5",
           "box": [
             0,
@@ -7057,6 +7384,33 @@
           "motion_cell": 6
         },
         {
+          "name": "CARRY5_CARRY6",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 430.92,
+          "head_xy": [
+            521.46,
+            161.58
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            655.28,
+            506.0
+          ]
+        },
+        {
           "name": "CARRY6",
           "box": [
             0,
@@ -7084,6 +7438,33 @@
           "hand_mode": "forward",
           "motion_source": "art/incoming/carry_walk_20261128/hair0_carry8.png",
           "motion_cell": 7
+        },
+        {
+          "name": "CARRY6_CARRY7",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 377.93,
+          "head_xy": [
+            491.91,
+            169.12
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            622.52,
+            512.28
+          ]
         },
         {
           "name": "CARRY7",
@@ -7159,19 +7540,12 @@
             48,
             20
           ],
-          "anchor_x": 502.14,
+          "anchor_x": 427.53,
           "head_xy": [
-            571.82,
-            192.96
+            516.95,
+            158.45
           ],
-          "hand_mode": "forward",
-          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
-          "motion_cell": 5,
-          "hand_xy": [
-            785.28,
-            537.38
-          ],
-          "temp_copy_of": "WALK4"
+          "hand_mode": "forward"
         },
         {
           "name": "WALK5",
@@ -7218,19 +7592,12 @@
             48,
             20
           ],
-          "anchor_x": 422.45,
+          "anchor_x": 414.29,
           "head_xy": [
-            558.48,
-            163.72
+            542.95,
+            161.1
           ],
-          "hand_mode": "forward",
-          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
-          "motion_cell": 6,
-          "hand_xy": [
-            700.51,
-            633.43
-          ],
-          "temp_copy_of": "WALK5"
+          "hand_mode": "forward"
         },
         {
           "name": "WALK6",
@@ -7277,19 +7644,12 @@
             48,
             20
           ],
-          "anchor_x": 397.11,
+          "anchor_x": 458.45,
           "head_xy": [
-            505.25,
-            164.38
+            607.8,
+            191.46
           ],
-          "hand_mode": "forward",
-          "motion_source": "art/incoming/walk8_20261128/hair0_walk8.png",
-          "motion_cell": 7,
-          "hand_xy": [
-            522.11,
-            701.99
-          ],
-          "temp_copy_of": "WALK6"
+          "hand_mode": "forward"
         },
         {
           "name": "WALK7",
@@ -9402,6 +9762,33 @@
           "motion_cell": 1
         },
         {
+          "name": "CARRY0_CARRY1",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 407.56,
+          "head_xy": [
+            501.25,
+            176.49
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            624.82,
+            525.6
+          ]
+        },
+        {
           "name": "CARRY1",
           "box": [
             0,
@@ -9431,6 +9818,33 @@
           "motion_cell": 2
         },
         {
+          "name": "CARRY1_CARRY2",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 432.62,
+          "head_xy": [
+            502.54,
+            159.7
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            633.12,
+            513.13
+          ]
+        },
+        {
           "name": "CARRY2",
           "box": [
             0,
@@ -9458,6 +9872,33 @@
           "hand_mode": "forward",
           "motion_source": "art/incoming/carry_walk_20261128/hair0_carry8.png",
           "motion_cell": 3
+        },
+        {
+          "name": "CARRY2_CARRY3",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 390.99,
+          "head_xy": [
+            486.98,
+            157.15
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            615.44,
+            506.66
+          ]
         },
         {
           "name": "CARRY3",
@@ -9518,6 +9959,33 @@
           "motion_cell": 5
         },
         {
+          "name": "CARRY4_CARRY5",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 448.09,
+          "head_xy": [
+            533.05,
+            167.05
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            664.53,
+            510.68
+          ]
+        },
+        {
           "name": "CARRY5",
           "box": [
             0,
@@ -9547,6 +10015,33 @@
           "motion_cell": 6
         },
         {
+          "name": "CARRY5_CARRY6",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 430.92,
+          "head_xy": [
+            521.46,
+            161.58
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            655.28,
+            506.0
+          ]
+        },
+        {
           "name": "CARRY6",
           "box": [
             0,
@@ -9574,6 +10069,33 @@
           "hand_mode": "forward",
           "motion_source": "art/incoming/carry_walk_20261128/hair0_carry8.png",
           "motion_cell": 7
+        },
+        {
+          "name": "CARRY6_CARRY7",
+          "box": [
+            0,
+            0,
+            96,
+            112
+          ],
+          "meta": [
+            48,
+            20,
+            0,
+            48,
+            48,
+            20
+          ],
+          "anchor_x": 377.93,
+          "head_xy": [
+            491.91,
+            169.12
+          ],
+          "hand_mode": "forward",
+          "hand_xy": [
+            622.52,
+            512.28
+          ]
         },
         {
           "name": "CARRY7",
