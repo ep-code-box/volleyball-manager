@@ -142,6 +142,7 @@ static bool cut_on = true;
 static int bi;
 static float bt;
 static V3 ball, ball_from, bounce_from, bounce_to;
+static V3 ball_vraw;   // 바로 앞 프레임의 실제 공 속도 (득점 뒤 튐 계산용)
 static float ball_ang, ball_spin, ball_axis=0.5f;   // 공 표면 회전 각도·속도·화면상 회전축
 // 공 찌그러짐: 맞는 순간(또는 바닥에 닿는 순간) 진행 방향으로 납작 → 스프링처럼 출렁이며 복원
 static float ball_sq_t = 9, ball_sq_amp, ball_sq_c = 1, ball_sq_s;   // 지난 시간·세기·방향(cos, sin) — 시작할 때 한 번만 계산
@@ -710,7 +711,13 @@ static bool hl_ok(const Beat *b) {
 }
 
 
+// 하이라이트 컷은 접촉 순간이 아니라 공이 날아가는 걸 조금 보여 준 뒤에 (2026-12-07 사용자: 공을 좀 더 보여 주고 넘어가야지)
+#define CUT_DELAY 0.45f
+static float cut_wait;
+static int cut_w_kind, cut_w_team, cut_w_pi, cut_ret = PH_PLAY;
 static void start_cut(int kind, int team, int pi) {
+    cut_wait = 0;
+    cut_ret = phase == PH_AFTER ? PH_AFTER : PH_PLAY;   // 기다리는 사이 득점이 나면 컷 뒤 득점 장면으로
     cut_kind = kind; cut_team = team; cut_pi = pi; cut_t = 0;
     cutv = kind == HL_SPIKE || kind == HL_ACE ? &CUTV_SPIKE : (kind == HL_BLOCK ? &CUTV_BLOCK : (kind == HL_DIG ? &CUTV_DIG : NULL));
     cut_video = cutv != NULL;
@@ -873,7 +880,7 @@ static void start_beat(int i) {
         shake_amt = 2.5f;
     }
     if (b->kind == BK_BLOCK) shake_amt = 2.0f;   // 집중선·히트스톱 같은 만화 효과는 컷신에서만
-    if (b->hl && cut_on && hl_ok(b)) { since_hl = 0; start_cut(b->hl, b->team, b->pi); }
+    if (b->hl && cut_on && hl_ok(b)) { since_hl = 0; cut_wait = CUT_DELAY; cut_w_kind = b->hl; cut_w_team = b->team; cut_w_pi = b->pi; }
 }
 
 static void to_decide(void) {
@@ -981,7 +988,7 @@ static void finish_rally(void) {
     bounce_from = v3(ball.x, 0, ball.z);
     bounce_to = v3(ball.x + dir.x / l * 2.2f, 0, ball.z + dir.z / l * 2.2f);
     int w = R.winner;
-    if (cut_on && replay_frames && replay_count >= 24 && (replay_points++ % 4 == 0)) {
+    if (cut_on && cut_wait <= 0 && replay_frames && replay_count >= 24 && (replay_points++ % 4 == 0)) {   // 컷이 걸려 있으면 리플레이는 건너뜀
         replay_team = -1; replay_player = -1;
         for (int i=R.nbeats-1;i>=0;i--) {
             Beat *b=&R.beats[i];
@@ -1066,6 +1073,7 @@ void view_skip_set(void) {
     if (phase == PH_END) return;
     if (phase == PH_AFTER && pending_has && pending.set_end) { after_done(); return; }
     timeout_team = -1;
+    cut_wait = 0;
     if (phase == PH_DECIDE) { decision_has = false; nbanner = 0; ui_hide_decision(); }
     if (phase == PH_CUT) ui_hide_card();
     if (phase == PH_SETUP || phase == PH_PLAY || phase == PH_CUT) {
@@ -1391,7 +1399,7 @@ void view_update(float rdt) {
     if (phase == PH_CUT) {
         cut_t += rdt;
         float len = cut_video ? (float)cutv->n / CUT_FPS : CUT_DUR;
-        if (cut_t >= len) { phase = PH_PLAY; ui_hide_card(); if (cut_video) { cut_video = false; crowd_force = true; } }
+        if (cut_t >= len) { phase = cut_ret; ui_hide_card(); if (cut_video) { cut_video = false; crowd_force = true; } }
         return;
     }
     if (phase == PH_END || phase == PH_DECIDE) {
@@ -1403,6 +1411,10 @@ void view_update(float rdt) {
     float dt = rdt * speed;
     phase_t += dt;
     ball_sq_t += dt;
+    if (cut_wait > 0) {
+        if (phase != PH_PLAY && phase != PH_AFTER) cut_wait = 0;
+        else if ((cut_wait -= dt) <= 0) { start_cut(cut_w_kind, cut_w_team, cut_w_pi); return; }
+    }
     // 배속에서도 스프링·이동이 터지지 않게 1/15초 이하로 나눠서 (1/30초로 나누면 프레임이 한 번 밀린 2배속에서
     // 갱신이 두 배가 되고 → 또 밀리는 악순환으로 30fps에 갇혔다)
     { int n = (int)(dt / 0.07f) + 1; for (int k = 0; k < n; k++) update_players(dt / n); }
@@ -1410,36 +1422,48 @@ void view_update(float rdt) {
     case PH_SETUP: update_setup(dt); break;
     case PH_PLAY: update_play(dt); break;
     case PH_AFTER: {
-        // 바닥에 떨어진 공: 떨어지던 실제 속도로 튀고(반발계수 세로 0.6·가로 0.75) 굴러서 멈춘다. 닿을 때마다 납작
+        // 바닥에 떨어진 공 (2026-12-07 다시 씀: 첫 튐이 약하고 1.6초 만에 딱 멈추고 회전이 따로 놀았다)
+        //  · 닿는 순간 속도는 부드럽게 만든 ball_v 가 아니라 바로 앞 프레임의 실제 속도
+        //  · 튈 때: 세로 반발 0.68, 가로는 바닥 마찰로 0.85 — 그 순간 회전도 굴러가는 속도에 맞춰진다
+        //  · 구를 때: 굴림 저항이 작아 한참 굴러간다(게임 중력 21 기준 0.7m/s²), 회전 = 속도 / 반지름
         static V3 bp, bv;
         if (phase_t <= dt + 0.0001f) {
-            bp = ball; bv = ball_v;
+            bp = ball; bv = ball_vraw;
             float h = sqrtf(bv.x * bv.x + bv.z * bv.z);
-            if (h < 0.5f) { bv.x = (bounce_to.x - bounce_from.x) * 1.6f; bv.z = (bounce_to.z - bounce_from.z) * 1.6f; }
-            else if (h > 7) { bv.x *= 7 / h; bv.z *= 7 / h; }           // 화면 밖으로 날아가지 않게
-            if (bp.y <= 0.02f) { bp.y = 0; bv.y = 0.6f * absf(bv.y); bv.x *= 0.75f; bv.z *= 0.75f; }
+            if (h < 0.5f) { bv.x = (bounce_to.x - bounce_from.x) * 0.8f; bv.z = (bounce_to.z - bounce_from.z) * 0.8f; }
+            else if (h > 9) { bv.x *= 9 / h; bv.z *= 9 / h; }
+            if (bv.y > -1.0f && bp.y <= 0.05f) bv.y = -absf(bv.y) - 4.0f;   // 이미 바닥이면 떨어지던 걸로
         }
+        bool ground = false;
         for (int n = 0; n < 4; n++) {
             float h = dt / 4;
             bv.y -= G_EFF * h;
-            bv.x -= bv.x * 0.3f * h; bv.z -= bv.z * 0.3f * h;
+            bv.x -= bv.x * 0.12f * h; bv.z -= bv.z * 0.12f * h;   // 공기 저항
             bp = v3(bp.x + bv.x * h, bp.y + bv.y * h, bp.z + bv.z * h);
             if (bp.y < 0) {
-                bp.y = 0;
-                if (bv.y < -1.2f) {   // 튐: 세기에 비례해 납작
-                    ball_squash(clampf(-bv.y / 25, 0.08f, 0.28f), 1.5707963f);
-                    bv.y = -0.6f * bv.y; bv.x *= 0.75f; bv.z *= 0.75f;
-                } else {              // 구름: 굴림 마찰로 감속
+                bp.y = 0; ground = true;
+                if (bv.y < -1.5f) {   // 튐: 세기에 비례해 납작
+                    ball_squash(clampf(-bv.y / 22, 0.08f, 0.3f), 1.5707963f);
+                    bv.y = -0.68f * bv.y; bv.x *= 0.85f; bv.z *= 0.85f;
+                } else {              // 구름
                     bv.y = 0;
-                    float sp = sqrtf(bv.x * bv.x + bv.z * bv.z), dec = 2.5f * h;
+                    float sp = sqrtf(bv.x * bv.x + bv.z * bv.z), dec = 0.7f * h;
                     float f = sp > dec ? (sp - dec) / sp : 0;
                     bv.x *= f; bv.z *= f;
                 }
             }
         }
         ball = bp;
-        ball_spin *= expf(-2.5f * dt);
-        ball_ang += ball_spin * dt * 0.6f;
+        {   // 회전: 바닥에 닿아 있으면 굴러가는 속도에 맞추고, 공중에선 그대로 (공기 중 감쇠는 아주 작게)
+            float sp = sqrtf(bv.x * bv.x + bv.z * bv.z);
+            if (ground) ball_spin = sp / 0.105f;
+            else ball_spin *= expf(-0.3f * dt);
+            if (sp > 0.05f) {   // 화면에서 굴러가는 방향에 수직인 축
+                V2 a = p2(bp), c = p2(v3(bp.x + bv.x * 0.1f, bp.y, bp.z + bv.z * 0.1f));
+                if (absf(c.x - a.x) + absf(c.y - a.y) > 0.01f) ball_axis = atan2f(c.y - a.y, c.x - a.x) + 1.5707963f;
+            }
+            ball_ang += ball_spin * dt;
+        }
         after_react();
         if (phase_t >= 1.35f && phase_t - dt < 1.35f) after_gather();
         if (phase_t >= 1.35f)
@@ -1470,6 +1494,7 @@ void view_update(float rdt) {
     // ── 중계 카메라 연출
     V3 bv = dt > 0.0001f ? v3((ball.x - ball_prev.x) / dt, (ball.y - ball_prev.y) / dt, (ball.z - ball_prev.z) / dt) : v3(0, 0, 0);
     ball_v = v3_lerp(ball_v, bv, 0.4f);
+    ball_vraw = bv;
     ball_prev = ball;
     V3 bl = v3(ball.x + clampf(ball_v.x * 0.12f, -1.2f, 1.2f), ball.y, ball.z + clampf(ball_v.z * 0.12f, -1.0f, 1.0f));   // 공이 갈 곳
     V3 ft = v3(0, 0.6f, 4.5f);
