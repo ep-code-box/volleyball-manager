@@ -810,7 +810,7 @@ static void start_beat(int i) {
             for (int k = 0; k < nb->nblk; k++) {
                 int bt_ = nb->blk_team, bp_ = nb->blk[k];
                 if (!ps[bt_][bp_].on) continue;
-                float bx = side(bt_) == 0 ? -0.6f : 0.6f;   // 블로킹 점프 자리: 손만 네트 위로
+                float bx = side(bt_) == 0 ? -0.85f : 0.85f;   // 블로킹 점프 자리: 손만 네트 위로 (0.6m 는 커진 그림이 네트에 달라붙어 보였다, 2026-12-06)
                 float bz = clampf(b->to.z + (k - (nb->nblk - 1) * 0.5f) * 0.8f, 0.3f, 8.7f);
                 run_to(bt_, bp_, v3(bx, 0, bz), b->dur * 0.9f);
                 ps[bt_][bp_].jd = maxf(0, b->dur - 0.22f);
