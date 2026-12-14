@@ -15,6 +15,7 @@ PC 판: `native/`(libnds 대역 `shim/nds.h`, 소프트웨어 3D `r3d_host.c`, �
 ## 먼저 읽을 문서 (한 가지 사실은 한 문서에만 — 겹치면 아래 표의 담당 문서가 기준)
 | 문서 | 맡는 것 |
 |---|---|
+| `docs/ROADMAP.md` | **버전별 주제와 순서** (0.3 동작 → 0.4 UI·UX → … → 1.0). 지금 버전 계획은 `docs/PLAN_v0.x.0.md` |
 | `docs/GAME_DESIGN.md` | 게임 방향, 루프, 스토리 모드 설계 |
 | `docs/STORY_SPEC.md` | 스토리 대본 문법·화면 한계·이름 규칙·데이터 규격 |
 | `docs/POSE_CATALOG.md` | 엔진이 부르는 자세 × 방향 목록 |

@@ -49,3 +49,20 @@ rows.sort(key=lambda r: -r[4])
 print(f'자세 차이 {LIM:.0f}° 넘는 곳 (큰 순)')
 for nm, a, b, dt, d, part in rows:
     if d >= LIM: print(f'{nm:16s} {a:>13s} → {b:<13s} {d:5.0f}° ({part})' + (f'  {dt:.2f}초  {d/dt:5.0f}°/초' if dt > 0 else ''))
+
+# v0.3 4단계 (PLAN 축 C2·A-4): 사이 그림 작업 목록. 같은 두 프레임 쌍은 여러 동작 표가 같이 쓰므로 쌍 단위로 묶는다.
+# 사이 그림 수 = 자세 차이를 STEP 도 이하로 나누는 데 필요한 장수. 한 그림이 0.1초 넘게 머물다 45° 넘게 바뀌면 "끊김"
+STEP = 35.0
+pairs = {}
+for nm, a, b, dt, d, part in rows:
+    if dt <= 0 or d < LIM: continue
+    p = pairs.setdefault((a, b), {'d': d, 'part': part, 'dt': [], 'tables': []})
+    p['dt'].append(dt); p['tables'].append(nm)
+print(f'\n사이 그림 작업 목록 (자세 차이 {LIM:.0f}° 이상, 한 장당 {STEP:.0f}° 이하로)')
+need = 0
+for (a, b), p in sorted(pairs.items(), key=lambda kv: -kv[1]['d']):
+    n = max(1, math.ceil(p['d'] / STEP) - 1); need += n
+    hold = max(p['dt'])
+    tag = '끊김' if hold > 0.1 else ''
+    print(f'{a:>13s} → {b:<13s} {p["d"]:4.0f}° ({p["part"]})  사이 {n}장  최대 머묾 {hold:.2f}초 {tag:2s}  {", ".join(sorted(set(p["tables"])))}')
+print(f'합계: 쌍 {len(pairs)}개, 사이 그림 {need}장 (머리 1세트 기준)')
