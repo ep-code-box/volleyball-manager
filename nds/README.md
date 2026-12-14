@@ -4,7 +4,8 @@
 
 ```bash
 cd /Users/lastep/Code/volleyball-manager/nds
-make            # spike_manager.nds
+make            # spike_manager.nds (선수 그림은 롬 파일 시스템 nitrofs/spr_lz.bin 에서 읽음, 자동 생성)
+make SPR_IN_RAM=1   # 롬 파일 시스템을 못 여는 실행기용: 선수 그림을 실행 메모리에 (+0.88MB). 바꿀 땐 make clean 먼저
 make font       # 소스에 새 한글을 쓰면 폰트 데이터 재생성 후 make
 ```
 

@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "engine.h"
+#include "strutil.h"
 
 #define NET_H 2.24f
 
@@ -218,7 +219,7 @@ static void mark_hl(Match *m, Beat *b, int kind, float prio) {
 
 static void end_rally(Match *m, int w, const char *summary) {
     m->cur->winner = w;
-    snprintf(m->cur->summary, sizeof(m->cur->summary), "%s", summary);
+    str_put(m->cur->summary, sizeof(m->cur->summary), summary);
 }
 
 // 리시브·디그 품질 0(엉망) ~ 1(세터 머리 위로 정확히). 예전엔 3단계(나쁨·보통·좋음)뿐이라 같은 단계 안에서는 토스 위치·품질이 같았다

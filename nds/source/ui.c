@@ -11,6 +11,7 @@
 #include "ui_skin.h"
 #include "view.h"
 #include "story.h"
+#include "strutil.h"
 
 #define LOG_N 40
 static char logs[LOG_N][110];
@@ -39,7 +40,7 @@ void ui_clear_log(void) { nlog = 0; }
 void ui_log(const char *s) {
     dirty = true;
     if (nlog == LOG_N) { memmove(logs[0], logs[1], sizeof(logs[0]) * (LOG_N - 1)); nlog--; }
-    snprintf(logs[nlog++], sizeof(logs[0]), "%s", s);
+    str_put(logs[nlog++], sizeof(logs[0]), s);
 }
 
 void ui_show_decision(const Decision *d) { dec = *d; dec_on = true; dec_sel = 0; dec_t = 0; card_team = -1; dirty = true; }
@@ -47,7 +48,7 @@ void ui_hide_decision(void) { dec_on = false; dirty = true; }
 void ui_show_card(int team, int pi) { card_team = team; card_pi = pi; dirty = true; }
 void ui_hide_card(void) { card_team = -1; dirty = true; }
 
-static void set_toast(const char *s) { snprintf(toast, sizeof(toast), "%s", s); toast_t = 90; }
+static void set_toast(const char *s) { str_put(toast, sizeof(toast), s); toast_t = 90; }
 
 // ─────────────────────────────── 버튼 막대
 
@@ -292,7 +293,7 @@ static void board_move(int dx, int dy) {
 static void board_click(int kind, int val) {
     int h = M.human, o = 1 - h;
     Coach *co = &M.teams[h].coach;
-    char buf[96];
+    char buf[112];   // " ▶ 작전판 · " + 토스트(80) 가 들어가게
     switch (kind) {
     case RG_ZONE:
         if (M.plan_zone[h] == val) M.plan_zone[h] = -1;

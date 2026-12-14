@@ -9,6 +9,7 @@
 #include "view.h"
 #include "story.h"
 #include "game.h"
+#include "spr_store.h"
 
 static uint8_t buf_hud[256 * 192], buf_crowd[256 * 192], buf_sub[256 * 192];
 static volatile uint32_t vblanks;
@@ -26,6 +27,13 @@ int main(void) {
     bgSetPriority(bg3, 3);
     REG_BG0CNT = BG_PRIORITY(1);                                 // 3D 레이어
     int sbg = bgInitSub(3, BgType_Bmp8, BgSize_B8_256x256, 0, 0);
+
+    // 선수 그림은 롬 파일 시스템에서 읽는다 (spr_store.c). 못 열면 경기 화면이 비므로 이유를 띄우고 멈춘다
+    if (!spr_store_init()) {
+        consoleDemoInit();
+        printf("Spike Manager\n\nsprite data load failed:\n%s\n\nPlease run with a launcher\nthat passes argv (TWiLight,\nnds-bootstrap) or use the\nSPR_IN_RAM build.", spr_store_error());
+        while (1) swiWaitForVBlank();
+    }
 
     game_init((uint32_t)time(NULL) ^ 0x5EED);
 

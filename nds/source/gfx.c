@@ -13,7 +13,9 @@ extern uint16_t host_pal_sub[256];
 static uint16_t rgb(uint32_t hex) { return RGB15C((hex >> 16) & 255, (hex >> 8) & 255, hex & 255); }
 static uint16_t rgb3(const uint8_t c[3], float k) {
     int r = (int)(c[0] * k), g = (int)(c[1] * k), b = (int)(c[2] * k);
-    if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
+    if (r > 255) r = 255;
+    if (g > 255) g = 255;
+    if (b > 255) b = 255;
     return RGB15C(r, g, b);
 }
 

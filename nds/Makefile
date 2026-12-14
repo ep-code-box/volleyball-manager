@@ -1,5 +1,6 @@
 # Spike Manager (가제) — NDS 빌드 (BlocksDS)
-#   make        → spike_manager.nds
+#   make        → spike_manager.nds (선수 그림은 롬 파일 시스템 nitrofs/spr_lz.bin 에서 읽는다)
+#   make SPR_IN_RAM=1 → 예전처럼 선수 그림을 실행 메모리에 올린 롬 (롬 파일 시스템을 못 여는 실행기용)
 #   make font   → 소스에 쓰인 글자로 한글 폰트 데이터 재생성
 #   make story  → story/*.txt 대본을 C 데이터로 바꾸고 폰트도 다시 만든다
 
@@ -13,7 +14,20 @@ GAME_AUTHOR	:= prototype
 SOURCEDIRS	:= source
 LIBS		:= -lnds9 -lm
 
+# v0.3 2단계 (docs/PLAN_v0.3.0.md 축 B): 선수 그림 0.94MB 를 실행 메모리 밖으로
+ifeq ($(SPR_IN_RAM),1)
+DEFINES		:= -DSPR_IN_RAM
+else
+NITROFSDIR	:= nitrofs
+endif
+
 include $(BLOCKSDS)/sys/default_makefiles/rom_arm9/Makefile
+
+ifneq ($(SPR_IN_RAM),1)
+$(ROM): nitrofs/spr_lz.bin
+endif
+nitrofs/spr_lz.bin: source/sprite_data.c tools/mksprite_bin.py
+	python3 tools/mksprite_bin.py
 
 .PHONY: font story
 font:

@@ -4,6 +4,8 @@
 #include <string.h>
 #include "r3d.h"
 #include "sprite_data.h"
+#include "spr_store.h"
+#include "strutil.h"
 #include "ui.h"
 #include "view.h"
 #include "portrait.h"
@@ -28,6 +30,15 @@
 #define WALK_MAX 3.0f     // 이 속력 아래는 걷기 프레임
 #define JUMP_DUR 0.62f
 #define JUMP_H 0.85f
+// v0.3 코드 연출 (docs/PLAN_v0.3.0.md 축 A): 그림 없이 사각형 네 꼭짓점만 바꿔 몸을 기울이고 누르고 늘인다.
+// 과하면 만화 같아지므로 세기는 이 상수들로만 조절한다
+#define LEAN_K 0.0065f    // 가속도(m/s²) → 기울기(키 대비 머리 쪽 밀림 비율)
+#define LEAN_MAX 0.13f    // 최대 기울기 (키의 13% ≈ 7.5°)
+#define SQ_PRE 0.07f      // 도약 직전 눌림
+#define SQ_UP 0.06f       // 떠오를 때 늘어남
+#define SQ_LAND 0.10f     // 착지 눌림 (점프 높이 0.85m 기준)
+// 점프 높이 곡선: 실제 체공과 같은 포물선 (예전 사인 곡선). 접촉 시각 계산·그리기·리플레이가 모두 이 함수를 쓴다
+static inline float jump_curve(float u) { return u <= 0 || u >= 1 ? 0 : 4.0f * u * (1.0f - u); }
 #define CUT_DUR 2.1f
 #define T_IMP 1.2f
 #define ARENA_OFF 60.0f   // 경기 관중석 배경을 캔버스에서 내려 그리는 양 (view_cam 과 mkbg.py ARENA_SHIFT 가 함께 맞춘다)
@@ -52,6 +63,9 @@ typedef struct {
     uint8_t gait_kind; // 0 걷기, 1 조깅, 2 달리기. 속도 경계에서 그림이 반복 교체되지 않게 유지
     bool gait_away;    // 이동의 좌우 방향도 작은 속도 흔들림만으로 뒤집지 않는다
     float wpx;         // 그리는 폭 (정수 픽셀, 0.6픽셀 넘게 바뀔 때만 갱신 — draw_player)
+    float lean, lean_w, pvx;   // 가감속 기울기 (스프링): 기울기·그 속도·지난 프레임 vx
+    float land_t;      // 착지 뒤 지난 시간 (착지 눌림), 9 = 없음
+    float land_k;      // 이번 착지 눌림 세기 (점프 높이 비례)
     bool toucher;      // 이 동작으로 실제로 공을 만진다 (못 받는 공에 날리는 다이빙은 false)
     float need_max;    // 계측: 이번 접촉까지 맞추느라 낸 가장 빠른 속력
     V3 ap;             // 득점 뒤(PH_AFTER) 서 있을 자리: 처음엔 공이 떨어진 순간의 자리, 이긴 팀은 모이는 자리
@@ -59,7 +73,7 @@ typedef struct {
 } PState;
 
 // 선수마다 다른 쿠세: 이름에서 정해지는 버릇 + 능력치(스피드)에서 정해지는 달리기 속력
-typedef struct { float run, bob_hz, bob_amp, pause, sway; } Quirk;
+typedef struct { float run, bob_hz, bob_amp, pause, sway, jump, lean, bounce, cheer2, cheer_jump, sad; } Quirk;
 static Quirk quirk_of(const Player *p) {
     uint32_t h = 2166136261u;
     for (const char *c = p->name; *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
@@ -69,6 +83,16 @@ static Quirk quirk_of(const Player *p) {
     q.bob_amp = 0.6f + ((h >> 4) & 15) * 0.05f;
     q.pause = ((h >> 8) & 3) * 0.12f;                            // 서브 전에 공을 쥐고 잠깐 멈추는 시간
     q.sway = ((h >> 10) & 7) * 0.12f - 0.4f;                     // 몸 흔들림 위상 차
+    // v0.3 선수별 동작 변주 (PLAN 축 D-1): 공에 맞추지 않는 점프(블로킹·환호)는 점프력대로,
+    // 가감속 기울기는 사람마다 0.8~1.2배 (공에 맞추는 점프는 공 높이가 정하므로 그대로)
+    q.jump = clampf(0.85f + p->a[A_JUMP] * 0.0027f, 0.92f, 1.12f);   // 점프 40 → 0.96, 70 → 1.04, 95 → 1.11
+    q.lean = 0.8f + ((h >> 13) & 7) * (0.4f / 7);
+    // 서브 전 공 튕기기 박자 (횟수는 엔진의 서브 루틴 데이터): 한 번에 0.36~0.48초
+    q.bounce = 0.36f + ((h >> 16) & 7) * (0.12f / 7);
+    // 득점 뒤 반응 성향: 환호 두 종류 중 어느 쪽을 자주 하나, 환호하며 뛰는가, 실점에 실망을 드러내는가(침착성 낮을수록)
+    q.cheer2 = 0.2f + ((h >> 19) & 3) * 0.2f;                                  // 0.2~0.8
+    q.cheer_jump = 0.25f + ((h >> 21) & 3) * 0.2f;                             // 0.25~0.85
+    q.sad = clampf(0.75f + (60 - p->a[A_COMPOSURE]) * 0.008f, 0.35f, 0.95f);   // 침착성 60 → 0.75
     return q;
 }
 
@@ -153,7 +177,7 @@ static float sq_wave[8];
 static V2 trail[6];     // 화면 좌표 자취 (속도 방향 계산용)
 static V3 trail_w[6];   // 월드 좌표 자취 — 잔상은 이걸 지금 카메라로 투영해서 그린다 (카메라가 움직여도 공 뒤에 붙는다)
 static int ntrail;
-static char caption[96];
+static char caption[128];   // 자막을 만드는 버퍼(120)보다 커야 한글이 중간에서 안 잘린다
 static int caption_team = -1;
 static bool caption_gold;
 static float caption_t = 99, cheer;
@@ -305,7 +329,7 @@ static V3 arc(V3 a, V3 c, float peak, float t) {
 }
 
 static void caption_set(const char *s, int team) {
-    snprintf(caption, sizeof(caption), "%s", s);
+    str_put(caption, sizeof(caption), s);
     caption_team = team;
     caption_t = 0;
     caption_gold = false;
@@ -372,6 +396,7 @@ static void prepare_rally(bool teleport) {
             st->home = homes[pi];
             st->run = false;
             st->jt = -1; st->jd = -1; st->jh = JUMP_H;
+            st->lean = st->lean_w = 0; st->pvx = st->vx; st->land_t = 9;
         }
     }
     PState *srv = &ps[s][R.server];
@@ -805,7 +830,7 @@ static void start_beat(int i) {
             // 화면의 공은 실제 손 높이로 들어온다 (점프 높이 한계·자세마다 다른 손 높이 보정)
             float cdx;
             const SprFrame *cf = contact_fr(nb->team, npl, an, fc, &cdx);
-            if (jump > 0) jump *= sinf(0.34f / JUMP_DUR * 3.14159f);
+            if (jump > 0) jump *= jump_curve(0.34f / JUMP_DUR);
             b->to = hand_world(npl, np->to, jump, cf, cdx);
             anim(nb->team, nb->pi, an, b->dur);
             np->facing = fc;
@@ -828,7 +853,7 @@ static void start_beat(int i) {
                 float bz = clampf(b->to.z + (k - (nb->nblk - 1) * 0.5f) * 0.8f, 0.3f, 8.7f);
                 run_to(bt_, bp_, v3(bx, 0, bz), b->dur * 0.9f);
                 ps[bt_][bp_].jd = maxf(0, b->dur - 0.22f);
-                ps[bt_][bp_].jh = JUMP_H;
+                ps[bt_][bp_].jh = JUMP_H * quirk_of(&M.teams[bt_].roster[bp_]).jump;
                 anim(bt_, bp_, randf() < 0.2f ? AN_SOFTBLOCK : AN_BLOCK, b->dur + 0.09f);
             }
         }
@@ -964,8 +989,9 @@ static void after_react(void) {
             PState *st = &ps[t][pi];
             if (!st->on || st->leaving || st->react || st->an != AN_NONE || st->jt >= 0 || st->jd > -0.5f) continue;
             st->react = 1;
-            if (t == after_w) { anim(t, pi, randf() < 0.5f ? AN_CHEER : AN_CHEER2, randf() * 0.15f); if (randf() < 0.5f) { st->jd = 0.05f; st->jh = 0.45f; } }
-            else if (randf() < 0.75f) anim(t, pi, AN_SAD, randf() * 0.2f);
+            Quirk qk = quirk_of(&M.teams[t].roster[pi]);   // 반응은 선수 성향대로 (PLAN 축 D-2)
+            if (t == after_w) { anim(t, pi, randf() < qk.cheer2 ? AN_CHEER2 : AN_CHEER, randf() * 0.15f); if (randf() < qk.cheer_jump) { st->jd = 0.05f; st->jh = 0.45f * qk.jump; } }
+            else if (randf() < qk.sad) anim(t, pi, AN_SAD, randf() * 0.2f);
         }
 }
 // 이긴 팀이 가운데로 모인다: 각자 지금 있는 방향 쪽 둘레 자리로 (서로 가로지르지 않게)
@@ -1112,7 +1138,8 @@ static void update_players(float dt) {
             PState *st = &ps[t][pi];
             if (!st->on) continue;
             if (st->jd > -0.5f) { st->jd -= dt; if (st->jd <= 0) { st->jt = 0; st->jd = -1; } }
-            if (st->jt >= 0) { st->jt += dt; if (st->jt >= JUMP_DUR) st->jt = -1; }
+            if (st->jt >= 0) { st->jt += dt; if (st->jt >= JUMP_DUR) { st->jt = -1; st->land_t = 0; st->land_k = clampf(st->jh / JUMP_H, 0.4f, 1.3f); } }
+            else if (st->land_t < 9) st->land_t += dt;
             if (st->an) {
                 st->at += dt;
                 if (st->at > ADEF[st->an].end) st->an = AN_NONE;
@@ -1188,6 +1215,17 @@ static void update_players(float dt) {
             float mx = st->pos.x - before.x, mz = st->pos.z - before.z;
             if (dt > 0) { st->vx = lerpf(st->vx, mx / dt, 0.3f); st->vz = lerpf(st->vz, mz / dt, 0.3f); }
             st->dist += sqrtf(mx * mx + mz * mz);
+            // 가감속 기울기: 화면 가로(x) 가속도 쪽으로 머리가 기운다 (출발 = 앞으로, 급정지 = 뒤로).
+            // 공 접촉 앞뒤 0.05~0.2초와 공중에서는 풀어 손 위치(접촉 계산은 기울지 않은 그림 기준)를 지킨다
+            if (dt > 0) {
+                float ax = (st->vx - st->pvx) / dt;
+                float tgt = clampf(ax * LEAN_K * quirk_of(&M.teams[t].roster[pi]).lean, -LEAN_MAX, LEAN_MAX);
+                if (st->an) tgt *= clampf((absf(st->at) - 0.05f) / 0.15f, 0, 1);
+                if (st->jt >= 0 || diving_anim(st->an)) tgt = 0;
+                st->lean_w += ((tgt - st->lean) * 120.0f - st->lean_w * 14.0f) * dt;
+                st->lean = clampf(st->lean + st->lean_w * dt, -LEAN_MAX, LEAN_MAX);
+            }
+            st->pvx = st->vx;
             // 포니테일: 달리면 뒤로 날리고, 점프 올라갈 땐 처지고 내려올 땐 떠오른다, 서 있으면 살랑
             float facing = side(t) == 0 ? 1.0f : -1.0f;
             float run_v = st->vx * facing;
@@ -1206,7 +1244,6 @@ static void update_setup(float dt) {
     // 드리블 공은 스프라이트의 실제 손 위치에서 바닥까지 오르내린다
     const Player *svp = &M.teams[s].roster[R.server];
     const SprFrame *bf = &SPR_FRAMES[hair_frame(svp, FR_BOUNCE)];
-    float mpt = tex_m(svp, bf);   // 텍셀당 m
     V3 bounce_hand=hand_world(svp,sp,0,bf,side(s)==0?1.0f:-1.0f);
     float fwd=bounce_hand.x-sp.x, hand_y=bounce_hand.y;
     if (toss_t < 0) {   // 서브 위치로 걸어가는 동안: 전용 보행의 허리 앞 받침점에 공을 둔다
@@ -1214,7 +1251,6 @@ static void update_setup(float dt) {
         bool fl;
         int carry_frame=pick_frame(s, R.server, srv, &fl);
         const SprFrame *idf = &SPR_FRAMES[hair_frame(svp, carry_frame)];
-        mpt = tex_m(svp, idf);
         float dir = fl ? -1.0f : 1.0f;
         ball=hand_world(svp,srv->pos,0,idf,dir);
         float dist = sqrtf((srv->pos.x - sp.x) * (srv->pos.x - sp.x) + (srv->pos.z - sp.z) * (srv->pos.z - sp.z));
@@ -1225,13 +1261,14 @@ static void update_setup(float dt) {
     // 서브 루틴(공 튕기기) → 토스 → 런업·점프
     int style = R.serve_style;
     V3 c = R.serve_contact;
-    float bt = R.routine * 0.42f;                                   // 공 튕기는 시간
-    float rt = bt + quirk_of(&M.teams[s].roster[R.server]).pause;    // + 공을 쥐고 숨 고르는 시간 (선수마다 다름)
+    Quirk sq = quirk_of(&M.teams[s].roster[R.server]);
+    float bt = R.routine * sq.bounce;                                // 공 튕기는 시간 (횟수 × 선수 박자)
+    float rt = bt + sq.pause;                                        // + 공을 쥐고 숨 고르는 시간 (선수마다 다름)
     float tdur = style == SV_SPIKE ? 0.8f : (style == SV_JFLOAT ? 0.62f : 0.5f);
     float prev = toss_t;
     toss_t += dt;
     if (toss_t < rt) {
-        float u = toss_t < bt ? fmodf(toss_t, 0.42f) / 0.42f : 0.0f;
+        float u = toss_t < bt ? fmodf(toss_t, sq.bounce) / sq.bounce : 0.0f;
         ball = v3(sp.x + fwd, hand_y - (hand_y - 0.11f) * sinf(u * 3.14159f), sp.z);
         srv->an = AN_NONE;
         bounce_frame = toss_t < bt;
@@ -1247,7 +1284,7 @@ static void update_setup(float dt) {
     if (prev < rt && toss_t >= rt) {
         run_to(s, R.server, stand_for(s, R.server, c, san), tdur * 0.8f);   // 타점이 손에 오게
         const Player *sv = &M.teams[s].roster[R.server];
-        float j = style == SV_FLOAT ? 0 : jump_for(s, san, sv, 0, c.y, c.z) * sinf(0.32f / JUMP_DUR * 3.14159f);
+        float j = style == SV_FLOAT ? 0 : jump_for(s, san, sv, 0, c.y, c.z) * jump_curve(0.32f / JUMP_DUR);
         const SprFrame *sf = &SPR_FRAMES[hair_frame(sv, contact_frame(san))];
         R.serve_contact = hand_world(sv, srv->to, j, sf, side(s)==0?1.0f:-1.0f);
         c = R.serve_contact;
@@ -1278,8 +1315,8 @@ static void measure_contact(const Beat *b, const Beat *nb) {
     bool flip;
     int fi = pick_frame(nb->team, nb->pi, st, &flip);
     const SprFrame *fr = &SPR_FRAMES[hair_frame(pl, fi)];
-    float m = tex_m(pl, fr), dir = flip ? -1.0f : 1.0f;
-    float jy = st->jt >= 0 ? sinf(st->jt / JUMP_DUR * 3.14159f) * st->jh : 0;
+    float dir = flip ? -1.0f : 1.0f;
+    float jy = st->jt >= 0 ? jump_curve(st->jt / JUMP_DUR) * st->jh : 0;
     V3 hand=hand_world(pl, st->pos, jy, fr, dir);
     float hx=hand.x, hy=hand.y;
     float dx = absf(hx - b->to.x), dy = absf(hy - b->to.y), dz = absf(st->pos.z - b->to.z);
@@ -1507,7 +1544,8 @@ void view_update(float rdt) {
     switch (phase) {
     case PH_SETUP: {
         V3 sp = ps[R.serving][R.server].pos;
-        float rt = R.routine * 0.42f + quirk_of(&M.teams[R.serving].roster[R.server]).pause;
+        Quirk sq = quirk_of(&M.teams[R.serving].roster[R.server]);
+        float rt = R.routine * sq.bounce + sq.pause;   // update_setup 과 같은 계산
         if (toss_t < 0) { ft = v3(sp.x * 0.85f, 1.0f, sp.z * 0.7f + 1.4f); zt = 1.8f; }
         else if (toss_t < rt - 0.3f) { ft = v3(sp.x, 1.1f, sp.z * 0.9f + 0.4f); zt = 2.6f; fs = 3.0f; }   // 서브 루틴 클로즈업 (토스 0.3초 전부터 미리 넓혀 공과 발이 같이 들어오게)
         else { ft = v3(sp.x * 0.6f, 1.0f, lerpf(4.5f, sp.z, 0.4f)); zt = 1.45f; fs = 3.2f; }
@@ -1793,7 +1831,7 @@ static void replay_record(float dt) {
     f->ball_angle=ball_ang;f->ball_axis=ball_axis;
     for (int t=0;t<2;t++) for (int i=0;i<MAX_ROSTER;i++) {
         PState *p=&ps[t][i]; ReplayPlayer *r=&f->players[t][i]; bool flip;
-        r->pos=p->pos; r->on=p->on; r->jump=p->jt>=0?sinf(p->jt/JUMP_DUR*3.14159f)*p->jh:0;
+        r->pos=p->pos; r->on=p->on; r->jump=p->jt>=0?jump_curve(p->jt/JUMP_DUR)*p->jh:0;
         r->frame=pick_frame(t,i,p,&flip); r->flip=flip;
     }
     replay_write=(replay_write+1)%REPLAY_N; if(replay_count<REPLAY_N) replay_count++;
@@ -1840,7 +1878,7 @@ static const uint8_t *spr_unpack(int slot, int fi) {
         if (spr_cache_fi[i] == fi) { spr_cache_t[i] = ++spr_clock; return spr_cache[i]; }
         if (spr_cache_t[i] < spr_cache_t[old]) old = i;
     }
-    swiDecompressLZSSWram(SPR_LZ + SPR_LZ_OFF[fi], spr_cache[old]);
+    swiDecompressLZSSWram(spr_store_frame(fi), spr_cache[old]);   // NDS 는 롬 파일 시스템에서 이 프레임만 읽어 온다 (spr_store.c)
     DC_FlushRange(spr_cache[old], SPR_BYTES);   // DMA 는 캐시가 아닌 메모리를 읽는다
     spr_cache_fi[old] = (int16_t)fi;
     spr_cache_t[old] = ++spr_clock;
@@ -1851,7 +1889,7 @@ static const uint8_t *spr_unpack(int slot, int fi) {
 static void draw_player(int t, int pi) {
     PState *st = &ps[t][pi];
     const Player *d = &M.teams[t].roster[pi];
-    float jy = st->jt >= 0 ? sinf(st->jt / JUMP_DUR * 3.14159f) * st->jh : 0;
+    float jy = st->jt >= 0 ? jump_curve(st->jt / JUMP_DUR) * st->jh : 0;
     V3 f = jy > 0 ? proj(v3(st->pos.x, jy, st->pos.z)) : foot_p[t][pi];
     bool flip;
     int fi = pick_frame(t, pi, st, &flip);
@@ -1873,6 +1911,23 @@ static void draw_player(int t, int pi) {
     if (fi == FR_READY0 || fi == FR_IDLE0) { Quirk qk = quirk_of(d); top += sinf(tm_ * qk.bob_hz + pi * 1.7f + qk.sway) * qk.bob_amp * (s > 0.5f ? 1.0f : 0.5f); }   // 숨쉬기
     if(!smooth_walk){left=roundf(left);top=roundf(top);}
     V2 q[4] = {v2(left, top), v2(left + wpx, top), v2(left + wpx, top + hpx), v2(left, top + hpx)};
+    // v0.3 코드 연출: 발(바닥선)을 고정한 채 세로로 누르고·늘이고(넓이는 대략 유지), 머리 쪽을 가속도 방향으로 민다.
+    // 리플레이는 기록된 그림만 다시 보여 주므로 연출을 끈다
+    if (!replay_on) {
+        float sq = 1;
+        if (st->jd >= 0 && st->jd < 0.09f) sq = 1 - SQ_PRE * (1 - st->jd / 0.09f);               // 도약 직전 웅크림
+        else if (st->jt >= 0 && st->jt < 0.14f) sq = 1 + SQ_UP * (1 - st->jt / 0.14f);           // 떠오르며 늘어남
+        else if (st->land_t < 0.35f) sq = 1 - SQ_LAND * st->land_k * expf(-st->land_t * 12) * cosf(st->land_t * 24);   // 착지 눌림 → 출렁
+        float lean = st->lean;   // 스프링이 늦게 풀려도 접촉 순간엔 정확히 0 (접촉 계산은 기울지 않은 그림 기준)
+        if (st->an) lean *= clampf((absf(st->at) - 0.05f) / 0.15f, 0, 1);
+        if (sq != 1 || absf(lean) > 0.004f) {
+            float gy = top + fr->ground * s, gx = f.x, wq = 1 + (1 - sq) * 0.6f;
+            for (int i = 0; i < 4; i++) {
+                float y = gy + (q[i].y - gy) * sq;
+                q[i] = v2(gx + (q[i].x - gx) * wq + lean * (gy - y), y);
+            }
+        }
+    }
     int slot = slot_for(t * 12 + pi);
     if (slot_frame[slot] != fz) { r3_slot_set(slot, spr_unpack(slot, fz), fr->w, fr->h); slot_frame[slot] = fz; }
     float u0 = slot_u(slot), u1 = u0 + fr->w, v0 = slot_v(slot);

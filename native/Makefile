@@ -80,6 +80,11 @@ motion-check:
 .PHONY: motion-check
 
 # 키 차이가 있는 두 선수의 실제 손 투영 접촉 검사
+# 동작별 게임 크기 GIF (v0.3 PLAN 축 E): 실제 경기에서 동작마다 2개씩 잘라 → nds/gfx/motion/*.gif
+motion-gif:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -o /tmp/spike_motion_gif $(filter-out gdext.c $(NDS)/view.c,$(SRC)) motion_gif.c -lm && rm -rf /tmp/spike_motion && /tmp/spike_motion_gif && python3 $(NDS)/../tools/motion_gif.py /tmp/spike_motion $(NDS)/../gfx/motion && rm -rf /tmp/spike_motion
+.PHONY: motion-gif
+
 highfive-check:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -o /tmp/spike_highfive_test $(filter-out gdext.c $(NDS)/view.c,$(SRC)) highfive_test.c -lm && /tmp/spike_highfive_test
 .PHONY: highfive-check

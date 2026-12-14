@@ -3,12 +3,13 @@
 #include <stdio.h>
 #include "../nds/source/view.c"
 // 분리 스프라이트 실험 수학만 검사한다. 현재 게임의 교체 동작에는 연결되지 않는다.
+// hand_world 의 역계산. 높이는 화면 높이(H_K 배)로 풀고 실제 높이로 돌려준다 (hand_world 와 같은 규칙)
 static float highfive_jump(const Player *p,const SprFrame *fr,V3 meet) {
-    float dz=meet.z-CAM_Z,h=(fr->ground-fr->ny)*tex_m(p,fr);
-    return clampf((meet.y*(dz+h*sin_t)-h*(dz*cos_t+CAM_H*sin_t))/dz,0,1.15f);
+    float dz=meet.z-CAM_Z,h=(fr->ground-fr->ny)*tex_m(p,fr),y=meet.y*H_K;
+    return clampf((y*(dz+h*sin_t)-h*(dz*cos_t+CAM_H*sin_t))/dz/H_K,0,1.15f);
 }
 static V3 highfive_stand(const Player *p,const SprFrame *fr,float dir,V3 meet,float jump) {
-    float dz=meet.z-CAM_Z,df=dz*cos_t-(jump-CAM_H)*sin_t,db=dz*cos_t-(meet.y-CAM_H)*sin_t;
+    float dz=meet.z-CAM_Z,df=dz*cos_t-(jump*H_K-CAM_H)*sin_t,db=dz*cos_t-(meet.y*H_K-CAM_H)*sin_t;
     return v3(cam_x+(meet.x-cam_x)*df/db-dir*(fr->nx-fr->fx)*tex_m(p,fr),0,meet.z);
 }
 
