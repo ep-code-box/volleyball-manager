@@ -306,3 +306,47 @@ void r3_sprite(const V2 q[4], float u0, float v0, float u1, float v1, int pal, i
     tri(a, b, c, al(alpha), true, pal);
     tri(a, c, d, al(alpha), true, pal);
 }
+
+// ─────────────────────────────── 3D 컷신 (cut3d.c): 선수는 Godot 이 원래 모델로 그린다 (scripts/cut3d.gd). 여기서는 무엇을 그릴지만 넘긴다
+#include <stdio.h>
+#include "cut3d.h"
+typedef struct { float on, shot, frame, sil, fill[3], rim[3], rim_px, shadow[3], shx, shy; } CutOut;      // 16칸
+static struct { float n, style, skin, num, jersey[3], hair[3]; CutOut v[2]; } cut_out;
+static struct { float hips[3], cam[12], focal, ball[3]; } cut_fr[128];
+static int cut_nf;
+static int cut_kind;
+bool r3_cut_load(int kind, int style, const uint8_t j[3], const uint8_t h[3], int skin, int num) {
+    if (!r3_models || !cut_nf) return false;
+    memset(&cut_out, 0, sizeof(cut_out));
+    cut_kind = kind;
+    cut_out.n = 1; cut_out.style = style; cut_out.skin = skin; cut_out.num = num;
+    for (int i = 0; i < 3; i++) { cut_out.jersey[i] = j[i]; cut_out.hair[i] = h[i]; }
+    return true;
+}
+void r3_cut_free(void) { cut_out.n = 0; cut_out.v[0].on = cut_out.v[1].on = 0; }
+void r3_cut_front(void) {}
+int r3_cut_frames(const uint8_t *in, int n) { if (n > 128) n = 128; memcpy(cut_fr, in, (size_t)n * sizeof(cut_fr[0])); cut_nf = n; return n; }      // Godot 이 cut.bin 에서 읽어 넘긴다
+int r3_cut_export(uint8_t *o) { memcpy(o, &cut_out, sizeof(cut_out)); cut_out.v[0].on = cut_out.v[1].on = 0; return (int)(sizeof(cut_out) / 4); }
+bool r3_cut_ball(float f, float o[3]) {
+    int a = (int)f, b = f < 19 ? a + 1 : a;
+    float u = f - a;
+    a += cut_kind * CUT_KIND_FRAMES; b += cut_kind * CUT_KIND_FRAMES;
+    if (a < 0 || a >= cut_nf) return false;
+    float x = lerpf(cut_fr[a].ball[0], cut_fr[b].ball[0], u), y = lerpf(cut_fr[a].ball[1], cut_fr[b].ball[1], u), z = -lerpf(cut_fr[a].ball[2], cut_fr[b].ball[2], u), fo = lerpf(cut_fr[a].focal, cut_fr[b].focal, u);
+    if (z < .1f) return false;
+    o[0] = 128 + x * fo / z; o[1] = 96 - y * fo / z; o[2] = .105f * fo / z;
+    return true;
+}
+void r3_cut_char(int view, const CutView *v, const V2 *clip, int n) {
+    CutOut *c = &cut_out.v[view & 1];
+    *c = (CutOut){1, v->shot, v->frame + cut_kind * CUT_KIND_FRAMES, v->sil, {v->fill.r, v->fill.g, v->fill.b}, {v->rim.r, v->rim.g, v->rim.b}, v->rim_px / v->scale, {v->shadow.r, v->shadow.g, v->shadow.b}, v->shx / v->scale, v->shy / v->scale};
+    static const V2 FULL[4] = {{0, 0}, {256, 0}, {256, 192}, {0, 192}};
+    if (!clip) { clip = FULL; n = 4; }
+    int n0 = gv_n;
+    r3_poly(clip, n, (Col){255, 255, 255}, 31);
+    for (int i = n0; i < gv_n; i++) {      // 화면 자리 → 선수 그림 자리
+        gv_uv[i][0] = 1000 + ((gv_pos[i][0] - v->cx - v->ox) / v->scale + v->cx) / 256;      // 1000: 셰이더가 컷신 선수로 알아본다 (음수는 단색 표시라 겹치지 않게)
+        gv_uv[i][1] = ((gv_pos[i][1] - v->cy - v->oy) / v->scale + v->cy) / 192;
+        gv_col[i][0] = 0; gv_col[i][1] = view ? 1.0f : .5f; gv_col[i][2] = 1; gv_col[i][3] = 1;
+    }
+}

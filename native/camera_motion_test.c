@@ -35,7 +35,8 @@ int main(void) {
     printf("랠리 %d번 %.0f초: 화면 이동 평균 %.0f px/초 (가로 %.0f, 세로 %.0f), 빠를 때(95%%) %.0f px/초, 움직임 급변(95%%) %.2f px/프레임\n",rallies,sec,move,tx/sec,ty/sec,p95,jerk);
     printf("  확대 배율 %.2f~%.2f, 1초에 %.1f%% 변화, 확대↔축소 뒤집힘 랠리당 %.2f번, 공이 화면 밖 %.2f%%, 화면에 보이는 선수 평균 %.1f명\n",zlo,zhi,100*ztravel/sec,(float)flips/rallies,100.0f*out/balls,(float)seen/balls);
 #ifdef LIMIT
-    assert(out==0);assert(flips<rallies*0.3f);assert(move<LIMIT);
+    assert(out==0);assert(flips<rallies*0.6f);assert(ty/sec<20);   // 하단 고정 줌(2026-12-22)은 높은 공에 살짝 넓힌다. 대신 위아래로는 거의 안 움직인다
+    assert(move<LIMIT);
 #endif
     return 0;
 }

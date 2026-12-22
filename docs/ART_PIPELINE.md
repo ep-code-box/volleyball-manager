@@ -164,3 +164,9 @@ brew install --cask blender
 - 중단된 렌더를 이어갈 때는 기존 PNG의 무결성을 먼저 검사한 뒤 작업 JSON에 `"resume": true`를 지정한다. 기존 PNG는 다시 그리지 않으며, 자세·머리 움직임·손 위치와 메타정보 계산은 처음부터 그대로 수행한다.
 - 2026-12-22 선 정리 진행: 사용자가 비교본을 보고 계속 진행하도록 지시했다. 중간 굵기(`line: 0.0032`, `freestyle: 3.0`)를 기준으로 `m3d_line_queue.py prepare 기존렌더폴더 새폴더` → `run 새폴더`로 게임에 쓰는 3,755장만 두 프로세스로 다시 뽑는다. 원본 모델과 자세 입력을 새 폴더에 보존하며, 완료한 묶음은 PNG 무결성과 기존 손·뼈 위치를 대조한 뒤 건너뛴다. 렌더 종료 뒤 변환·양쪽 빌드·접촉·바운드 검사까지 자동 실행하고 화면 검수 단계에서 멈춘다.
 - 일부 프레임만 다시 뽑은 모음에는 `frame_sources.json`(원래 파일 번호 순서)과 `source_meta.json`(원래 전체 시각·접촉점)을 둔다. `mk3d.py`는 원래 번호 기준으로 프레임을 고르며, 게임에 필요한 그림이 없으면 변환을 중단한다. `preview_frames`는 렌더할 번호만 제한하고 그 전의 자세·머리 물리는 모두 계산한다.
+
+## 3D 컷신 (2026-12-22)
+팀 색·검정·흰색 면만으로 그린 배경 위에 살아 있는 3D 선수를 세운다. PC 는 원래 모델, NDS 는 삼각형 2,000개 안팎으로 새로 뜬 모델(장면마다 전신·눈·상반신).
+- 자세·카메라: `nds/tools/cut3d/jobs.py`·`cams.py` (컷신용 자세 `spike_cut.json`·`finish.json`)
+- 다시 만들기: `zsh nds/tools/cut3d/build.sh` → `python3 nds/tools/mkcut3d.py` → `nitrofs_3d/cut3d.bin`, `assets/player3d/cut.bin`, `source/cut3d_data.*`
+- 모델을 바꾸면(`nds/art/model3d`) 이 과정도 다시 돌린다

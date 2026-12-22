@@ -62,6 +62,7 @@ var crowd_tex: ImageTexture
 var hud_tex: ImageTexture
 var flat := false
 var actors: SubViewport
+var cut
 var shots := {}   # 시험용 --shot=파일@프레임,…  (그 프레임의 창을 PNG 로 저장, 마지막 것을 찍으면 끝낸다)
 
 const TOP_SHADER := """
@@ -71,6 +72,34 @@ uniform sampler2D bank0 : filter_nearest;
 uniform sampler2D bank1 : filter_nearest;
 uniform sampler2D pal : filter_nearest;
 uniform sampler2D actors : filter_linear;
+uniform sampler2D cut0 : filter_linear;      // 3D 컷신 선수 (cut3d.gd)
+uniform sampler2D cut1 : filter_linear;
+uniform vec4 cut_fill[2];                    // 실루엣 색 (a = 켬)
+uniform vec4 cut_rim[2];                     // 둘레 띠 색, a = 굵기(256 화면 픽셀)
+uniform vec4 cut_shadow[2];
+uniform vec2 cut_ofs[2];
+vec4 cut_px(int k, vec2 p) {
+	if (p.x < 0.0 || p.y < 0.0 || p.x > 1.0 || p.y > 1.0) return vec4(0.0);
+	return k == 0 ? textureLod(cut0, p, 0.0) : textureLod(cut1, p, 0.0);
+}
+float cut_grow(int k, vec2 p, float r) {     // 모습을 r 만큼 부풀린 알파
+	float a = cut_px(k, p).a;
+	if (r <= 0.0) return a;
+	for (int i = 0; i < 16; i++) {
+		float t = float(i) * 0.3926991;
+		vec2 d = vec2(cos(t) / 256.0, sin(t) / 192.0) * r;
+		a = max(a, max(cut_px(k, p + d).a, cut_px(k, p + d * 0.5).a));
+	}
+	return a;
+}
+vec4 cut_char(int k, vec2 p) {
+	vec4 c = cut_px(k, p);
+	if (cut_fill[k].a > 0.5) c = vec4(cut_fill[k].rgb * c.a, c.a);
+	float r = cut_rim[k].a;
+	if (r > 0.0) c += vec4(cut_rim[k].rgb, 1.0) * cut_grow(k, p, r) * (1.0 - c.a);
+	if (cut_shadow[k].a > 0.5) c += vec4(cut_shadow[k].rgb, 1.0) * cut_grow(k, p - cut_ofs[k], r) * (1.0 - c.a);
+	return c;
+}
 vec4 texel(int b, ivec2 p, int row) {
 	if (p.x < 0 || p.y < 0 || p.x >= 512 || p.y >= 256) return vec4(0.0);
 	int t = int(round((b == 0 ? texelFetch(bank0, p, 0).r : texelFetch(bank1, p, 0).r) * 255.0));
@@ -81,7 +110,9 @@ vec4 texel(int b, ivec2 p, int row) {
 	return vec4(c * a, a);
 }
 void fragment() {
-	if (UV.x < 0.0) {
+	if (UV.x > 900.0) {
+		COLOR = cut_char(COLOR.g > 0.75 ? 1 : 0, UV - vec2(1000.0, 0.0));
+	} else if (UV.x < 0.0) {
 		COLOR = COLOR;   // 단색: 이미 미리 곱한 알파
 	} else if (COLOR.b > 0.5) {
 		if (COLOR.r > 0.5) {                     // 바닥에 누운 그림자: 모델 모습만 검게, 가장자리는 부드럽게
@@ -121,7 +152,7 @@ func _ready() -> void:
 		elif a == "--prof":
 			prof = true
 		elif a.begins_with("--keys="):
-			var names := {"A": NDS_A, "B": NDS_B, "X": NDS_X, "START": NDS_START, "DOWN": NDS_DOWN, "UP": NDS_UP, "LEFT": NDS_LEFT, "RIGHT": NDS_RIGHT}
+			var names := {"A": NDS_A, "B": NDS_B, "X": NDS_X, "START": NDS_START, "DOWN": NDS_DOWN, "UP": NDS_UP, "LEFT": NDS_LEFT, "RIGHT": NDS_RIGHT, "L": NDS_L, "Y": NDS_Y}
 			for kv in a.split("=")[1].split(","):
 				var p := kv.split("@")
 				test_keys[int(p[1])] = names.get(p[0], 0)
@@ -159,6 +190,12 @@ func _setup_gpu() -> void:
 			push_warning("3D 선수 재료(assets/player3d)가 없어 그림으로 그린다")
 			actors.queue_free()
 			actors = null
+	if actors:
+		cut = preload("res://scripts/cut3d.gd").new()
+		add_child(cut)
+		if not cut.setup(core, actors, Vector2i(384 * scale_k, 288 * scale_k)):
+			cut.queue_free()
+			cut = null
 	top_vp = SubViewport.new()
 	top_vp.size = Vector2i(256 * scale_k, 192 * scale_k)
 	top_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -194,6 +231,9 @@ func _setup_gpu() -> void:
 	mat.set_shader_parameter("pal", pal_tex)
 	if actors:
 		mat.set_shader_parameter("actors", actors.get_texture())
+	if cut:
+		mat.set_shader_parameter("cut0", cut.vp[0].get_texture())
+		mat.set_shader_parameter("cut1", cut.vp[1].get_texture())
 	var empty := Image.create(256, 192, false, Image.FORMAT_RGBA8)
 	crowd_tex = ImageTexture.create_from_image(empty)
 	hud_tex = ImageTexture.create_from_image(empty)
@@ -204,6 +244,8 @@ func _setup_gpu() -> void:
 func _update_gpu(dt: float = 1.0 / 60.0) -> void:
 	if actors:
 		actors.update_actors(core, dt)
+	if cut:
+		cut.update(core, mesh_inst.material)
 	# 텍스처 뱅크·팔레트 (바뀌었을 때만)
 	if core.read_tex(tex_buf) > 0:
 		bank_tex[0].update(Image.create_from_data(512, 256, false, Image.FORMAT_R8, tex_buf.slice(0, 512 * 256)))

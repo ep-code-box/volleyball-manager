@@ -15,7 +15,7 @@ int main(void) {
             if (phase == PH_CUT && was != PH_CUT) cut_t = 99;   // 컷신은 바로 넘긴다
             if (phase == PH_AFTER && was != PH_AFTER) { points++; seen = false; }
             if (phase != PH_PLAY && phase != PH_AFTER) continue;
-            V3 fb = proj_base(focus); pf = v2(fb.x, fb.y);
+            camera_place(); camera_keep_ball();
             float r = ball_radius(ball); frames++;
             if (r > worst) worst = r;
             zmin = minf(zmin, ball.z); zmax = maxf(zmax, ball.z);

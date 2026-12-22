@@ -10,6 +10,7 @@
 #include "spr_store.h"
 #include "strutil.h"
 #include "ui.h"
+#include "cut3d.h"
 #include "view.h"
 #include "portrait.h"
 #include "bg_data.h"
@@ -294,6 +295,7 @@ static int cut_video_frame = -1;
 static bool crowd_force;         // 관중 배경을 다시 그려야 한다 (영상이 덮었다)
 static bool bounce_frame;
 static float cut_t;
+static bool cut3_on;            // 스파이크: 3D 컷신 (cut3d.c)
 static float lines_[34][4];
 
 // ─────────────────────────────── 투영
@@ -310,14 +312,21 @@ static V2 shake_off;
 static float camera_guard_x, camera_guard_y, camera_frame_dt=1.0f/60.0f;
 static bool stage_on;   // 무대 모드 (스토리 장면)
 static bool replay_on, replay_queued;
+static float cam_anchor;   // 1 이면 코트 앞줄이 화면 아래(CAM_FLOOR_Y)에 붙어 있다
 #define AFTER_LIVE_TIME 4.0f   // 바운드·선수 반응을 보여 준 뒤에만 컷인·재생으로 넘어간다
 #ifndef CAM_ZOOM
 #define CAM_ZOOM 1.40f     // 랠리 중 배율 (고정)
 #define CAM_PAN 0.80f      // 공이 코트 중앙에서 벗어난 만큼 중 몇 할을 따라가나
-#define CAM_DEPTH 0.20f    // 앞뒤로는 덜 따라간다
+#define CAM_DEPTH 0.08f    // 앞뒤로는 거의 따라가지 않는다 (화면에서는 위아래로 움직여 보인다)
 #define CAM_FOLLOW 2.8f    // 따라가는 빠르기
 #define CAM_EYE 1.2f       // 보는 높이(m). 20도로 낮춘 뒤 선수 발이 자막에 가리지 않게 (전에는 2.2)
 #define CAM_LEAD 10.0f     // 빠른 공을 미리 보는 한도(픽셀)
+// 공이 이 높이 사이에 있으면 카메라가 위아래로 움직이지 않는다 (화면 y). 전에는 44~140 이라 토스마다 올라갔다 내려왔다
+// (2026-12-22 사용자 "카메라가 너무 위아래 무빙이 크네"). 5m 토스까지는 그대로 화면 안에 들어온다
+#define CAM_TOP 14.0f
+#define CAM_BOTTOM 156.0f
+#define CAM_TOP_MIN 6.0f   // 아주 높은 공도 이보다 위로는 놓치지 않는다
+#define CAM_BOTTOM_MAX 166.0f
 #endif
 #define SCR_CX 128.0f
 #define SCR_CY 112.0f
@@ -335,6 +344,21 @@ HOT static V3 proj(V3 p) {
     return v3(SCR_CX + (b.x - pf.x) * zoom + shake_off.x, SCR_CY + (b.y - pf.y) * zoom + shake_off.y, b.z * zoom);
 }
 
+// 초점을 화면 가운데로. 랠리 중에는 코트 앞줄을 화면 아래에 고정한다: 줌이 바뀌어도 바닥은 제자리이고 위쪽만 넓어졌다 좁아진다
+// (2026-12-22 사용자 "줌인아웃 하단 고정으로")
+#define CAM_FLOOR_Y 186.0f
+static void camera_place(void) {
+    V3 fb = proj_base(focus);
+    pf = v2(fb.x, fb.y);
+    float k = replay_on ? 1.0f : cam_anchor;      // 리플레이도 바닥을 고정한다
+    if (k > 0) pf.y = lerpf(pf.y, proj_base(v3(focus.x, 0, 0)).y - (CAM_FLOOR_Y - SCR_CY) / maxf(zoom, 0.1f), k);
+}
+// 이 높이의 공이 화면 위 여백 안에 들어오는 가장 큰 배율
+static float camera_fit(float y, float z) {
+    float up = proj_base(v3(focus.x, 0, 0)).y - proj_base(v3(focus.x, y, z)).y;
+    return (CAM_FLOOR_Y - CAM_TOP) / maxf(up, 1.0f);
+}
+
 // 빠른 좌우 이동과 낮은 공을 놓치지 않도록 실제 화면 여백을 확인한다.
 static void camera_keep_ball(void) {
     float desired=0, desired_x=0, sx=0, sy=0, floor_y=0;
@@ -350,7 +374,7 @@ static void camera_keep_ball(void) {
         V3 b=proj_base(subject);
         sx=SCR_CX+(b.x-pf.x)*zoom;
         sy=SCR_CY+(b.y-pf.y)*zoom;
-        desired=sy-clampf(sy,44.0f,140.0f);
+        desired=setup_body?sy-clampf(sy,44.0f,140.0f):sy-clampf(sy,CAM_TOP,CAM_BOTTOM);
         if(setup_body) {
             // 드리블의 최저점을 고정 기준으로 사용해 공이 튈 때마다 카메라가 오르내리지 않게 한다.
             V3 low=proj_base(v3(server->pos.x,0.11f,server->pos.z));
@@ -366,11 +390,11 @@ static void camera_keep_ball(void) {
         desired_x=anticipated-clampf(anticipated,56.0f,200.0f);
     }
     camera_guard_x=lerpf(camera_guard_x,desired_x,1-expf(-camera_frame_dt*16.0f));
-    camera_guard_y=lerpf(camera_guard_y,desired,1-expf(-camera_frame_dt*10.0f));
+    camera_guard_y=lerpf(camera_guard_y,desired,1-expf(-camera_frame_dt*(phase==PH_PLAY?4.0f:10.0f)));
     // 안쪽 여백에서 먼저 반응하고, 빠른 공도 바깥쪽 한계 아래로 놓치지 않는다.
     if(track) {
         camera_guard_x=clampf(camera_guard_x,sx-(setup_body?208.0f:232.0f),sx-(setup_body?48.0f:24.0f));
-        camera_guard_y=clampf(camera_guard_y,sy-156.0f,sy-(setup_body?56.0f:44.0f));
+        camera_guard_y=setup_body?clampf(camera_guard_y,sy-156.0f,sy-56.0f):clampf(camera_guard_y,sy-CAM_BOTTOM_MAX,sy-CAM_TOP_MIN);
         if(setup_body)camera_guard_y=maxf(camera_guard_y,floor_y-156.0f);
         if(airborne_serve) {   // 서브 토스: 공만 따라 올라가면 웅크린 서버가 화면 아래에 잘려 누운 것처럼 보였다 → 발도 화면 안에
             V3 f=proj_base(v3(server->pos.x,0,server->pos.z));
@@ -411,7 +435,7 @@ static const CutVid CUTV_DIG = {CUT_DIG_PAL, CUT_DIG_LZ, CUT_DIG_OFF, CUT_DIG_KE
 static const CutVid *cutv;
 
 void view_cam(float *z, float *px, float *py) {
-    if (stage_on) { *z = 1; *px = 0; *py = 0; return; }
+    if (stage_on || (phase == PH_CUT && cut3_on)) { *z = 1; *px = 0; *py = 0; return; }
     if (phase == PH_CUT && cut_video) {   // 컷신 카메라: 키의 줌·중심을 BG3 아핀으로
         int k = (int)(cut_t * CUT_FPS);
         if (k >= cutv->n) k = cutv->n - 1;
@@ -870,6 +894,7 @@ void view_demo_cut(void) {
     static int k;
     if (phase != PH_PLAY) return;
     int kinds[4] = {HL_SPIKE, HL_BLOCK, HL_DIG, HL_ACE};
+    if (replay_on) return;
     start_cut(kinds[k++ % 4], 0, 1);
 }
 
@@ -896,7 +921,8 @@ static void start_cut(int kind, int team, int pi) {
     cut_ret = phase == PH_AFTER ? PH_AFTER : PH_PLAY;   // 기다리는 사이 득점이 나면 컷 뒤 득점 장면으로
     cut_kind = kind; cut_team = team; cut_pi = pi; cut_t = 0;
     cutv = kind == HL_SPIKE || kind == HL_ACE ? &CUTV_SPIKE : (kind == HL_BLOCK ? &CUTV_BLOCK : (kind == HL_DIG ? &CUTV_DIG : NULL));
-    cut_video = cutv != NULL;
+    cut3_on = cut3_start(kind == HL_ACE ? CUT3_SERVE : kind == HL_DIG ? CUT3_DIG : kind == HL_BLOCK ? CUT3_BLOCK : CUT3_SPIKE, &M.teams[team], &M.teams[team].roster[pi]);
+    cut_video = cutv != NULL && !cut3_on;
     cut_video_frame = -1;
     if (cut_video) for (int i = 0; i < CUT_NCOL; i++) BG_PALETTE[64 + i] = cutv->pal[i];
     for (int i = 0; i < 34; i++) {
@@ -1809,8 +1835,8 @@ void view_update(float rdt) {
     cheer = maxf(0, cheer - rdt * 0.6f);
     if (phase == PH_CUT) {
         cut_t += rdt;
-        float len = cut_video ? (float)cutv->n / CUT_FPS : CUT_DUR;
-        if (cut_t >= len) { phase = cut_ret; ui_hide_card(); if (cut_video) { cut_video = false; crowd_force = true; } }
+        float len = cut3_on ? cut3_len() : cut_video ? (float)cutv->n / CUT_FPS : CUT_DUR;
+        if (cut_t >= len) { phase = cut_ret; ui_hide_card(); if (cut_video) { cut_video = false; crowd_force = true; } if (cut3_on) { cut3_on = false; cut3_end(); crowd_force = true; } }
         return;
     }
     if (phase == PH_END || phase == PH_DECIDE) {
@@ -1885,6 +1911,15 @@ void view_update(float rdt) {
         float look = lerpf(bl.x, target.x, 0.5f);
         ft = v3(clampf(look * CAM_PAN, -5.5f, 5.5f), CAM_EYE, lerpf(4.5f, lerpf(bl.z,target.z,0.5f), CAM_DEPTH));
         zt = CAM_ZOOM; fs = CAM_FOLLOW;
+        // 높이 뜨는 공: 이 비행의 꼭대기가 들어올 만큼만 미리 살짝 넓힌다
+        // 접촉마다 당겼다 풀지 않게 앞으로 아홉 번의 공까지 함께 본다 (랠리는 미리 계산되어 있다)
+        static int fit_bi = -1, fit_no = -1; static float fit = CAM_ZOOM;
+        if (fit_bi != bi || fit_no != M.rally_no) {
+            fit_bi = bi; fit_no = M.rally_no; fit = CAM_ZOOM;
+            for (int k = bi; k < R.nbeats && k < bi + 9; k++) fit = minf(fit, camera_fit(maxf(R.beats[k].peak, R.beats[k].to.y), R.beats[k].to.z) / ZOOM_K);
+            fit = maxf(fit, CAM_ZOOM * 0.78f);
+        }
+        zt = fit;
         break;
     }
     case PH_AFTER: {   // 득점한 쪽 세리머니로 다가간다
@@ -1914,7 +1949,10 @@ void view_update(float rdt) {
     float a = 1 - expf(-camera_dt * fs);
     focus = v3_lerp(focus, ft, a);
     zt = minf(zt * ZOOM_K, 3.6f);   // 자세별 스프라이트 영역은 최대 160×128
-    zoom += clampf((zt-zoom)*(1-expf(-camera_dt*4.0f)), -camera_dt*2.0f, camera_dt*1.2f);
+    if (phase == PH_PLAY) zoom += clampf((zt-zoom)*(1-expf(-camera_dt*4.0f)), -camera_dt*1.2f, camera_dt*0.06f);   // 넓힐 때는 제때, 돌아올 때는 천천히 (랠리 중 당겼다 풀었다 하지 않게)
+    else zoom += clampf((zt-zoom)*(1-expf(-camera_dt*4.0f)), -camera_dt*2.0f, camera_dt*1.2f);
+    bool live = phase == PH_PLAY || phase == PH_AFTER || (phase == PH_SETUP && toss_t >= 0);
+    cam_anchor += clampf((live ? 1.0f : 0.0f) - cam_anchor, -camera_dt * 1.6f, camera_dt * 1.6f);
     cam_x = lerpf(cam_x, clampf(focus.x * 0.6f, -4.5f, 4.5f), 1 - expf(-camera_dt * 7.0f));
     shake_amt = maxf(0, shake_amt - rdt * 18);
     if (phase == PH_PLAY && !replay_on) replay_record(dt);
@@ -2524,6 +2562,12 @@ HOT static void draw_ball(void) {
     pf_t[7]=(cpuGetTiming()-surface_start)/34;
 }
 
+void view_ball_at(float x, float y, float r, float ang) {
+    static const float I4[4] = {1, 0, 0, 1};
+    r3_circle(x, y, r, col_hex(0xf6d743), 31);
+    draw_ball_surface(x, y, r, ang, .5f, I4);
+}
+
 typedef struct { int side; float depth; int type, t, pi; } Item;
 
 HOT static void draw_objects(void) {
@@ -2939,14 +2983,21 @@ void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
             at.y=maxf(at.y,center);
         }
         focus=at; zoom=minf(lerpf(f->zoom,next->zoom,mix)*1.28f,3.35f); cam_x=lerpf(f->cam,next->cam,mix);
+        zoom=minf(zoom, maxf(camera_fit(maxf(ball.y,3.0f), ball.z), 1.3f));      // 높이 뜬 공은 카메라를 올리는 대신 조금 넓혀 담는다
     }
-    V3 fb = proj_base(focus);
-    pf = v2(fb.x, fb.y);
+    camera_place();
     camera_keep_ball();
     shake_off = !replay_on && shake_amt > 0 ? v2(randf_range(-shake_amt, shake_amt), randf_range(-shake_amt, shake_amt)) : v2(0, 0);
     static int frame;
     static bool calm_drawn;
     frame++;
+    if (phase == PH_CUT && cut3_on) {      // 3D 컷신: 배경·선수·앞 그림을 모두 cut3d.c 가 그린다
+        cv_clear(hud, C_CLEAR);
+        r3_begin();
+        *crowd_dirty = cut3_draw(cut_t, hud, crowd);
+        r3_end();
+        return;
+    }
     if (phase == PH_CUT && cut_video) {   // 애니 컷신 영상: 관중 배경 자리에 프레임을 그린다
         int k = (int)(cut_t * CUT_FPS);
         if (k >= cutv->n) k = cutv->n - 1;
@@ -3185,8 +3236,9 @@ static void stage_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
 
 // 시험용: 경기 중 L+SELECT 로 스파이크 컷신을 바로 재생
 void view_debug_cut(void) {
-    if (stage_on || phase != PH_PLAY) return;
+    if (stage_on || replay_on || phase == PH_CUT || phase == PH_END) return;
+    int ph = phase;
     static int n;
-    static const int K[3] = {HL_SPIKE, HL_BLOCK, HL_DIG};
-    start_cut(K[n++ % 3], 0, R.lineup[0][4]);   // 누를 때마다 스파이크 → 블로킹 → 디그
+    static const int K[4] = {HL_SPIKE, HL_BLOCK, HL_DIG, HL_ACE};
+    start_cut(K[n++ % 4], 0, R.lineup[0][4]); cut_ret = ph;   // 누를 때마다 스파이크 → 블로킹 → 디그 → 서브
 }

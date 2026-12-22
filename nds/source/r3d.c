@@ -14,6 +14,7 @@ static inline void tex_off(void) {
 
 static int back;            // 이번 화면 그림을 채우는 뱅크 (0 = VRAM B, 1 = VRAM D)
 static bool back_open, scene_ready;
+static int cut_wait;        // 3D 컷신 첫 장면까지 3D 화면을 꺼 둔다
 uint32_t r3_flush_dbg[2];   // L 표시: 한 화면에 올린 시간 최대(µs), 올린 장수
 static uint32_t up_us;
 static int spr_id;
@@ -51,6 +52,7 @@ HOT void r3_present(void) {
     up_us = 0;
     if (!scene_ready) return;   // 이번에 그린 게 없으면 지금 화면을 그대로 둔다
     scene_ready = false;
+    if (cut_wait && !--cut_wait) setBrightness(1, 0);
     glFlush(GL_TRANS_MANUALSORT);   // 반투명(스프라이트 테두리)도 그린 순서대로
 }
 
@@ -320,3 +322,184 @@ HOT void r3_sprite(const V2 q[4], float u0, float v0, float u1, float v1, int pa
     glTexCoord2t16(inttot16((int)u0), inttot16((int)v1)); vtx(q[3], z);
     glEnd();
 }
+
+
+// ─────────────────────────────── 3D 컷신 선수 (cut3d.c). 컷신 동안 스프라이트 뱅크 두 장(256KB)을 모델 그림이 쓴다
+#include "cut3d.h"
+#ifdef M3D
+#include <stdio.h>
+#include <stdlib.h>
+#define CUT_PAL0 0x1000   // 팔레트 뱅크에서 선수 팔레트(2KB) 다음 자리
+typedef struct { int16_t p[3]; int8_t n[3], pad; uint8_t b[3], w[3]; } CutVert;
+typedef struct { uint16_t v; int16_t s, t; } CutCorner;
+typedef struct { uint32_t nt; uint16_t tw, th; uint32_t off; uint8_t pal[16][4]; } CutPart;
+typedef struct { int nv, nt, np; CutVert *v; CutCorner *t; CutPart part[4]; uint32_t fmt[4]; int pal[4]; } CutModel;
+static CutModel cm[3];
+static uint8_t *cfr;       // 자세마다: 초점거리·공·뼈 행렬
+static int cnf, cnb;
+static int16_t *cpos;      // 이번 화면의 꼭짓점 (자리 3, 띠 자리 3)
+static int16_t (*cmat)[12];
+static bool cut_on;
+#define CFR_SIZE (16 + cnb * 24)
+void r3_cut_free(void) {
+    for (int i = 0; i < 3; i++) { free(cm[i].v); free(cm[i].t); }
+    memset(cm, 0, sizeof(cm));
+    free(cfr); free(cpos); free(cmat); cfr = NULL; cpos = NULL; cmat = NULL;
+    if (cut_on) { glDisable(GL_OUTLINE); glEnable(GL_ANTIALIAS); r3_tex_init(0); }
+    cut_on = false;
+}
+static bool rd(FILE *f, uint32_t off, void *d, uint32_t n) { return fseek(f, (long)off, SEEK_SET) == 0 && fread(d, 1, n, f) == n; }
+bool r3_cut_load(int kind, int style, const uint8_t jersey[3], const uint8_t hair[3], int skin, int num) {
+    (void)num;
+    r3_cut_free();
+    FILE *f = fopen("nitro:/cut3d.bin", "rb");
+    if (!f) return false;
+    setvbuf(f, NULL, _IONBF, 0);
+    uint32_t h[19];
+    bool ok = rd(f, 0, h, sizeof(h)) && h[0] == 0x44335443;
+    if (ok) { cnf = CUT_KIND_FRAMES; cnb = (int)h[2]; ok = (cfr = malloc((size_t)cnf * CFR_SIZE)) && rd(f, h[3] + (uint32_t)(kind * cnf * CFR_SIZE), cfr, (uint32_t)(cnf * CFR_SIZE)); }
+    int maxv = 0;
+    for (int m = 0; ok && m < 3; m++) {
+        uint32_t q[5];
+        ok = rd(f, h[4 + style * 3 + m], q, 20) && q[4] <= 4;
+        if (!ok) break;
+        CutModel *c = &cm[m];
+        c->nv = (int)q[0]; c->nt = (int)q[1]; c->np = (int)q[4];
+        maxv = maxi(maxv, c->nv);
+        ok = (c->v = malloc((size_t)c->nv * sizeof(CutVert))) && (c->t = malloc((size_t)c->nt * 3 * sizeof(CutCorner))) && rd(f, q[2], c->v, (uint32_t)c->nv * sizeof(CutVert)) &&
+             rd(f, q[3], c->t, (uint32_t)c->nt * 3 * sizeof(CutCorner)) && rd(f, h[4 + style * 3 + m] + 20, c->part, (uint32_t)c->np * sizeof(CutPart));
+    }
+    ok = ok && (cpos = malloc((size_t)maxv * 12)) && (cmat = malloc((size_t)cnb * 24));
+    uint8_t *tmp = ok ? malloc(8192) : NULL;
+    if (!tmp) { fclose(f); r3_cut_free(); return false; }
+    setBrightness(1, 16); swiWaitForVBlank();      // 뱅크를 갈아 끼우는 동안 앞 화면의 선수가 깨져 보인다: 하얗게 번쩍여 덮고 첫 장면을 낼 때 걷는다
+    cut_wait = 2;
+    // 그림 → 텍스처 뱅크 두 장 (한 그림이 뱅크 경계를 넘지 않게)
+    vramSetBankB(VRAM_B_LCD); vramSetBankD(VRAM_D_LCD); vramSetBankE(VRAM_E_LCD);
+    cut_on = true;
+    uint32_t used[2] = {0, 0};
+    int np = 0;
+    static const uint8_t SK[3][3] = {{255, 255, 255}, {228, 197, 162}, {152, 112, 82}};
+    for (int m = 0; m < 3; m++)
+        for (int p = 0; p < cm[m].np; p++, np++) {
+            CutPart *q = &cm[m].part[p];
+            uint32_t n = q->tw * q->th / 2u;
+            int b = used[0] + n <= 0x20000 ? 0 : 1;
+            if (used[b] + n > 0x20000) { ok = false; break; }
+            uint8_t *dst = (uint8_t *)(b ? VRAM_D : VRAM_B) + used[b];
+            for (uint32_t o = 0; o < n && ok; o += 8192) { uint32_t k = n - o < 8192 ? n - o : 8192; ok = rd(f, q->off + o, tmp, k); DC_FlushRange(tmp, k); dmaCopyWords(3, tmp, dst + o, k); }
+            int ls = 0, lt = 0;
+            while ((8 << ls) < q->tw) ls++;
+            while ((8 << lt) < q->th) lt++;
+            cm[m].fmt[p] = ((b * 0x20000u + used[b]) >> 3) | ((uint32_t)ls << 20) | ((uint32_t)lt << 23) | (3u << 26);
+            used[b] += (n + 7) & ~7u;
+            cm[m].pal[p] = (CUT_PAL0 + np * 32) >> 4;
+            for (int i = 0; i < 16; i++) {
+                const uint8_t *c = q->pal[i];
+                int r = c[1], g = c[2], bb = c[3];
+                if (c[0] == 1 || c[0] == 2) { const uint8_t *k = c[0] == 1 ? jersey : hair; r = k[0] * c[1] >> 7; g = k[1] * c[1] >> 7; bb = k[2] * c[1] >> 7; }
+                else if (c[0] == 3) { const uint8_t *k = SK[skin % 3]; r = r * k[0] / 255; g = g * k[1] / 255; bb = bb * k[2] / 255; }
+                VRAM_E[(CUT_PAL0 + np * 32) / 2 + i] = (uint16_t)((mini(255, r) >> 3) | ((mini(255, g) >> 3) << 5) | ((mini(255, bb) >> 3) << 10));
+            }
+        }
+    free(tmp); fclose(f);
+    vramSetBankB(VRAM_B_TEXTURE_SLOT0); vramSetBankD(VRAM_D_TEXTURE_SLOT1); vramSetBankE(VRAM_E_TEX_PALETTE);
+    back_open = false;
+    if (!ok) { cut_wait = 0; setBrightness(1, 0); r3_cut_free(); return false; }
+    glDisable(GL_ANTIALIAS);
+    glEnable(GL_OUTLINE);
+    return true;
+}
+static const uint8_t *cframe(float f) { int k = (int)f; return cfr + (k < 0 ? 0 : k >= cnf ? cnf - 1 : k) * CFR_SIZE; }
+bool r3_cut_ball(float frame, float o[3]) {
+    if (!cfr) return false;
+    const float *a = (const float *)cframe(frame), *b = (const float *)cframe(frame >= 19 ? (int)frame : frame + 1);
+    float u = frame - (int)frame, x = lerpf(a[1], b[1], u), y = lerpf(a[2], b[2], u), z = -lerpf(a[3], b[3], u), fo = lerpf(a[0], b[0], u);
+    if (z < .1f) return false;
+    o[0] = 128 + x * fo / z; o[1] = 96 - y * fo / z; o[2] = .105f * fo / z;
+    return true;
+}
+// 꼭짓점마다 뼈 셋까지 섞어 화면 앞 공간으로 옮긴다 (정수 .12). 띠는 법선 쪽으로 화면 몇 픽셀만큼 부풀린 자리
+HOT static void cut_skin(const CutModel *c, int rim) {
+    const CutVert *v = c->v;
+    int16_t *o = cpos;
+    for (int i = c->nv; i--; v++, o += 6) {
+        int x = 0, y = 0, z = 0;
+        for (int k = 0; k < 3 && v->w[k]; k++) {
+            const int16_t *m = cmat[v->b[k]];
+            int w = v->w[k];
+            x += (((m[0] * v->p[0] + m[1] * v->p[1] + m[2] * v->p[2]) >> 12) + m[3]) * w;
+            y += (((m[4] * v->p[0] + m[5] * v->p[1] + m[6] * v->p[2]) >> 12) + m[7]) * w;
+            z += (((m[8] * v->p[0] + m[9] * v->p[1] + m[10] * v->p[2]) >> 12) + m[11]) * w;
+        }
+        o[0] = (int16_t)(x >> 7); o[1] = (int16_t)(y >> 7); o[2] = (int16_t)(z >> 7);
+        if (rim) {
+            const int16_t *m = cmat[v->b[0]];
+            int d = (-o[2] * rim) >> 12;                                         // 이 깊이에서의 띠 두께
+            o[3] = (int16_t)(o[0] + ((((m[0] * v->n[0] + m[1] * v->n[1] + m[2] * v->n[2]) >> 12) * d) >> 7));
+            o[4] = (int16_t)(o[1] + ((((m[4] * v->n[0] + m[5] * v->n[1] + m[6] * v->n[2]) >> 12) * d) >> 7));
+            o[5] = (int16_t)(o[2] + ((((m[8] * v->n[0] + m[9] * v->n[1] + m[10] * v->n[2]) >> 12) * d) >> 7));
+        }
+    }
+}
+HOT static void cut_tris(const CutCorner *t, int n, bool rim, bool tex) {
+    const int16_t *base = cpos + (rim ? 3 : 0);
+    glBegin(GL_TRIANGLES);
+    for (n *= 3; n--; t++) {
+        const int16_t *p = base + t->v * 6;
+        if (tex) glTexCoord2t16(t->s, t->t);
+        glVertex3v16(p[0], p[1], p[2]);
+    }
+    glEnd();
+}
+void r3_cut_char(int view, const CutView *v, const V2 *clip, int n) {
+    (void)view; (void)clip; (void)n;
+    const CutModel *c = &cm[v->shot];
+    if (!c->v) return;
+    int p0 = v->shot == CUT_EYE ? 1 : 0;      // 눈 장면에서는 몸(첫 부분)을 그리지 않는다: 든 팔이 띠 끝에 걸린다
+    const uint8_t *a = cframe(v->frame), *b = cframe(v->frame >= 19 ? (int)v->frame : v->frame + 1);
+    int u = (int)((v->frame - (int)v->frame) * 256);
+    const int16_t *ma = (const int16_t *)(a + 16), *mb = (const int16_t *)(b + 16);
+    int16_t *mo = &cmat[0][0];
+    for (int i = 0; i < cnb * 12; i++) mo[i] = (int16_t)(ma[i] + (((mb[i] - ma[i]) * u) >> 8));
+    float fo = lerpf(((const float *)a)[0], ((const float *)b)[0], u * (1 / 256.0f)), s = v->scale;
+    cut_skin(c, v->rim_px > 0 ? (int)(v->rim_px * 4096 / (fo * s)) : 0);
+    // 원근 투영 + 화면에서 키우고 옮기기
+    const float N = .2f, F = 20;
+    m4x4 m;
+    memset(&m, 0, sizeof(m));
+    m.m[0] = floattof32(s * fo / 128); m.m[5] = floattof32(s * fo / 96);
+    m.m[8] = -floattof32((v->cx + (128 - v->cx) * s + v->ox) / 128 - 1); m.m[9] = -floattof32(1 - (v->cy + (96 - v->cy) * s + v->oy) / 96);
+    m.m[10] = floattof32((F + N) / (N - F)); m.m[11] = -inttof32(1); m.m[14] = floattof32(2 * F * N / (N - F));
+    glMatrixMode(GL_PROJECTION); glLoadMatrix4x4(&m);
+    glMatrixMode(GL_MODELVIEW); glLoadIdentity();
+    glSetOutlineColor(0, v->sil ? RGB15(v->fill.r >> 3, v->fill.g >> 3, v->fill.b >> 3) : RGB15(3, 3, 4));
+    glSetOutlineColor(1, RGB15(v->rim.r >> 3, v->rim.g >> 3, v->rim.b >> 3));
+    if (v->rim_px > 0) {
+        GFX_TEX_FORMAT = 0;
+        glPolyFmt(POLY_ALPHA(31) | POLY_CULL_FRONT | POLY_ID(8));
+        glColor3b(v->rim.r, v->rim.g, v->rim.b);
+        cut_tris(c->t, c->nt, true, false);
+    }
+    glPolyFmt(POLY_ALPHA(31) | POLY_CULL_BACK | POLY_ID(1));
+    if (v->sil) { GFX_TEX_FORMAT = 0; glColor3b(v->fill.r, v->fill.g, v->fill.b); cut_tris(c->t, c->nt, false, false); }
+    else {
+        const CutCorner *t = c->t;
+        glColor3b(255, 255, 255);
+        if (p0) t += c->part[0].nt * 3;
+        for (int p = p0; p < c->np; p++) { GFX_TEX_FORMAT = c->fmt[p]; GFX_PAL_FORMAT = (uint32_t)c->pal[p]; cut_tris(t, (int)c->part[p].nt, false, true); t += c->part[p].nt * 3; }
+    }
+    tex_on = true; tex_off();
+    cur_alpha = -1;
+    glMatrixMode(GL_PROJECTION); glLoadIdentity();
+    glOrthof32(0, inttof32(2), floattof32(1.5f), 0, floattof32(0.1f), inttof32(8));
+    glMatrixMode(GL_MODELVIEW); glLoadIdentity();
+}
+void r3_cut_front(void) { zi = -8000; }
+#else
+bool r3_cut_load(int kind, int style, const uint8_t j[3], const uint8_t h[3], int skin, int num) { (void)kind; (void)style; (void)j; (void)h; (void)skin; (void)num; return false; }
+void r3_cut_char(int view, const CutView *v, const V2 *clip, int n) { (void)view; (void)v; (void)clip; (void)n; }
+bool r3_cut_ball(float f, float o[3]) { (void)f; (void)o; return false; }
+void r3_cut_front(void) {}
+void r3_cut_free(void) {}
+#endif
