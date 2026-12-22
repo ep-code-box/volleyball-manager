@@ -710,7 +710,7 @@ static const Font *row_font(const char *const *labels, int n, int w) {
 
 static void button(Canvas *c, int x, int y, int w, int h, const char *label, bool lit, bool done) {
     if (!lit) glass(c, x + 2, y + 2, w - 4, h - 4, 2);
-    cv_button(c, x, y, w, h, lit ? C_GOLD : 0);
+    cv_button(c, x, y, w, h, lit ? C_GOLD : C_BTN);
     // 글꼴 규칙: 넓은 선택지 버튼(150px 이상)은 보통 글씨, 아래 막대 버튼은 모두 좁은 글씨 — 한 줄 안에서 글씨가 섞이지 않게
     const Font *f = w >= 150 && text_w(&FONT_REG, label) <= w - 12 ? &FONT_REG : &FONT_COND;
     if (btn_font) f = btn_font;

@@ -50,6 +50,8 @@ while time.time() - t0 < 480:
                          '&&u&&(u.compareDocumentPosition(i)&Node.DOCUMENT_POSITION_FOLLOWING)).map(i=>i.src))]);})()'))
     new = [s for s in now if s not in before]
     # 첨부한 원본은 "사용자 첨부 파일" 이라 제외된다. 시안을 그리는 중("만드는 중")엔 기다린다
+    if '한도에 도달' in osa('document.body.innerText.slice(-600)') or 'limit' in osa('document.body.innerText.slice(-300)').lower():
+        print('ERR 이미지 생성 한도', flush=True); sys.exit(9)
     busy = osa('(!!document.querySelector("button[data-testid=stop-button]")||/만드는 중|생성 중|Creating image/.test(document.body.innerText.slice(-400)))+""')
     if new and busy == 'false':
         time.sleep(3)

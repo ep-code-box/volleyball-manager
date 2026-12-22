@@ -3,6 +3,7 @@
 #include <nds.h>
 #include "r3d.h"
 #include "sprite_data.h"
+#include "texpack.h"
 
 static int zi;   // 그린 순서 → 깊이 (나중에 그린 것이 앞)
 static int cur_alpha = -1, trans_id = 1;
@@ -11,6 +12,11 @@ static inline void tex_off(void) {
     if (tex_on) { GFX_TEX_FORMAT = 0; tex_on = false; }
 }
 
+static int back;            // 이번 화면 그림을 채우는 뱅크 (0 = VRAM B, 1 = VRAM D)
+static bool back_open, scene_ready;
+uint32_t r3_flush_dbg[2];   // L 표시: 한 화면에 올린 시간 최대(µs), 올린 장수
+static uint32_t up_us;
+static int spr_id;
 static void circle_tables(void);
 
 void r3_init(void) {
@@ -25,7 +31,7 @@ void r3_init(void) {
     glViewport(0, 0, 255, 191);
 }
 
-void r3_begin(void) {
+HOT void r3_begin(void) {
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
     glOrthof32(0, inttof32(2), floattof32(1.5f), 0, floattof32(0.1f), inttof32(8));
@@ -33,20 +39,29 @@ void r3_begin(void) {
     glLoadIdentity();
     zi = -31000;
     cur_alpha = -1;
+    trans_id = spr_id = 0;   // 반투명 번호를 화면마다 처음부터: 이어서 세면 테두리·그림자가 우연히 같은 번호가 되는 화면만 빠져 떨렸다
+    back = tp_begin();
 }
 
-void r3_end(void) { tex_off(); glFlush(GL_TRANS_MANUALSORT); }   // 반투명(스프라이트 테두리)도 그린 순서대로
+void r3_end(void) { tex_off(); scene_ready = true; }
+// 그림을 채운 뱅크를 텍스처로 되돌리고 화면 바꾸기를 신청한다. 다음 수직 귀선에 자리·그림이 함께 바뀐다
+HOT void r3_present(void) {
+    if (back_open) { if (back) vramSetBankD(VRAM_D_TEXTURE_SLOT1); else vramSetBankB(VRAM_B_TEXTURE_SLOT0); back_open = false; }
+    if (up_us > r3_flush_dbg[0]) r3_flush_dbg[0] = up_us;
+    up_us = 0;
+    if (!scene_ready) return;   // 이번에 그린 게 없으면 지금 화면을 그대로 둔다
+    scene_ready = false;
+    glFlush(GL_TRANS_MANUALSORT);   // 반투명(스프라이트 테두리)도 그린 순서대로
+}
 
-
-
-static void fmt(int alpha) {
+HOT static void fmt(int alpha) {
     tex_off();
     if (alpha >= 31) {
         if (cur_alpha != 31) glPolyFmt(POLY_ALPHA(31) | POLY_CULL_NONE | POLY_ID(0));
         cur_alpha = 31;
     } else {
-        trans_id = trans_id % 60 + 1;   // 반투명끼리 같은 ID면 겹쳐 그려지지 않는다
-        glPolyFmt(POLY_ALPHA(alpha < 1 ? 1 : alpha) | POLY_CULL_NONE | POLY_ID(trans_id));
+        trans_id = trans_id % 38 + 1;   // 반투명끼리 같은 ID면 겹쳐 그려지지 않는다
+        glPolyFmt(POLY_ALPHA(alpha < 1 ? 1 : alpha) | POLY_CULL_NONE | POLY_ID(24 + trans_id));
         cur_alpha = alpha;
     }
 }
@@ -60,12 +75,12 @@ static inline v16 cx16(float x) {
 static inline void vtx(V2 p, v16 z) { glVertex3v16(cx16(p.x), cx16(p.y), z); }
 static inline void vtxi(v16 x, v16 y, v16 z) { glVertex3v16(x, y, z); }
 
-static v16 nextz(void) {
+HOT static v16 nextz(void) {
     zi += 9;   // 약 0.0022
     return (v16)zi;
 }
 
-void r3_tri(V2 a, V2 b, V2 c, Col col, int alpha) {
+HOT void r3_tri(V2 a, V2 b, V2 c, Col col, int alpha) {
     fmt(alpha);
     v16 z = nextz();
     glBegin(GL_TRIANGLES);
@@ -74,7 +89,7 @@ void r3_tri(V2 a, V2 b, V2 c, Col col, int alpha) {
     glEnd();
 }
 
-void r3_quad(V2 a, V2 b, V2 c, V2 d, Col col, int alpha) {
+HOT void r3_quad(V2 a, V2 b, V2 c, V2 d, Col col, int alpha) {
     fmt(alpha);
     v16 z = nextz();
     glBegin(GL_QUADS);
@@ -84,7 +99,7 @@ void r3_quad(V2 a, V2 b, V2 c, V2 d, Col col, int alpha) {
 }
 
 // 꼭짓점마다 다른 색 (조명 그라데이션): DS 3D가 면 안을 부드럽게 보간한다
-void r3_quad_g(V2 a, V2 b, V2 c, V2 d, Col ca, Col cb, Col cc, Col cd) {
+HOT void r3_quad_g(V2 a, V2 b, V2 c, V2 d, Col ca, Col cb, Col cc, Col cd) {
     fmt(31);
     v16 z = nextz();
     glBegin(GL_QUADS);
@@ -95,12 +110,32 @@ void r3_quad_g(V2 a, V2 b, V2 c, V2 d, Col ca, Col cb, Col cc, Col cd) {
     glEnd();
 }
 
-void r3_rect(float x, float y, float w, float h, Col col, int alpha) {
+HOT void r3_quad_xy(const int16_t p[8], Col col) {
+    fmt(31);
+    v16 z = nextz();
+    glBegin(GL_QUADS);
+    glColor3b(col.r, col.g, col.b);
+    vtxi(p[0], p[1], z); vtxi(p[2], p[3], z); vtxi(p[4], p[5], z); vtxi(p[6], p[7], z);
+    glEnd();
+}
+
+HOT void r3_quad_gxy(const int16_t p[8], Col ca, Col cb, Col cc, Col cd) {
+    fmt(31);
+    v16 z = nextz();
+    glBegin(GL_QUADS);
+    glColor3b(ca.r, ca.g, ca.b); vtxi(p[0], p[1], z);
+    glColor3b(cb.r, cb.g, cb.b); vtxi(p[2], p[3], z);
+    glColor3b(cc.r, cc.g, cc.b); vtxi(p[4], p[5], z);
+    glColor3b(cd.r, cd.g, cd.b); vtxi(p[6], p[7], z);
+    glEnd();
+}
+
+HOT void r3_rect(float x, float y, float w, float h, Col col, int alpha) {
     r3_quad(v2(x, y), v2(x + w, y), v2(x + w, y + h), v2(x, y + h), col, alpha);
 }
 
 // 소프트 AA 선: 가운데 불투명 + 양옆에 반투명 띠 두 겹 (하드웨어 AA 가 없는 에뮬레이터에서도 계단이 부드럽게)
-void r3_line_aa(float x0, float y0, float x1, float y1, float w, Col col) {
+HOT void r3_line_aa(float x0, float y0, float x1, float y1, float w, Col col) {
     float dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy;
     if (l2 < 0.0001f) return;
     float k = 1.0f / sqrtf(l2);
@@ -121,7 +156,7 @@ void r3_line_aa(float x0, float y0, float x1, float y1, float w, Col col) {
     glEnd();
 }
 
-void r3_line(float x0, float y0, float x1, float y1, float w, Col col, int alpha) {
+HOT void r3_line(float x0, float y0, float x1, float y1, float w, Col col, int alpha) {
     float dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy;
     if (l2 < 0.0001f) return;
     float k = w * 0.5f / sqrtf(l2);   // 나눗셈 한 번
@@ -130,21 +165,26 @@ void r3_line(float x0, float y0, float x1, float y1, float w, Col col, int alpha
 }
 
 // 원 꼭짓점 표 (FPU가 없어서 매번 sin/cos 계산하면 느리다)
-static float C8[9][2], C12[13][2];
+static float C8[9][2];
+static int16_t I8[9][2], I12[13][2];   // 4096 = 1
 static void circle_tables(void) {
-    for (int i = 0; i <= 8; i++) { C8[i][0] = cosf(6.2831853f * i / 8); C8[i][1] = sinf(6.2831853f * i / 8); }
-    for (int i = 0; i <= 12; i++) { C12[i][0] = cosf(6.2831853f * i / 12); C12[i][1] = sinf(6.2831853f * i / 12); }
+    for (int i = 0; i <= 8; i++) {
+        C8[i][0] = cosf(6.2831853f * i / 8); C8[i][1] = sinf(6.2831853f * i / 8);
+        I8[i][0] = (int16_t)(C8[i][0] * 4096); I8[i][1] = (int16_t)(C8[i][1] * 4096);
+    }
+    for (int i = 0; i <= 12; i++) { I12[i][0] = (int16_t)(cosf(6.2831853f * i / 12) * 4096); I12[i][1] = (int16_t)(sinf(6.2831853f * i / 12) * 4096); }
 }
 
-void r3_ellipse(float cx, float cy, float rx, float ry, Col col, int alpha) {
+HOT void r3_ellipse(float cx, float cy, float rx, float ry, Col col, int alpha) {
     if (rx < 0.3f) return;
     int seg = rx > 6 ? 12 : 8;
-    float (*T)[2] = seg == 12 ? C12 : C8;
+    const int16_t (*T)[2] = seg == 12 ? (const int16_t (*)[2])I12 : (const int16_t (*)[2])I8;
     fmt(alpha);
     v16 z = nextz();
-    // 중심 + 이웃 세 점 = 볼록 사각형. 삼각형보다 꼭짓점이 적다
+    // 중심 + 이웃 세 점 = 볼록 사각형. 삼각형보다 꼭짓점이 적다. 점은 정수로 계산 (그림자 13개가 1.5ms 걸렸다)
     v16 X[13], Y[13];
-    for (int i = 0; i <= seg; i++) { X[i] = cx16(cx + T[i][0] * rx); Y[i] = cx16(cy + T[i][1] * ry); }
+    int ox = cx16(cx), oy = cx16(cy), ax = cx16(rx), ay = cx16(ry);
+    for (int i = 0; i <= seg; i++) { X[i] = (v16)(ox + ((T[i][0] * ax) >> 12)); Y[i] = (v16)(oy + ((T[i][1] * ay) >> 12)); }
     v16 ccx = cx16(cx), ccy = cx16(cy);
     glBegin(GL_QUADS);
     glColor3b(col.r, col.g, col.b);
@@ -157,7 +197,7 @@ void r3_ellipse(float cx, float cy, float rx, float ry, Col col, int alpha) {
 void r3_circle(float cx, float cy, float r, Col col, int alpha) { r3_ellipse(cx, cy, r, r, col, alpha); }
 
 // 변형 타원: r3_ellipse 와 같은 묶음 사각형 4개 (한 번의 glBegin). 꼭짓점은 단위원 표 C8 에 행렬을 곱한다
-void r3_ellipse_m(float cx, float cy, float r, const float *m, Col col, int alpha) {
+HOT void r3_ellipse_m(float cx, float cy, float r, const float *m, Col col, int alpha) {
     if (r < 0.3f) return;
     fmt(alpha);
     v16 z = nextz();
@@ -175,7 +215,7 @@ void r3_ellipse_m(float cx, float cy, float r, const float *m, Col col, int alph
 
 static float cross2(V2 o, V2 a, V2 b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x); }
 
-static bool in_tri(V2 p, V2 a, V2 b, V2 c) {
+HOT static bool in_tri(V2 p, V2 a, V2 b, V2 c) {
     float d1 = cross2(a, b, p), d2 = cross2(b, c, p), d3 = cross2(c, a, p);
     bool neg = d1 < 0 || d2 < 0 || d3 < 0, pos = d1 > 0 || d2 > 0 || d3 > 0;
     return !(neg && pos);
@@ -217,12 +257,6 @@ void r3_poly(const V2 *p, int n, Col col, int alpha) {
     glEnd();
 }
 
-// VRAM B·D 각 512×256 A3I5. 최대 160×128 칸 6개씩, 실제 자세 영역만 전송한다.
-#define MAX_SLOTS SLOT_TOTAL
-static const uint8_t *pending[MAX_SLOTS];
-static uint8_t pending_w[MAX_SLOTS], pending_h[MAX_SLOTS];
-static uint8_t resident_w[MAX_SLOTS], resident_h[MAX_SLOTS];
-
 static void copy_rect(uint16_t *dst, const uint8_t *src, int u, int v, int w, int h) {   // 8비트 텍셀, 512 폭
     // vblank 안에 끝내야 해서 빠르게: 한 줄씩 32비트 복사 (16비트 루프는 4장에 4ms 넘게 걸렸다)
     // 원본은 바뀌지 않는 ROM 데이터라 캐시 비우기 없이 DMA로 (CPU 복사는 캐시 미스로 장당 0.5ms 걸렸다)
@@ -234,64 +268,30 @@ static void copy_rect(uint16_t *dst, const uint8_t *src, int u, int v, int w, in
 }
 
 void r3_tex_init(const uint8_t *hair) {
+    (void)hair;   // 머리 장식 타일은 쓰지 않는다 (그림에 머리카락 포함)
     vramSetBankB(VRAM_B_LCD);
     vramSetBankD(VRAM_D_LCD);
     dmaFillHalfWords(0, VRAM_B, 128 * 1024);
     dmaFillHalfWords(0, VRAM_D, 128 * 1024);
-    memset(resident_w, 0, sizeof(resident_w));
-    memset(resident_h, 0, sizeof(resident_h));
-    (void)hair;   // 머리 장식 타일은 쓰지 않는다 (그림에 머리카락 포함)
     vramSetBankB(VRAM_B_TEXTURE_SLOT0);   // 텍스처 주소 0
     vramSetBankD(VRAM_D_TEXTURE_SLOT1);   // 텍스처 주소 0x20000
+    back_open = false;
+    tp_reset();
 }
 
-void r3_slot_set(int slot, const uint8_t *frame, int w, int h) {
-    if (slot >= 0 && slot < MAX_SLOTS && w > 0 && w <= SLOT_W && h > 0 && h <= SLOT_H) {
-        pending[slot] = frame; pending_w[slot] = w; pending_h[slot] = h;
-    }
-}
+int r3_tex_place(int frame, int w, int h, int *u, int *v) { return tp_place(frame, w, h, u, v); }
 
-// 빈 최대 칸 전체를 복사하지 않고 실제 자세 영역만 보내 전송량을 줄인다.
-uint32_t r3_flush_dbg[2];
-#define FLUSH_MAX SLOT_TOTAL   // 영역 크기가 달라지므로 새 프레임을 일부만 올리면 이전 그림의 잔상이 보인다
-void r3_stream_flush(void) {
-    bool any[2] = {false, false};
-    static int rr;   // 다음에 먼저 볼 칸 (밀린 칸이 굶지 않게 돌아가며)
-    const uint8_t *now[MAX_SLOTS] = {0};
-    int cnt = 0;
-    for (int k = 0; k < MAX_SLOTS && cnt < FLUSH_MAX; k++) {
-        int i = (rr + k) % MAX_SLOTS;
-        if (!pending[i]) continue;
-        now[i] = pending[i];
-        pending[i] = 0;
-        any[slot_bank(i)] = true;
-        cnt++;
-        if (cnt == FLUSH_MAX) rr = (i + 1) % MAX_SLOTS;
-    }
-    if (!any[0] && !any[1]) return;
-    if (any[0]) vramSetBankB(VRAM_B_LCD);
-    if (any[1]) vramSetBankD(VRAM_D_LCD);
-    extern uint32_t r3_flush_dbg[2];
+// 쉬는 뱅크에 바로 올린다. 화면에 나가는 뱅크와 달라서 수직 귀선을 기다릴 필요가 없다
+HOT void r3_tex_put(const uint8_t *px, int w, int h, int u, int v) {
     uint32_t t0 = cpuGetTiming();
-    for (int i = 0; i < MAX_SLOTS; i++)
-        if (now[i]) {
-            uint16_t *base = (uint16_t *)(slot_bank(i) ? VRAM_D : VRAM_B);
-            int u = (int)slot_u(i), v = (int)slot_v(i);
-            int w = pending_w[i], h = pending_h[i];
-            // 큰 자세에서 작은 자세로 바뀔 때 남은 옛 그림을 지운다.
-            for (int y = 0; y < resident_h[i]; y++) {
-                int x = y < h ? w : 0;
-                if (x < resident_w[i])
-                    dmaFillHalfWords(0, (uint8_t *)base + (v + y) * 512 + u + x, resident_w[i] - x);
-            }
-            copy_rect(base, now[i], u, v, w, h);
-            resident_w[i] = w; resident_h[i] = h;
-        }
-    uint32_t dt_ = (cpuGetTiming() - t0) / 34;
-    if (dt_ > r3_flush_dbg[0]) r3_flush_dbg[0] = dt_;
-    r3_flush_dbg[1] += cnt;
-    if (any[0]) vramSetBankB(VRAM_B_TEXTURE_SLOT0);
-    if (any[1]) vramSetBankD(VRAM_D_TEXTURE_SLOT1);
+    if (!back_open) { if (back) vramSetBankD(VRAM_D_LCD); else vramSetBankB(VRAM_B_LCD); back_open = true; }
+    uint16_t *base = (uint16_t *)(back ? VRAM_D : VRAM_B);
+    copy_rect(base, px, u, v, w, h);
+    int gap = u + w + 4 <= TP_W ? 4 : 0;   // 오른쪽·아래 투명 띠
+    if (gap) for (int y = 0; y < h; y++) *(volatile uint32_t *)((uint8_t *)base + (v + y) * TP_W + u + w) = 0;
+    if (v + h < TP_H) dmaFillHalfWords(0, (uint8_t *)base + (v + h) * TP_W + u, w + gap);
+    up_us += (cpuGetTiming() - t0) / 34;
+    r3_flush_dbg[1]++;
 }
 
 void r3_pal_upload(const uint16_t *pals, int count) {
@@ -303,11 +303,10 @@ void r3_pal_upload(const uint16_t *pals, int count) {
 
 #define TEX_FMT ((6u << 20) | (5u << 23) | (1u << 26))   // 512x256, A3I5 (색 32 + 알파 8단계)
 static uint32_t tex_base;   // 텍스처 뱅크 시작 주소 (8바이트 단위)
-void r3_sprite_bank(int bank) { tex_base = bank ? (0x20000u >> 3) : 0; }
+void r3_sprite_bank(void) { tex_base = back ? (0x20000u >> 3) : 0; }
 
-void r3_sprite(const V2 q[4], float u0, float v0, float u1, float v1, int pal, int alpha) {
-    static int spr_id;
-    glPolyFmt(POLY_ALPHA(alpha) | POLY_CULL_NONE | POLY_ID(1 + (spr_id++ % 62)));   // 반투명 테두리끼리 겹쳐도 그려지게 스프라이트마다 다른 ID
+HOT void r3_sprite(const V2 q[4], float u0, float v0, float u1, float v1, int pal, int alpha) {
+    glPolyFmt(POLY_ALPHA(alpha) | POLY_CULL_NONE | POLY_ID(1 + (spr_id++ % 24)));   // 반투명 테두리끼리 겹쳐도 그려지게 스프라이트마다 다른 ID
     cur_alpha = -1;
     GFX_TEX_FORMAT = TEX_FMT | tex_base;
     tex_on = true;

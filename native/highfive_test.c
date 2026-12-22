@@ -14,7 +14,7 @@ static V3 highfive_stand(const Player *p,const SprFrame *fr,float dir,V3 meet,fl
 }
 
 int main(void) {
-    float angle=38.0f*3.14159265f/180;cos_t=cosf(angle);sin_t=sinf(angle);
+    float angle=CAM_DEG*3.14159265f/180;cos_t=cosf(angle);sin_t=sinf(angle);
     float worst=0;int n=0;
     for(int hair=0;hair<SPR_SETS;hair++)for(int h1=155;h1<=205;h1+=10)for(int h2=155;h2<=205;h2+=10)
     for(int side_=-1;side_<=1;side_+=2)for(int camera=-6;camera<=6;camera+=3) {

@@ -23,10 +23,10 @@ void pal_init(uint16_t *pal, const uint8_t t0[3], const uint8_t t1[3]) {
     pal[C_CLEAR] = 0;
     pal[C_WHITE] = rgb(0xffffff);
     pal[C_GOLD] = rgb(0xffd166);
-    pal[C_DIM] = rgb(0x9aa2bf);
-    pal[C_HUD] = rgb(0x0a0d17);
-    pal[C_PANEL] = rgb(0x161a28);
-    pal[C_ROW] = rgb(0x1f2436);
+    pal[C_DIM] = rgb(0xa8b2d0);
+    pal[C_HUD] = rgb(0x0c1222);
+    pal[C_PANEL] = rgb(0x121a2e);
+    pal[C_ROW] = rgb(0x1c2742);
     pal[C_BLACK] = rgb(0x07080d);
     pal[C_T0] = rgb3(t0, 1.0f); pal[C_T0L] = rgb3(t0, 1.3f); pal[C_T0D] = rgb3(t0, 0.45f);
     pal[C_T1] = rgb3(t1, 1.0f); pal[C_T1L] = rgb3(t1, 1.3f); pal[C_T1D] = rgb3(t1, 0.45f);
@@ -39,9 +39,9 @@ void pal_init(uint16_t *pal, const uint8_t t0[3], const uint8_t t1[3]) {
     pal[C_CAT_DEF] = rgb(0x3f7fcf);
     pal[C_CAT_SRV] = rgb(0x35a875);
     pal[C_CAT_MEN] = rgb(0x8f68c8);
-    pal[C_CARD] = rgb(0x1d2234);
-    pal[C_BTN] = rgb(0x262b3f);
-    pal[C_BTN_LINE] = rgb(0x3e4662);
+    pal[C_CARD] = rgb(0x1a2440);
+    pal[C_BTN] = rgb(0x283555);
+    pal[C_BTN_LINE] = rgb(0x465882);
     pal[C_GOLD_D] = rgb(0x8a6d2a);
     pal[C_LIVE] = rgb(0xff3b3b);
     pal[C_BALL] = rgb(0xf6d743);
@@ -96,6 +96,31 @@ void cv_frame(Canvas *c, int x, int y, int w, int h, uint8_t col) {
     cv_rect(c, x, y + h - 1, w, 1, col);
     cv_rect(c, x, y, 1, h, col);
     cv_rect(c, x + w - 1, y, 1, h, col);
+}
+
+static const int8_t RCUT[4][3] = {{0, 0, 0}, {1, 0, 0}, {2, 1, 0}, {3, 1, 1}};   // 모서리 줄마다 깎는 양
+void cv_round(Canvas *c, int x, int y, int w, int h, int r, uint8_t col) {
+    if (h < 7 && r > 1) r = 1;
+    for (int j = 0; j < 3; j++) {
+        int k = RCUT[r][j];
+        cv_rect(c, x + k, y + j, w - 2 * k, 1, col);
+        cv_rect(c, x + k, y + h - 1 - j, w - 2 * k, 1, col);
+    }
+    cv_rect(c, x, y + 3, w, h - 6, col);
+}
+void cv_round_frame(Canvas *c, int x, int y, int w, int h, int r, uint8_t col) {
+    if (h < 7 && r > 1) r = 1;
+    int k0 = RCUT[r][0];
+    cv_rect(c, x + k0, y, w - 2 * k0, 1, col);
+    cv_rect(c, x + k0, y + h - 1, w - 2 * k0, 1, col);
+    for (int j = 1; j < 3; j++) {
+        int a = RCUT[r][j], n = RCUT[r][j - 1] - a;   // 윗줄과 끊기지 않게 잇는다
+        if (n < 1) n = 1;
+        cv_rect(c, x + a, y + j, n, 1, col); cv_rect(c, x + w - a - n, y + j, n, 1, col);
+        cv_rect(c, x + a, y + h - 1 - j, n, 1, col); cv_rect(c, x + w - a - n, y + h - 1 - j, n, 1, col);
+    }
+    cv_rect(c, x, y + 3, 1, h - 6, col);
+    cv_rect(c, x + w - 1, y + 3, 1, h - 6, col);
 }
 
 void cv_dot(Canvas *c, int x, int y, uint8_t col) {
@@ -256,34 +281,19 @@ int cv_text_wrap(Canvas *c, const Font *f, int x, int y, int w, int line_h, int 
     return n;
 }
 
+// 판: 둥근 면 + 얇은 테 한 겹 + 윗변만 밝게. fill 0 이면 안쪽은 그대로 (배경이 보인다)
 void cv_skin(Canvas *c, const Skin *sk, int x, int y, int w, int h, uint8_t fill) {
-    int k = sk->k, n = 2 * k + 1;
-    if (w < n) w = n;
-    if (h < n) h = n;
-    int y0 = y < 0 ? 0 : y, y1 = y + h > c->h ? c->h : y + h;
-    int x0 = x < 0 ? 0 : x, x1 = x + w > c->w ? c->w : x + w;
-    if (y0 >= y1 || x0 >= x1) return;
-    cv_mark(c, y0, y1);
-    for (int yy = y0; yy < y1; yy++) {
-        int r = yy - y, sy = r < k ? r : (r >= h - k ? n - (h - r) : k);
-        const uint8_t *row = sk->px + sy * n;
-        uint8_t *d = c->px + yy * c->w;
-        if (sy == k && fill) {   // 가운데 줄: 양 끝 모서리 열만 그리고 가운데는 한 번에 채운다
-            int a = x + k > x0 ? x + k : x0, b = x + w - k < x1 ? x + w - k : x1;
-            if (b > a) memset(d + a, fill, b - a);
-        }
-        for (int xx = x0; xx < x1; xx++) {
-            int q = xx - x, sx = q < k ? q : (q >= w - k ? n - (w - q) : k);
-            if (sy == k && sx == k) { xx = x + w - k - 1; continue; }
-            uint8_t v = row[sx];
-            if (v == 1) { if (fill) d[xx] = fill; }
-            else if (v) d[xx] = (uint8_t)(SKIN_PAL0 + v - 2);
-        }
-    }
+    (void)sk;
+    if (fill) cv_round(c, x, y, w, h, 3, fill);
+    cv_round_frame(c, x, y, w, h, 3, C_BTN_LINE);
 }
-
+// 버튼: 고른 것은 금색 면, 나머지는 남색 면. 윗변 밝은 선·아랫변 어두운 선으로만 두께를 준다
 void cv_button(Canvas *c, int x, int y, int w, int h, uint8_t fill) {
-    cv_skin(c, h >= 2 * SKIN_BTN.k + 1 ? &SKIN_BTN : &SKIN_SLOT, x, y, w, h, fill);
+    int r = h >= 19 ? 3 : 2;
+    bool on = fill == C_GOLD;
+    cv_round(c, x, y, w, h, r, on ? C_ORN : C_HUD);
+    cv_round(c, x, y, w, h - 1, r, fill);
+    cv_rect(c, x + r, y, w - 2 * r, 1, on ? C_ORN_L : C_BTN_LINE);
 }
 
 void cv_para(Canvas *c, int x, int y, int w, int h, int slant, uint8_t col) {

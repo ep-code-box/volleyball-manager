@@ -70,7 +70,7 @@ static void pin_all_spaces(void) {}
 #endif
 
 // ── 메서드: 인자는 int 또는 PackedByteArray, 반환은 int
-enum { M_INIT, M_FRAME, M_TOP, M_BOTTOM, M_SCALE, M_GPU, M_MESH, M_TEX, M_LAYERS };
+enum { M_INIT, M_FRAME, M_TOP, M_BOTTOM, M_SCALE, M_GPU, M_MESH, M_TEX, M_LAYERS, M_MODELS, M_ACTORS };
 static int64_t run(int m, const int64_t *iv, uint8_t *buf, int64_t bufsize) {
     switch (m) {
     case M_INIT: host_init((int)iv[0], (uint32_t)iv[1]); return host_scale();
@@ -90,12 +90,14 @@ static int64_t run(int m, const int64_t *iv, uint8_t *buf, int64_t bufsize) {
     case M_GPU: r3_gpu = (int)iv[0]; return r3_gpu;
     case M_MESH: return r3_gpu_export(buf, 3 * 8 + 8192 * 3 * 32);      // 위치·색·UV (Variant 직렬화 세 개), 반환 바이트 수
     case M_TEX: return r3_gpu_tex(buf, 2 * 512 * 256 + 64 * 32 * 4);   // 텍스처 뱅크 두 장 + 팔레트, 안 바뀌었으면 0
+    case M_MODELS: r3_models = (int)iv[0]; return r3_models;
+    case M_ACTORS: return r3_actor_export(buf);
     case M_LAYERS: return host_layers(buf, 2 * 256 * 192 * 4 + 16);      // 관중석·HUD RGBA + 배경색 + 카메라
     }
     return 0;
 }
-static const int NARGS[] = {2, 5, 1, 1, 0, 1, 1, 1, 1};
-static const int IS_BUF[] = {0, 0, 1, 1, 0, 0, 1, 1, 1};
+static const int NARGS[] = {2, 5, 1, 1, 0, 1, 1, 1, 1, 1, 1};
+static const int IS_BUF[] = {0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1};
 
 static void call_v(void *ud, GDExtensionClassInstancePtr inst, const GDExtensionConstVariantPtr *args, GDExtensionInt argc, GDExtensionVariantPtr ret, GDExtensionCallError *err) {
     (void)inst;
@@ -178,6 +180,8 @@ static void initialize(void *ud, GDExtensionInitializationLevel lv) {
     reg_method("read_mesh", M_MESH);
     reg_method("read_tex", M_TEX);
     reg_method("read_layers", M_LAYERS);
+    reg_method("models", M_MODELS);
+    reg_method("read_actors", M_ACTORS);
 }
 static void deinitialize(void *ud, GDExtensionInitializationLevel lv) { (void)ud; (void)lv; }
 

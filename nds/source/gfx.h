@@ -33,6 +33,9 @@ void cv_frame(Canvas *c, int x, int y, int w, int h, uint8_t col);
 struct Skin;
 void cv_skin(Canvas *c, const struct Skin *sk, int x, int y, int w, int h, uint8_t fill);
 void cv_button(Canvas *c, int x, int y, int w, int h, uint8_t fill);   // 높이에 맞는 버튼 틀 (낮으면 작은 칸 틀)
+// 모서리를 둥글린 면·테두리 (r 0~3): 모든 판·버튼·카드가 이 모양을 같이 쓴다
+void cv_round(Canvas *c, int x, int y, int w, int h, int r, uint8_t col);
+void cv_round_frame(Canvas *c, int x, int y, int w, int h, int r, uint8_t col);
 void cv_line(Canvas *c, int x0, int y0, int x1, int y1, uint8_t col);
 void cv_circle(Canvas *c, int cx, int cy, int r, uint8_t col);
 void cv_dot(Canvas *c, int x, int y, uint8_t col);

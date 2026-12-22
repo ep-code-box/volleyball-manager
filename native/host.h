@@ -12,5 +12,7 @@ int host_layers(uint8_t *out, int cap);   // GPU 모드: 관중석·HUD RGBA + �
 extern int r3_gpu;                        // 1 이면 소프트웨어로 칠하지 않고 삼각형 목록만 (r3d_host.c)
 int r3_gpu_export(uint8_t *out, int cap);
 int r3_gpu_tex(uint8_t *out, int cap);   // 비트0 경기 화면, 비트1 아래 화면 새로 그림
+extern int r3_models;
+int r3_actor_export(uint8_t *out);      // 이번 화면의 모델 선수 목록 (r3d.h R3Actor, 최대 16명)
 void host_top(uint8_t *rgba);      // 256*S x 192*S x 4
 void host_bottom(uint8_t *rgba);   // 256 x 192 x 4

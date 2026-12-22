@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include "../nds/source/view.c"
 int main(void) {
-    float th=38.0f*3.14159265f/180.0f; cos_t=cosf(th); sin_t=sinf(th);
+    float th=CAM_DEG*3.14159265f/180.0f; cos_t=cosf(th); sin_t=sinf(th);
     Player p={.height=180}; int n=0; float worst=0;
     for(int fi=0;fi<FR_COUNT*SPR_SETS;fi++) for(int d=-1;d<=1;d+=2)
     for(int z=0;z<=9;z+=3) for(int j=0;j<=1;j++) {

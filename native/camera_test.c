@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include "../nds/source/view.c"
 int main(void) {
-    float th=38.0f*3.14159265f/180.0f;cos_t=cosf(th);sin_t=sinf(th);
+    float th=CAM_DEG*3.14159265f/180.0f;cos_t=cosf(th);sin_t=sinf(th);
     phase=PH_PLAY;camera_frame_dt=1.0f/60;shake_off=v2(0,0);int n=0;
     for(int zi=0;zi<=9;zi++) for(int yi=0;yi<=5;yi++) for(int q=0;q<3;q++) {
         zoom=1.35f+q;focus=v3(0,2.2f,4.5f);cam_x=0;ball=v3(0,yi,zi);

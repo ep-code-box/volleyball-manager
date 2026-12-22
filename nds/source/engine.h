@@ -7,7 +7,11 @@ enum { HL_NONE, HL_SPIKE, HL_ACE, HL_BLOCK, HL_DIG };
 enum { AK_LEFT, AK_RIGHT, AK_QUICK, AK_PIPE, AK_BACK, AK_DUMP };
 enum { SH_POWER, SH_ROLL, SH_TIP, SH_TOOL, SH_PUSH };
 
-typedef struct { int8_t team, pi; V3 to; } Move;
+// 동작 종류: 어떤 공격·토스·리시브·디그인지는 엔진이 정해 비트에 적고, 화면은 그대로 보여 준다 (서브는 Rally.serve_style)
+enum { MV_NONE, MV_SPIKE, MV_ROLL, MV_TIP, MV_BACKATK, MV_QUICK, MV_PUSH, MV_DUMP,
+       MV_SET_BACK, MV_SET_HIGH, MV_SET_FAST, MV_JSET_BACK, MV_JSET_HIGH, MV_JSET_FAST,
+       MV_RCV_LOW, MV_RCV_MID, MV_RCV_HIGH, MV_OVERHAND, MV_DIVE, MV_RUNBACK, MV_COUNT };
+typedef struct { int8_t team, pi; V3 to; uint8_t mv, face; } Move;
 
 typedef struct {
     uint8_t kind;
@@ -25,6 +29,8 @@ typedef struct {
     int8_t blk[3];
     uint8_t nblk;
     int8_t shot, akind;     // 공격 비트: 기술(SH_*) / 세트·공격 비트: 공격 종류(AK_*) — 화면 동작용
+    int8_t decoy, fool;     // 토스 비트: 미끼로 속공처럼 뜨는 우리 미들 / 거기에 속아 같이 뜬 상대 블로커 (없으면 -1)
+    uint8_t mv, face;       // 동작 종류(MV_*) / 몸을 날리는 방향: 0 네트 쪽, 1 네트 쪽 위, 3 뒤쪽 위, 4 뒤, 5 뒤쪽 아래, 7 네트 쪽 아래
 } Beat;
 
 #define MAX_BEATS 100
@@ -105,6 +111,8 @@ V3 match_world(int team, float d, float zf, float y);
 void match_formation_spots(const Match *m, int team, V2 out[MAX_ROSTER], bool has[MAX_ROSTER]);
 bool coach_knows(const Coach *c, int pi, int habit);
 V2 match_receive_spot(const Match *m, int team, int pi);
+enum { ST_WAIT, ST_ATTACK, ST_DEFEND };
+V2 match_stand(const Match *m, int team, int pi, int state, float ay);   // 지금 서 있는 자리 (엔진·화면 공통)
 V2 match_def_spot(const Match *m, int team, int slot);
 int match_def_slot(const Match *m, int team, int pi);    // 수비 때 서는 자리 번호 (후위는 역할로: 세터·아포짓 1, 리베로·미들 5, 아웃사이드 6)   // 수비 대형에서 후위 자리(1 오른쪽·5 왼쪽·6 가운데)·전위(2~4, 블로킹 안 뜬 선수)가 서는 곳 (코트 좌표)   // 서브 리시브 대형에서 서는 자리 (코트 좌표)
 extern int match_swap;   // 코트 방향: 0 = 팀0 왼쪽, 1 = 팀0 오른쪽 (세트마다 바뀌고 5세트는 8점에서)

@@ -41,6 +41,7 @@ enum {
     TR_BACK_ATTACK = 1 << 12, TR_MOOD = 1 << 13, TR_IRON = 1 << 14,
 };
 #define TRAIT_COUNT 15
+#define HAIR_STYLES 5   // 머리 모양 가짓수 (선수 hair_style 0~4, 3D 모델 그림·PC 모델이 이 순서로 다섯 벌)
 
 // ── 행동 습관
 enum {
@@ -53,7 +54,7 @@ typedef struct {
 extern const HabitInfo HABITS[H_COUNT];
 
 // ── 서브
-enum { SV_SPIKE, SV_JFLOAT, SV_FLOAT };
+enum { SV_SPIKE, SV_JFLOAT, SV_FLOAT, SV_UNDER };
 enum { Z_1, Z_5, Z_6, Z_SHORT, Z_SEAM, Z_COUNT, Z_AIM = 99 };
 
 // ── 선수
@@ -77,7 +78,7 @@ typedef struct {
     int8_t last_serve;         // 0 없음, 1 범실, 2 에이스, 3 들어감
     int8_t last_target;
     // 외모 (스프라이트)
-    uint8_t hair_style;        // 0 단발 1 포니테일 2 똥머리 3 긴 묶음
+    uint8_t hair_style;        // 0 단발 1 포니테일(짧은 묶음) 2 똥머리 3 긴 묶음 4 땋은 머리 (HAIR_STYLES 가지)
     uint8_t hair_rgb[3];
     uint8_t skin;              // 0~2
     // 스토리 모드

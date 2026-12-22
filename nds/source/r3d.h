@@ -14,9 +14,20 @@ static inline Col col_mul(Col c, float k) {
 void r3_init(void);
 void r3_begin(void);
 void r3_end(void);
+void r3_present(void);   // NDS 전용 (main.c): 다음 수직 귀선에 화면 바꾸기 신청
 void r3_tri(V2 a, V2 b, V2 c, Col col, int alpha);
 void r3_quad(V2 a, V2 b, V2 c, V2 d, Col col, int alpha);
 void r3_quad_g(V2 a, V2 b, V2 c, V2 d, Col ca, Col cb, Col cc, Col cd);   // 꼭짓점 색 보간
+// 정수 좌표(1/32 픽셀) 사각형: 소수 계산 없이 많이 그릴 때 (공 무늬·바닥). xy = 네 점의 x,y
+#define R3_FX 32
+// 매 화면 수십 번 부르는 함수: CPU 옆 빠른 메모리(ITCM 32KB)에 ARM 명령으로 둔다. PC 판에서는 아무 뜻이 없다
+#if defined(SPIKE_HOST)
+#define HOT
+#else
+#define HOT ITCM_CODE __attribute__((target("arm")))
+#endif
+void r3_quad_xy(const int16_t xy[8], Col col);
+void r3_quad_gxy(const int16_t xy[8], Col ca, Col cb, Col cc, Col cd);
 void r3_rect(float x, float y, float w, float h, Col col, int alpha);
 void r3_line(float x0, float y0, float x1, float y1, float w, Col col, int alpha);
 void r3_line_aa(float x0, float y0, float x1, float y1, float w, Col col);   // 양옆 반투명 띠로 부드러운 선
@@ -25,21 +36,20 @@ void r3_ellipse(float cx, float cy, float rx, float ry, Col col, int alpha);
 void r3_ellipse_m(float cx, float cy, float r, const float *m, Col col, int alpha);   // 단위원을 2x2 행렬 m 으로 변형한 타원 (공 찌그러짐·늘어남)
 void r3_poly(const V2 *p, int n, Col col, int alpha);
 
-// 텍스처 스프라이트: 텍스처 뱅크 2개(VRAM B = 0번, VRAM D = 1번, 각 512x256 A3I5 8비트)에 최대 칸 160x128 을 6개씩 (테두리 반투명).
-// 프레임은 메인 RAM에서 칸으로 스트리밍. 헤어 장식 타일은 0번 뱅크 v=448
-#define SLOT_W 160
-#define SLOT_H 128
-#define SLOT_COLS 3
-#define SLOTS_PER_BANK 6
-#define SLOT_TOTAL 12
-#define SLOT_HAIR_V 448
+// 텍스처 스프라이트: 512x256 A3I5(테두리 반투명) 뱅크 두 장(VRAM B·D)을 화면마다 번갈아 쓴다 (texpack.h)
 void r3_tex_init(const uint8_t *hair64x16);
-void r3_slot_set(int slot, const uint8_t *frame, int w, int h);   // 다음 수직 귀선 때 그 칸을 이 프레임으로
-void r3_stream_flush(void);                         // 수직 귀선 직후 호출
-static inline int slot_bank(int slot) { return slot / SLOTS_PER_BANK; }
-static inline float slot_u(int slot) { return (slot % SLOTS_PER_BANK % SLOT_COLS) * SLOT_W; }
-static inline float slot_v(int slot) { return (slot % SLOTS_PER_BANK / SLOT_COLS) * SLOT_H; }
-void r3_sprite_bank(int bank);                      // 다음 r3_sprite 가 쓸 텍스처 뱅크
+int r3_tex_place(int frame, int w, int h, int *u, int *v);   // 이번 화면에서 이 그림이 놓일 자리. 1이면 r3_tex_put 으로 올린다
+void r3_tex_put(const uint8_t *px, int w, int h, int u, int v);
+void r3_sprite_bank(void);                          // 다음 r3_sprite 가 이번 화면의 뱅크를 쓰게
+#ifdef SPIKE_HOST
+// PC 판: 선수를 그림 대신 살아 있는 3D 모델로 그린다 (Godot 이 모델을 움직여 한 칸씩 그려 두고, 게임은 그 칸을 화면에 붙인다)
+#define R3_CELL_W 4.0f      // 한 칸의 크기(m)와 바닥점의 자리: scripts/players3d.gd 와 같아야 한다
+#define R3_CELL_H 3.0f
+#define R3_CELL_UNDER 0.5f
+typedef struct { float id, clip, t, skin, jersey[3], hair[3], style; } R3Actor;   // 누가(팀*12+번호) 어떤 동작의 몇 초째인가, 피부·상의·머리색·머리 모양(0~4)
+extern int r3_models;       // 1 이면 모델로 그린다
+void r3_actor(const V2 q[4], bool flip, const R3Actor *a);
+#endif
 void r3_pal_upload(const uint16_t *pals, int count);
 // q: 왼위·오위·오아래·왼아래, (u0,v0)-(u1,v1) 텍셀. u0 > u1 이면 좌우 반전
 void r3_sprite(const V2 q[4], float u0, float v0, float u1, float v1, int pal, int alpha);

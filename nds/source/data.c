@@ -104,7 +104,7 @@ int player_ovr(const Player *p) {
 }
 
 const char *serve_name(int style) {
-    return style == SV_SPIKE ? "스파이크 서브" : (style == SV_JFLOAT ? "점프 플로터" : "플로터 서브");
+    return style == SV_SPIKE ? "스파이크 서브" : (style == SV_JFLOAT ? "점프 플로터" : style == SV_UNDER ? "언더 서브" : "플로터 서브");
 }
 const char *pos_name(int pos) {
     static const char *N[] = {"세터", "아웃사이드 히터", "미들 블로커", "아포짓", "리베로"};
@@ -134,7 +134,7 @@ static Player *mk(Team *t, const char *name, int num, int pos, int h, const uint
     // 외모 기본값: 이름으로 정해지는 헤어스타일·머리색·피부톤
     uint32_t hs = 2166136261u;
     for (const char *c = name; *c; c++) hs = (hs ^ (uint8_t)*c) * 16777619u;
-    p->hair_style = hs % 4;
+    p->hair_style = hs % HAIR_STYLES;
     static const uint8_t HAIR[5][3] = {{0x1c, 0x14, 0x12}, {0x2e, 0x1e, 0x16}, {0x4a, 0x30, 0x20}, {0x6b, 0x44, 0x2a}, {0x24, 0x18, 0x24}};
     int hc = (hs >> 8) % 5;
     memcpy(p->hair_rgb, HAIR[hc], 3);

@@ -4,10 +4,17 @@ NDS := ../nds/source
 SRC := $(filter-out $(NDS)/main.c $(NDS)/r3d.c,$(wildcard $(NDS)/*.c)) r3d_host.c host.c gdext.c
 OUT := ../bin/libspike.dylib
 CFLAGS := -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -fPIC -fvisibility=hidden -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 -w
+# 3D 모델 동작 시험판: make -C native M3D=1 → /tmp/libspike_3d.dylib, make contact M3D=1
+ifeq ($(M3D),1)
+CFLAGS += -DM3D
+OUT := /tmp/libspike_3d.dylib
+X := -DM3D
+endif
 
+# PC 판은 언제나 3D 모델 동작으로 (2026-12-20 사용자 결정: PC 는 모델 그대로, NDS 만 모델에서 뽑은 그림)
 $(OUT): $(SRC) $(wildcard $(NDS)/*.h) shim/nds.h host.h
 	@mkdir -p ../bin
-	cc $(CFLAGS) -shared -o $@ $(SRC) -lm -lobjc
+	cc $(CFLAGS) -DM3D -shared -o $@ $(SRC) -lm -lobjc
 
 clean:
 	rm -f $(OUT)
@@ -20,12 +27,12 @@ sim:
 # 윈도우판 확장 (mingw-w64 크로스 컴파일): make -C native win  →  ../bin/spike.dll
 WIN_OUT := ../bin/spike.dll
 win:
-	x86_64-w64-mingw32-gcc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -shared -static-libgcc -o $(WIN_OUT) $(SRC) -lm
+	x86_64-w64-mingw32-gcc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -shared -static-libgcc -o $(WIN_OUT) $(SRC) -lm
 .PHONY: win
 
 # 공이 손에 붙는지 (접촉 순간 손-공 거리): make -C native contact
 contact:
-	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -arch arm64 -o /tmp/spike_contact $(filter-out gdext.c,$(SRC)) contact_test.c -lm && /tmp/spike_contact
+	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w $(X) -arch arm64 -o /tmp/spike_contact $(filter-out gdext.c,$(SRC)) contact_test.c -lm && /tmp/spike_contact
 .PHONY: contact
 
 # 시뮬레이션 통계 (엔진만, 화면 없음): make -C native stats [N=300]
@@ -54,10 +61,20 @@ camera-check:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -o /tmp/spike_camera_test $(filter-out gdext.c $(NDS)/view.c,$(SRC)) camera_test.c -lm && /tmp/spike_camera_test
 .PHONY: camera-check
 
+# 랠리 중 카메라가 정신없지 않은지: 확대↔축소 뒤집힘, 화면이 움직이는 빠르기
+camera-motion-check:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -DLIMIT=170 -Ishim -I$(NDS) -I. -w -o /tmp/spike_camera_motion $(filter-out gdext.c $(NDS)/view.c,$(SRC)) camera_motion_test.c -lm && /tmp/spike_camera_motion
+.PHONY: camera-motion-check
+
 # 공 표면이 회전하며 바뀌고 구면 밖으로 벗어나지 않는지 검사
 ball-check:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -o /tmp/spike_ball_test $(filter-out gdext.c $(NDS)/view.c,$(SRC)) ball_surface_test.c -lm && /tmp/spike_ball_test
 .PHONY: ball-check
+
+# 득점 뒤 바운드와 랠리 종료 후 하이라이트 순서
+after-ball-check:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w $(X) -o /tmp/spike_after_ball $(filter-out gdext.c $(NDS)/view.c,$(SRC)) after_ball_test.c -lm && /tmp/spike_after_ball
+.PHONY: after-ball-check
 
 # 선수 이동 조건과 공의 전경 표시를 실제 코드·렌더러로 검사
 presentation-check:

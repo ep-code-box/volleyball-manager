@@ -116,14 +116,15 @@ static void seg(Canvas *c, int x, int y, int w, const char *label, const char *c
 // 작은 코트 그림 (위에서 본 반쪽, 네트가 위): x0,y0 왼쪽 위, s = 1m 당 픽셀
 static void mini_court(Canvas *c, int x0, int y0, int s) {
     cv_rect(c, x0, y0, 9 * s, 9 * s, C_COURT);
-    cv_rect(c, x0, y0, 9 * s, 3 * s, C_COURT2);
+    cv_rect(c, x0, y0 + 3 * s, 9 * s, 1, C_COURT2);
+    cv_frame(c, x0, y0, 9 * s, 9 * s, C_LINE);
     cv_rect(c, x0 - 3, y0 - 1, 9 * s + 6, 2, C_WHITE);
 }
 
 static void board_tabs(Canvas *c) {
     static const char *TB[3] = {"서브", "공격", "수비"};
-    cv_rect(c, 0, 0, 256, 18, C_BLACK);
-    cv_text(c, &FONT_REG, 4, 2, "작전판", C_GOLD, 0);
+    cv_rect(c, 0, 0, 256, 18, C_ROW);
+    cv_text(c, &FONT_REG, 6, 2, "작전판", C_WHITE, 0);
     for (int i = 0; i < 3; i++) {
         int x = 70 + i * 62;
         bool on = board_tab == i;
@@ -267,8 +268,7 @@ static void draw_board(Canvas *c) {
     if (board_sel >= nregs) board_sel = 0;
     if (nregs > 0) {
         Region *r = &regs[board_sel];
-        cv_frame(c, r->x - 2, r->y - 2, r->w + 4, r->h + 4, C_GOLD);
-        cv_frame(c, r->x - 1, r->y - 1, r->w + 2, r->h + 2, C_WHITE);
+        cv_round_frame(c, r->x - 1, r->y - 1, r->w + 2, r->h + 2, 3, C_WHITE);
     }
 }
 
@@ -345,9 +345,9 @@ static int card_x(int i) { return 2 + i * 85; }
 
 static void draw_decision(Canvas *c) {
     int h = M.human;
-    cv_rect(c, 0, 0, 256, 16, C_BLACK);
-    cv_rect(c, 0, 0, 3, 16, h == 0 ? C_T0 : C_T1);
-    cv_text(c, &FONT_REG, 6, 1, dec.title, C_GOLD, 160);
+    cv_rect(c, 0, 0, 256, 17, C_ROW);
+    cv_rect(c, 4, 3, 3, 11, h == 0 ? C_T0 : C_T1);
+    cv_text(c, &FONT_REG, 11, 2, dec.title, C_WHITE, 160);
     char buf[40];
     if (dec.timeout) snprintf(buf, sizeof(buf), "작전타임 %d회 남음", M.teams[h].timeouts_left);
     else snprintf(buf, sizeof(buf), "◀▶ 고르고 A");
@@ -356,8 +356,8 @@ static void draw_decision(Canvas *c) {
         Card *cd = &dec.cards[i];
         int x = card_x(i), y = 19 + (int)(maxf(0, 1 - (dec_t - i * 5) / 10.0f) * 30), w = 82, hh = 145;
         uint8_t cat = !strcmp(cd->cat, "공격") ? C_CAT_ATK : !strcmp(cd->cat, "수비") ? C_CAT_DEF : !strcmp(cd->cat, "서브") ? C_CAT_SRV : C_CAT_MEN;
-        cv_skin(c, &SKIN_PANEL, x, y, w, hh, C_CARD);
-        cv_rect(c, x + 3, y + 2, w - 6, 13, cat);
+        cv_skin(c, &SKIN_PANEL, x, y, w, hh, i == dec_sel ? C_BTN : C_CARD);
+        cv_round(c, x + 1, y + 1, w - 2, 14, 2, cat);
         snprintf(buf, sizeof(buf), "%d %s", i + 1, cd->cat);
         cv_text(c, &FONT_COND, x + 5, y + 2, buf, C_WHITE, 0);
         if (cd->dur == 0) snprintf(buf, sizeof(buf), "즉시");
@@ -368,11 +368,9 @@ static void draw_decision(Canvas *c) {
         ty += 13 * cv_text_wrap(c, &FONT_REG, x + 5, ty, w - 10, 13, 3, cd->title, C_WHITE) + 3;
         int room = (y + hh - 41 - ty) / 12;   // 제목이 길면 설명 줄 수를 줄인다
         if (room > 0) cv_text_wrap(c, &FONT_COND, x + 5, ty, w - 10, 12, room, cd->desc, C_DIM);
-        cv_rect(c, x + 5, y + hh - 39, w - 10, 1, C_BTN_LINE);
-        char risk[90];
-        snprintf(risk, sizeof(risk), "대신 %s", cd->risk);
-        cv_text_wrap(c, &FONT_COND, x + 5, y + hh - 36, w - 10, 12, 3, risk, C_RED);
-        if (i == dec_sel) { cv_frame(c, x, y, w, hh, C_GOLD); cv_frame(c, x + 1, y + 1, w - 2, hh - 2, C_GOLD); }
+        cv_rect(c, x + 5, y + hh - 41, w - 10, 1, C_BTN_LINE);
+        cv_text_wrap(c, &FONT_COND, x + 5, y + hh - 38, w - 10, 12, 3, cd->risk, C_RED);   // 붉은 글씨 = 대신 잃는 것
+        if (i == dec_sel) { cv_round_frame(c, x - 1, y - 1, w + 2, hh + 2, 3, C_GOLD); cv_round_frame(c, x, y, w, hh, 3, C_GOLD); }
     }
 }
 
@@ -382,8 +380,8 @@ static void draw_player_card(Canvas *c) {
     const Team *tm = &M.teams[card_team];
     const Player *p = &tm->roster[card_pi];
     uint8_t tc = card_team == 0 ? C_T0 : C_T1;
-    cv_skin(c, &SKIN_PANEL, 2, 38, 252, 126, C_CARD);
-    cv_rect(c, 5, 42, 3, 118, tc);
+    cv_skin(c, &SKIN_PANEL, 2, 40, 252, 124, C_CARD);
+    cv_rect(c, 3, 43, 3, 118, tc);
     char buf[96];
     snprintf(buf, sizeof(buf), "#%d", p->num);
     cv_text(c, &FONT_REG, 9, 41, buf, card_team == 0 ? C_T0L : C_T1L, 0);
@@ -435,41 +433,36 @@ static void draw_player_card(Canvas *c) {
 // ─────────────────────────────── 기본 화면
 
 static void draw_table(Canvas *c) {
-    // 세트 점수표: 남색 머리줄 + 팀 줄(팀 색 비스듬 띠), 지금 세트 칸은 금색 바탕
-    int cx = 74, cur = M.finished ? -1 : M.set_no - 1;
-    cv_rect(c, 2, 0, 252, 11, C_HUD);
-    cv_rect(c, 2, 10, 252, 1, C_ORN_D);
-    cv_text(c, &FONT_COND, 6, 0, "SET", C_ORN, 0);
+    // 세트 점수표: 판 하나에 두 팀 줄. 지금 세트만 밝은 칸, 이긴 세트 수는 팀 색 칸
+    int cx = 86, cur = M.finished ? -1 : M.set_no - 1;
+    cv_round(c, 2, 1, 252, 38, 3, C_ROW);
+    if (cur >= 0 && cur < 5) cv_round(c, cx + cur * 24, 2, 22, 36, 2, C_BTN);
     char buf[16];
-    if (cur >= 0 && cur < 5) cv_rect(c, cx + cur * 24 + 1, 0, 20, 38, C_ORN_D);
-    for (int i = 0; i < 5; i++) { snprintf(buf, sizeof(buf), "%d", i + 1); cv_text_c(c, &FONT_COND, cx + i * 24, 22, 0, buf, i == cur ? C_ORN_L : C_DIM); }
-    cv_text_c(c, &FONT_COND, cx + 120, 40, 0, "세트", C_ORN);
+    for (int i = 0; i < 5; i++) { snprintf(buf, sizeof(buf), "%d", i + 1); cv_text_c(c, &FONT_COND, cx + i * 24, 22, 1, buf, i == cur ? C_GOLD : C_BTN_LINE); }
+    cv_text_c(c, &FONT_COND, cx + 124, 38, 1, "세트", C_DIM);
     for (int t = 0; t < 2; t++) {
-        int y = 12 + t * 13;
+        int y = 13 + t * 13;
         uint8_t tc = t == 0 ? C_T0 : C_T1;
-        cv_rect(c, 2, y, cx - 2, 12, C_ROW);
-        cv_rect(c, 2, y, cx - 2, 1, C_NAVY_L);
-        cv_para(c, 2, y, 6, 12, 1, tc);
-        cv_text(c, &FONT_COND, 11, y, M.teams[t].name, C_WHITE, cx - 18);
-        if (M.serving == t && !M.finished) { cv_circle(c, cx - 5, y + 6, 2, C_BALL); cv_dot(c, cx - 6, y + 5, C_WHITE); }
+        cv_rect(c, 6, y + 1, 3, 10, tc);
+        cv_text(c, &FONT_COND, 13, y, M.teams[t].name, C_WHITE, cx - 26);
+        if (M.serving == t && !M.finished) cv_circle(c, cx - 7, y + 6, 2, C_BALL);
         for (int i = 0; i < 5; i++) {
-            if (i != cur) cv_rect(c, cx + i * 24 + 1, y, 20, 12, C_PANEL);
             buf[0] = 0;
             uint8_t col = C_DIM;
             if (i < M.nsets) { snprintf(buf, sizeof(buf), "%d", M.set_scores[i][t]); col = M.set_scores[i][t] > M.set_scores[i][1 - t] ? C_WHITE : C_DIM; }
-            else if (i == cur) { snprintf(buf, sizeof(buf), "%d", M.score[t]); col = C_ORN_L; }
+            else if (i == cur) { snprintf(buf, sizeof(buf), "%d", M.score[t]); col = C_WHITE; }
             if (buf[0]) cv_text_c(c, &FONT_REG, cx + i * 24, 22, y - 1, buf, col);
         }
-        cv_para(c, cx + 122, y, 34, 12, 1, t == 0 ? C_T0D : C_T1D);
+        cv_round(c, cx + 130, y, 26, 12, 2, tc);
         snprintf(buf, sizeof(buf), "%d", M.sets[t]);
-        cv_text_o(c, &FONT_REG, cx + 122 + (40 - text_w(&FONT_REG, buf)) / 2, y - 1, buf, C_ORN_L, C_BLACK);
+        cv_text_o(c, &FONT_REG, cx + 130 + (26 - text_w(&FONT_REG, buf)) / 2, y - 1, buf, C_WHITE, t == 0 ? C_T0D : C_T1D);
     }
 }
 
 static void draw_log(Canvas *c) {
-    cv_text(c, &FONT_COND, 4, 39, "문자중계", C_GOLD, 0);
+    cv_text(c, &FONT_COND, 6, 42, "문자중계", C_DIM, 0);
     // 진행 중인 지시
-    int x = 46;
+    int x = 50;
     static const char *ON[] = {"맡겨라", "빠른배구", "목적타", "넣는서브", "강서브", "습관대비", "집중마크", "수비집중", "멘탈"};
     for (int k = 0; k < O_COUNT; k++) {
         const Order *o = &M.orders[M.human][k];
@@ -477,17 +470,35 @@ static void draw_log(Canvas *c) {
         char buf[24];
         if (o->left >= 90) snprintf(buf, sizeof(buf), "%s", ON[k]);
         else snprintf(buf, sizeof(buf), "%s %d", ON[k], o->left);
-        int tw = text_w(&FONT_COND, buf) + 6;
+        int tw = text_w(&FONT_COND, buf) + 8;
         if (x + tw > 254) break;
-        cv_rect(c, x, 39, tw, 12, C_GOLD_D);
-        cv_text(c, &FONT_COND, x + 3, 39, buf, C_GOLD, 0);
-        x += tw + 2;
+        cv_round(c, x, 42, tw, 12, 2, C_GOLD);
+        cv_text(c, &FONT_COND, x + 4, 42, buf, C_BLACK, 0);
+        x += tw + 3;
     }
-    int n = mini(nlog, 9);
+    // 점수가 든 줄은 [점수 | 팀 색 막대 | 내용] 으로 나눠 세로로 훑어 읽히게, 가장 새 줄은 밝은 판 위에
+    int n = mini(nlog, 8);
     for (int i = 0; i < n; i++) {
         const char *s = logs[nlog - n + i];
-        uint8_t col = (s[0] == ' ' && (strstr(s, "지시 적중") || strstr(s, "▶ 지시"))) ? C_GOLD : (i == n - 1 ? C_WHITE : C_DIM);
-        cv_text(c, &FONT_COND, 4, 53 + i * 12, s, col, 250);
+        int y = 57 + i * 13;
+        bool last = i == n - 1;
+        if (last) cv_round(c, 2, y - 1, 252, 14, 2, C_ROW);
+        uint8_t col = (s[0] == ' ' && (strstr(s, "지시 적중") || strstr(s, "▶ 지시"))) ? C_GOLD : (last ? C_WHITE : C_DIM);
+        int k = 0;
+        while ((s[k] >= '0' && s[k] <= '9') || (s[k] == ':' && k > 0)) k++;
+        int tx = 6;
+        if (k >= 3 && k < 8 && s[k] == ' ') {
+            char sc[8];
+            memcpy(sc, s, k); sc[k] = 0;
+            s += k + 1;
+            cv_text_r(c, &FONT_COND, 34, y, sc, last ? C_GOLD : C_DIM);
+            for (int t = 0; t < 2; t++) {
+                int len = (int)strlen(M.teams[t].short_name);
+                if (len && !strncmp(s, M.teams[t].short_name, len) && s[len] == ' ') { cv_rect(c, 38, y + 1, 3, 10, t == 0 ? C_T0 : C_T1); s += len + 1; break; }
+            }
+            tx = 45;
+        } else while (*s == ' ') s++;
+        cv_text(c, &FONT_COND, tx, y, s, col, 250 - tx);
     }
 }
 
@@ -557,7 +568,7 @@ void ui_draw(Canvas *c) {
     ui_dbg[1] = (cpuGetTiming() - t0) / 34;
     if (toast_t > 0 && !dec_on) {
         int tw = text_w(&FONT_COND, toast) + 10;
-        cv_rect(c, 128 - tw / 2, 150, tw, 14, C_GOLD);
+        cv_round(c, 128 - tw / 2, 150, tw, 14, 2, C_GOLD);
         cv_text_c(c, &FONT_COND, 128 - tw / 2, tw, 151, toast, C_BLACK);
     }
     char sp[16];

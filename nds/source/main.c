@@ -95,8 +95,7 @@ int main(void) {
         if (cz < 1.0f) cz = 1.0f;
         int inv = (int)(256.0f / cz);
         dbg_vc = REG_VCOUNT; dbg_late = (int)(vblanks - now);   // 프레임 작업이 끝난 줄 (192 넘거나 vblank를 넘기면 30fps)
-        { uint32_t vb0 = vblanks; swiWaitForVBlank(); dbg_w = (int)(vblanks - vb0); }
-        r3_stream_flush();   // 바뀐 선수 프레임만 VRAM 칸에
+        { uint32_t vb0 = vblanks; r3_present(); swiWaitForVBlank(); dbg_w = (int)(vblanks - vb0); }
         REG_BG3PA = inv; REG_BG3PB = 0; REG_BG3PC = 0; REG_BG3PD = inv;
         REG_BG3X = (int)(ctx * 256.0f);
         REG_BG3Y = (int)(cty * 256.0f);

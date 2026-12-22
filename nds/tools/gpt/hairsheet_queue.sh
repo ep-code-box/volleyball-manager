@@ -14,7 +14,7 @@ for s in 1 0 2 3; do for g in 0 1 2 3 4; do
   o=$O/g${g}_h$s.png; [ -f $o ] && continue
   n=$(python3 -c "import json;print(len(json.load(open('$D/groups.json'))[$g]))")
   echo "== g$g h$s"
-  NEWCHAT=1 python3 -u gpt_edit.py $D/g$g.png,$D/hair$s.png "첫 번째 그림은 같은 선수의 동작 ${n}개를 칸에 놓은 것입니다. 두 번째 그림은 머리 모양 견본입니다. 첫 번째 그림을 칸 배치·자세·몸·팔다리·손·옷·선화·크기·여백까지 완전히 똑같이 두고, ${n}명 모두의 머리 모양만 두 번째 그림처럼(${H[$s]}) 바꿔 주세요. 각 동작에 맞게 머리카락이 자연스럽게 움직이게, 머리에 가려졌던 어깨·등·팔은 자연스럽게 그려 넣기. 머리색은 거의 검정, 순백 배경, 칸을 옮기거나 사람을 더하거나 빼지 않음." $o 2>&1 | grep -E "받음|ERR|시간 초과|no |wait|내 메시지"
+  NEWCHAT=1 python3 -u gpt_edit.py $D/g$g.png,$D/hair$s.png "첫 번째 그림은 같은 선수의 동작 ${n}개를 칸에 놓은 것입니다. 두 번째 그림은 머리 모양 견본입니다. 첫 번째 그림을 칸 배치·자세·몸·팔다리·손·옷·선화·크기·여백까지 완전히 똑같이 두고, ${n}명 모두의 머리 모양만 두 번째 그림처럼(${H[$s]}) 바꿔 주세요. 각 동작에 맞게 머리카락이 자연스럽게 움직이게, 머리에 가려졌던 어깨·등·팔은 자연스럽게 그려 넣기. 머리색은 거의 검정, 순백 배경, 칸을 옮기거나 사람을 더하거나 빼지 않음." $o > /tmp/ge.$$ 2>&1; grep -E "받음|ERR|시간 초과|no |wait" /tmp/ge.$$; grep -q "한도" /tmp/ge.$$ && { echo "한도 — 큐 멈춤"; exit 9; }
 done; done
 # 다 돌았으면 검사: 다른 시트 동작을 그렸거나 칸이 어긋난 결과는 _다시/ 로 옮기고 한 번 더 (최대 3바퀴)
 python3 ../hairsheet_check.py --move | tee /dev/stderr | grep -q "옮김" || break

@@ -8,7 +8,8 @@
 이름 → 번호: BGI_GYM, BGI_OFFICE, BGI_LOCKER (view.h 의 BG_* 와 같은 순서가 아니어도 view.c 가 대응시킨다)
 """
 import os
-from PIL import Image
+import numpy as np
+from PIL import Image, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "art/src")
@@ -61,18 +62,36 @@ def ui_bottom():
 
 
 ARENA_N = 192      # 경기 화면 관중석: 팔레트 64~255 (경기 중에는 얼굴 컷이 없다)
-ARENA_SHIFT = 45   # 그림을 위로 올리는 양: 광고판 아랫단(그림 높이 84%)이 코트 끝 벽(캔버스 y≈117 = 투영 57 + 경기 오프셋 60)에 오게
+ARENA_WALL = 120   # 관중석 아랫단이 오는 캔버스 높이 = 코트 끝 벽 (view.c ARENA_OFF 와 맞물린다). 그 아래는 3D 바닥이 덮는다
+
+
+def arena_strip():
+    """관중석 띠. 원본(bg_arena2)은 비스듬한 구도라 정면 카메라에서 기울어 보였다 (2026-12-22 사용자 "배경 엉망")
+    → 관중석 단과 나란한 네 변을 잡아 정면으로 펴고, 광고판은 잘라 내고, 남색으로 눌러 선수가 떠 보이게 한다"""
+    im = Image.open(os.path.join(SRC, "bg_arena2.png")).convert("RGB")
+    s, ow, oh = im.width / 800, 1024, 440
+    quad = [(215, 232), (215, 408), (795, 436), (795, 150)]   # 왼위·왼아래·오른아래·오른위 (폭 800 기준)
+    st = im.transform((ow, oh), Image.QUAD, [c * s for p in quad for c in p], Image.BICUBIC).filter(ImageFilter.GaussianBlur(2.2))
+    a = np.asarray(st).astype(float) / 255
+    lo, hi = np.array([13, 20, 44]) / 255, np.array([84, 102, 150]) / 255
+    t = np.clip((a @ [.3, .59, .11] - .08) / .75, 0, 1)[..., None]
+    out = (lo + (hi - lo) * t) * .84 + (a * .7) * .16                 # 원래 색은 조금만 남긴다
+    out *= .62 + .38 * np.clip(np.linspace(0, 1, oh)[:, None, None] * 1.6, 0, 1)   # 위로 갈수록 어둡게
+    return Image.fromarray((np.clip(out, 0, 1) * 255).astype("uint8"))
 
 
 def arena():
-    im = Image.open(os.path.join(SRC, "bg_arena2.png")).convert("RGB")
-    w, h = im.size
-    bx0, by0, bx1, by1 = int(w * 0.925), int(h * 0.93), int(w * 0.99), int(h * 0.99)   # Gemini 별 표시 덮기
-    im.paste(im.crop((bx0 - (bx1 - bx0) - 8, by0, bx0 - 8, by1)), (bx0, by0))
-    im = im.resize((W, W * h // w), Image.LANCZOS)
-    cv = Image.new("RGB", (W, H), (20, 40, 80))
-    cv.paste(im, (0, -ARENA_SHIFT))
-    q = cv.quantize(colors=ARENA_N, method=Image.Quantize.MEDIANCUT, kmeans=4, dither=Image.Dither.NONE)
+    im = arena_strip()
+    h = im.height * W // im.width
+    a = np.asarray(im.resize((W, h), Image.LANCZOS)).astype(float)
+    y0, f = ARENA_WALL - h, 14
+    cv = np.zeros((H, W, 3))
+    cv[:] = a[:3].mean((0, 1)) * .9                                   # 관중석 위: 어두운 천장
+    cv[y0:ARENA_WALL] = a
+    k = np.linspace(0, 1, f)[:, None, None]
+    cv[y0:y0 + f] = cv[0, 0] * (1 - k) + cv[y0:y0 + f] * k
+    cv[ARENA_WALL:] = (28, 44, 88)
+    q = Image.fromarray(cv.astype("uint8")).quantize(colors=ARENA_N, method=Image.Quantize.MEDIANCUT, kmeans=4, dither=Image.Dither.NONE)
     pal = (q.getpalette() or [])[:ARENA_N * 3]
     pal += [0] * (ARENA_N * 3 - len(pal))
     return list(q.getdata()), [c15(pal[i * 3], pal[i * 3 + 1], pal[i * 3 + 2]) for i in range(ARENA_N)], q.convert("RGB")

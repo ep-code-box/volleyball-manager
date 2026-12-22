@@ -13,7 +13,8 @@ static float *fb;                       // RGBA float (0~1), 미리 곱한 알�
 static uint8_t bank[2][512 * 256];      // 텍스처 뱅크 (A3I5)
 static uint16_t tpal[64 * SPR_PAL_COLORS];   // NDS와 같은 선수별 팔레트 간격
 static int cur_bank;
-static uint8_t resident_w[SLOT_TOTAL], resident_h[SLOT_TOTAL];
+static int back;
+#include "texpack.h"
 uint32_t r3_flush_dbg[2];
 int r3_gpu;        // 1 이면 GPU 모드 (아래 'GPU 모드' 설명)
 static int gv_n;   // GPU 모드에서 이번 프레임 꼭짓점 수
@@ -26,7 +27,8 @@ void r3_init(void) {
     fb = calloc((size_t)FW * FH * 4, sizeof(float));
 }
 
-void r3_begin(void) { gv_n = 0; if (!r3_gpu) memset(fb, 0, (size_t)FW * FH * 4 * sizeof(float)); }
+static int nactors;
+void r3_begin(void) { gv_n = 0; nactors = 0; back = tp_begin(); if (!r3_gpu) memset(fb, 0, (size_t)FW * FH * 4 * sizeof(float)); }
 void r3_end(void) {}
 
 static inline float c15f(uint16_t c, int sh) { return ((c >> sh) & 31) / 31.0f; }
@@ -163,6 +165,10 @@ void r3_line(float x0, float y0, float x1, float y1, float w, Col col, int alpha
     r3_quad(v2(x0 + nx, y0 + ny), v2(x1 + nx, y1 + ny), v2(x1 - nx, y1 - ny), v2(x0 - nx, y0 - ny), col, alpha);
 }
 
+static V2 fx2(const int16_t *p) { return v2(p[0] / (float)R3_FX, p[1] / (float)R3_FX); }
+void r3_quad_xy(const int16_t p[8], Col c) { r3_quad(fx2(p), fx2(p + 2), fx2(p + 4), fx2(p + 6), c, 31); }
+void r3_quad_gxy(const int16_t p[8], Col a, Col b, Col c, Col d) { r3_quad_g(fx2(p), fx2(p + 2), fx2(p + 4), fx2(p + 6), a, b, c, d); }
+
 void r3_line_aa(float x0, float y0, float x1, float y1, float w, Col col) {
     float dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy;
     if (l2 < 0.0001f) return;
@@ -234,22 +240,29 @@ void r3_poly(const V2 *p, int n, Col col, int alpha) {   // 귀 자르기 (NDS �
     if (m >= 3) r3_tri(p[idx[0]], p[idx[1]], p[idx[2]], col, alpha);
 }
 
-void r3_tex_init(const uint8_t *hair) { (void)hair; tex_dirty = true; memset(bank, 0, sizeof(bank)); memset(resident_w, 0, sizeof(resident_w)); memset(resident_h, 0, sizeof(resident_h)); }
-
-void r3_slot_set(int slot, const uint8_t *frame, int w, int h) {   // PC 는 바로 칸에 복사 (수직 귀선 기다릴 필요 없음)
-    if (slot < 0 || slot >= SLOT_TOTAL || !frame || w <= 0 || w > SLOT_W || h <= 0 || h > SLOT_H) return;
-    uint8_t *b = bank[slot_bank(slot)];
-    int u = (int)slot_u(slot), v = (int)slot_v(slot);
-    for (int y = 0; y < resident_h[slot]; y++) {
-        int x = y < h ? w : 0;
-        if (x < resident_w[slot]) memset(b + (v + y) * 512 + u + x, 0, resident_w[slot] - x);
-    }
-    for (int y = 0; y < h; y++) memcpy(b + (v + y) * 512 + u, frame + y * w, w);
-    resident_w[slot] = w; resident_h[slot] = h;
+void r3_tex_init(const uint8_t *hair) { (void)hair; tex_dirty = true; memset(bank, 0, sizeof(bank)); tp_reset(); }
+int r3_tex_place(int frame, int w, int h, int *u, int *v) { return tp_place(frame, w, h, u, v); }
+void r3_tex_put(const uint8_t *px, int w, int h, int u, int v) {   // NDS 와 같은 자리·같은 투명 띠
+    uint8_t *b = bank[back];
+    int gap = u + w + 4 <= TP_W ? 4 : 0;
+    for (int y = 0; y < h; y++) { memcpy(b + (v + y) * TP_W + u, px + y * w, w); memset(b + (v + y) * TP_W + u + w, 0, gap); }
+    if (v + h < TP_H) memset(b + (v + h) * TP_W + u, 0, w + gap);
     tex_dirty = true;
 }
 
-void r3_stream_flush(void) {}
+int r3_models;
+static R3Actor actors[16];
+static int nactors;
+void r3_actor(const V2 q[4], bool flip, const R3Actor *a) {
+    if (nactors >= 16) return;
+    int k = nactors++, n0 = gv_n;
+    actors[k] = *a;
+    float u0 = (k % 4) / 4.0f, v0 = (k / 4) / 4.0f, u1 = u0 + 0.25f, v1 = v0 + 0.25f;   // 4x4 칸
+    if (flip) { float s = u0; u0 = u1; u1 = s; }
+    r3_sprite(q, u0, v0, u1, v1, 0, 31);
+    for (int i = n0; i < gv_n; i++) gv_col[i][2] = 1;   // 셰이더가 모델 그림에서 읽게
+}
+int r3_actor_export(uint8_t *out) { memcpy(out, actors, (size_t)nactors * sizeof(R3Actor)); return nactors; }
 
 void r3_pal_upload(const uint16_t *pals, int count) {
     if (count > 64) count = 64;
@@ -257,7 +270,7 @@ void r3_pal_upload(const uint16_t *pals, int count) {
     tex_dirty = true;
 }
 
-void r3_sprite_bank(int b) { cur_bank = b ? 1 : 0; }
+void r3_sprite_bank(void) { cur_bank = back; }
 
 void r3_sprite(const V2 q[4], float u0, float v0, float u1, float v1, int pal, int alpha) {
     Vx a = {q[0].x, q[0].y, 1, 1, 1, u0, v0}, b = {q[1].x, q[1].y, 1, 1, 1, u1, v0};

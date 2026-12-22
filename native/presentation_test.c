@@ -44,15 +44,20 @@ int main(void) {
         assert(direction==(float)d);
     }
     match_swap=0;phase=PH_PLAY;R.beats[0].kind=BK_SET;
-    memset(ps,0,sizeof(ps));ps[0][0]=(PState){.on=true,.pos={0,0,3.5f},.jt=-1,.jd=-1};
+    memset(ps,0,sizeof(ps));ps[0][0]=(PState){.on=true,.pos={1,0,3.5f},.jt=-1,.jd=-1};
     M.teams[0].roster[0].height=180;M.teams[0].roster[0].hair_style=0;
-    ball=v3(0,1.3f,4.5f);focus=ball;cam_x=0;zoom=2;camera_guard_x=camera_guard_y=0;
+    ball=v3(1,1.3f,4.5f);focus=ball;cam_x=0;zoom=2;camera_guard_x=camera_guard_y=0;
     V3 f=proj_base(focus);pf=v2(f.x,f.y);shake_off=v2(0,0);foot_p[0][0]=proj(ps[0][0].pos);
     V3 screen=proj(ball);r3_begin();draw_ball();int w,h;float *fb=r3_host_fb(&w,&h),reference[36];
     int n=0;
     for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)for(int c=0;c<4;c++)reference[n++]=fb[(((int)screen.y+y)*w+(int)screen.x+x)*4+c];
-    r3_begin();draw_objects();n=0;
-    for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)for(int c=0;c<4;c++)assert(absf(reference[n++]-fb[(((int)screen.y+y)*w+(int)screen.x+x)*4+c])<0.00001f);
-    puts("서브 우선 통행·수비 이동 분리·걷기 문턱·양 팀과 코트 교대의 다이빙 좌우·공 전경 표시 통과");
+    // 공은 깊이 순서대로: 선수가 공보다 멀면 공이 온전히 보이고, 가까우면 몸에 가려진다 (2026-12-20, 예전엔 늘 맨 앞)
+    for(int nearer=0;nearer<2;nearer++) {
+        ps[0][0].pos=v3(1,0,nearer?4.2f:5.5f);foot_p[0][0]=proj(ps[0][0].pos);
+        r3_begin();draw_objects();n=0;int diff=0;
+        for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)for(int c=0;c<4;c++)diff+=absf(reference[n++]-fb[(((int)screen.y+y)*w+(int)screen.x+x)*4+c])>0.00001f;
+        assert(nearer?diff>0:diff==0);
+    }
+    puts("서브 우선 통행·수비 이동 분리·걷기 문턱·양 팀과 코트 교대의 다이빙 좌우·공·선수 앞뒤 순서 통과");
     return 0;
 }

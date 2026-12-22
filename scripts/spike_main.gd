@@ -4,7 +4,8 @@ extends Node2D
 ## 게임 내용을 고치려면 nds/source 를 고치고 `make -C native` (NDS 롬과 PC 판이 같이 바뀐다).
 ##
 ## 조작: 방향키 · Z=A · X=B · S=X · A=Y · Q=L · W=R · Enter=START · Shift=SELECT · 아래 화면 클릭=터치
-## 실행 인자: --scale=3 (위 화면 해상도 배수 1~4) --seed=123 --soft (예전 소프트웨어 그리기)
+## 실행 인자: --scale=3 (위 화면 해상도 배수 1~4) --seed=123 --soft (예전 소프트웨어 그리기) --flat (선수를 NDS 판과 같은 그림으로)
+## 선수는 실시간 3D 모델 (scripts/players3d.gd, 2026-12-20 사용자 결정)
 ##
 ## 위 화면 그리기 (2026-11-30 맥 최적화): C 본체가 소프트웨어로 칠하던 3D(프레임 시간의 85%)를 GPU 로 옮겼다.
 ## C 는 삼각형 목록·텍스처 뱅크·팔레트·관중석/HUD 층만 넘기고, 여기서 SubViewport 에 배경 → 관중석 → 3D 메시 → HUD 순서로 그린다.
@@ -59,6 +60,9 @@ var bank_tex: Array[ImageTexture] = []
 var pal_tex: ImageTexture
 var crowd_tex: ImageTexture
 var hud_tex: ImageTexture
+var flat := false
+var actors: SubViewport
+var shots := {}   # 시험용 --shot=파일@프레임,…  (그 프레임의 창을 PNG 로 저장, 마지막 것을 찍으면 끝낸다)
 
 const TOP_SHADER := """
 shader_type canvas_item;
@@ -66,6 +70,7 @@ render_mode blend_premul_alpha, unshaded;
 uniform sampler2D bank0 : filter_nearest;
 uniform sampler2D bank1 : filter_nearest;
 uniform sampler2D pal : filter_nearest;
+uniform sampler2D actors : filter_linear;
 vec4 texel(int b, ivec2 p, int row) {
 	if (p.x < 0 || p.y < 0 || p.x >= 512 || p.y >= 256) return vec4(0.0);
 	int t = int(round((b == 0 ? texelFetch(bank0, p, 0).r : texelFetch(bank1, p, 0).r) * 255.0));
@@ -78,6 +83,8 @@ vec4 texel(int b, ivec2 p, int row) {
 void fragment() {
 	if (UV.x < 0.0) {
 		COLOR = COLOR;   // 단색: 이미 미리 곱한 알파
+	} else if (COLOR.b > 0.5) {
+		COLOR = texture(actors, UV) * COLOR.a;   // 3D 모델 한 칸 (이미 미리 곱한 알파)
 	} else {
 		int row = int(round(COLOR.r * 255.0));
 		int b = COLOR.g > 0.5 ? 1 : 0;
@@ -102,6 +109,11 @@ func _ready() -> void:
 			seed_val = int(a.split("=")[1])
 		elif a == "--soft":
 			gpu = false
+		elif a == "--flat":
+			flat = true
+		elif a.begins_with("--shot="):
+			for kv in a.split("=")[1].split(","):
+				shots[int(kv.split("@")[1])] = kv.split("@")[0]
 		elif a == "--prof":
 			prof = true
 		elif a.begins_with("--keys="):
@@ -134,6 +146,15 @@ func _setup_gpu() -> void:
 	mesh_buf.resize(3 * 8 + 8192 * 3 * 32)
 	tex_buf.resize(2 * 512 * 256 + 64 * 32 * 4)
 	layer_buf.resize(2 * 256 * 192 * 4 + 16)
+	if not flat:
+		actors = preload("res://scripts/players3d.gd").new()
+		add_child(actors)   # 위 화면보다 먼저 그려지게 먼저 붙인다
+		if actors.setup(57.0 * scale_k):
+			core.models(1)
+		else:
+			push_warning("3D 선수 재료(assets/player3d)가 없어 그림으로 그린다")
+			actors.queue_free()
+			actors = null
 	top_vp = SubViewport.new()
 	top_vp.size = Vector2i(256 * scale_k, 192 * scale_k)
 	top_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -167,6 +188,8 @@ func _setup_gpu() -> void:
 	mat.set_shader_parameter("bank0", bank_tex[0])
 	mat.set_shader_parameter("bank1", bank_tex[1])
 	mat.set_shader_parameter("pal", pal_tex)
+	if actors:
+		mat.set_shader_parameter("actors", actors.get_texture())
 	var empty := Image.create(256, 192, false, Image.FORMAT_RGBA8)
 	crowd_tex = ImageTexture.create_from_image(empty)
 	hud_tex = ImageTexture.create_from_image(empty)
@@ -174,7 +197,9 @@ func _setup_gpu() -> void:
 	hud_spr.texture = hud_tex
 
 
-func _update_gpu() -> void:
+func _update_gpu(dt: float = 1.0 / 60.0) -> void:
+	if actors:
+		actors.update_actors(core, dt)
 	# 텍스처 뱅크·팔레트 (바뀌었을 때만)
 	if core.read_tex(tex_buf) > 0:
 		bank_tex[0].update(Image.create_from_data(512, 256, false, Image.FORMAT_R8, tex_buf.slice(0, 512 * 256)))
@@ -242,7 +267,7 @@ func _process(delta: float) -> void:
 	_step(held & ~prev, n)
 	prev = held
 	if gpu:
-		_update_gpu()
+		_update_gpu(n / 60.0)
 	else:
 		core.read_top(top_buf)
 		top_tex.update(Image.create_from_data(256 * scale_k, 192 * scale_k, false, Image.FORMAT_RGBA8, top_buf))
@@ -252,6 +277,12 @@ func _process(delta: float) -> void:
 		prof_sum += e; prof_n += 1; prof_max = maxi(prof_max, e)
 	bot_tex.update(Image.create_from_data(256, 192, false, Image.FORMAT_RGBA8, bot_buf))
 	queue_redraw()
+	if shots.has(frame_no):
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(shots[frame_no])
+		shots.erase(frame_no)
+		if shots.is_empty():
+			get_tree().quit()
 
 
 func _exit_tree() -> void:
