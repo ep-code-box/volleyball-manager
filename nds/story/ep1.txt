@@ -15,6 +15,9 @@
 #   @hub 주수 -> 라벨       훈련 캠프 (주간 허브) 뒤 라벨로
 #   @match 상대 -> 이긴라벨, 진라벨     (상대: hanbit | pro)
 #   @label talk_이름_번호 ... @return    허브의 면담 장면
+#   @episode 번호|제목      화 시작 (여기서 자동 저장)      @opp 상대   다음 상대 정하기
+#   @ending 번호|이름       엔딩을 기록하고 타이틀로          효과 join 이름 명단번호 = 영입
+#   @label talk_이름_번호 | 화 [플래그]   그 화부터, 플래그가 켜져 있을 때만 열리는 면담
 #   @end                   이야기 끝 (타이틀로)
 # 표정: 기본 웃음 신남 기쁨 슬픔 좌절 결의 놀람 진지 토스 서브 리시브 스파이크 블로킹 달리기
 
@@ -36,8 +39,49 @@
 @portrait 단장 = dan
 @portrait 하윤 = hayun
 @portrait 감독 = coach
+@portrait 채원 = chaseo
+@portrait 가람 = yoongaram
+# 2화부터 말하는 우리 선수
+@char 보람 = ours 5
+@char 소율 = ours 7
+@char 유리 = ours 8
+@char 예진 = ours 9
+@char 다솜 = ours 10
+@char 나래 = ours 11
+@portrait 보람 = kangboram
+@portrait 소율 = imsoyul
+@portrait 유리 = jeongyuri
+@portrait 예진 = hanyejin
+@portrait 다솜 = choidasom
+@portrait 나래 = kimnarae
+# 영입 선수 (예진·다솜의 자리로 들어온다)
+@char 서연 = ours 9
+@char 지아 = ours 9
+@char 해솔 = ours 9
+@char 하윤이 = ours 10
+@portrait 서연 = chaseoyeon
+@portrait 지아 = moonjia
+@portrait 해솔 = kanghaesol
+@portrait 하윤이 = hayun
+# 다른 팀 사람들 (어느 경기에서든 나올 수 있게 이름으로)
+@char 백하윤 = staff
+@char 이다온 = staff
+@char 김서진 = staff
+@char 임가온 = staff
+@char 모니카 = staff
+@char 권도경 = staff
+@char 강철민 = staff
+@portrait 백하윤 = hayun
+@portrait 이다온 = idaon
+@portrait 김서진 = kimseojin
+@portrait 임가온 = imgaon
+@portrait 모니카 = monica
+@portrait 권도경 = kwondokyung
+@portrait 강철민 = kangcheolmin
 
 @label start
+@episode 1|다시, 코트로
+@opp hanbit
 @bg office
 @show R 단장 기본
 : 은퇴 기자회견을 한 지 일주일. 방송국 꼭대기 층 사무실.
@@ -57,14 +101,14 @@
 @goto start_c
 @label start_b
 감독: 선수들부터 보고 정하겠습니다. 숫자로만 판단하고 싶진 않아서요.
-단장: 신중하시군. 좋습니다. 내일 첫 소집입니다.
+단장: 신중하시네요. 좋습니다. 내일이 첫 소집입니다.
 @label start_c
 @hide all
 @title 1화|다시, 코트로
 
 @bg gym
 @show L 감독 기본
-: 다음 날 아침. 낡은 시립 체육관. 모인 선수는 열두 명.
+: 다음 날 아침. 낡은 시립 체육관. 명단은 열두 명인데, 온 건 열한 명이다.
 @show R 은비 기본
 은비: 리부트 배구단 주장 노은비입니다. 서른하나, 세터. 작년에 방출됐어요.
 은비: 감독님 경기는 다 봤어요. 상대 팀으로요.{웃음} 많이 졌죠.
@@ -80,7 +124,7 @@
 @hide R
 : 체육관 문이 벌컥 열린다. 카페 앞치마를 그대로 두른 선수가 뛰어 들어온다.
 @show R 세아 놀람
-세아: 죄송해요! 마감 알바가 늦게 끝나서…
+세아: 죄송해요! 카페 문만 열어 주고 온다는 게…
 세아[기본]: 박세아. 청소년 대표였는데, 지금은 라떼를 더 잘 만들어요.
 @show C 은비 기본
 은비: 세아야, 첫날부터 지각이면 곤란하지.
@@ -90,12 +134,12 @@
 @hide R
 : 공기가 얼어붙는다. 열두 명의 눈이 감독을 향한다.
 @choice 첫 마디로 무슨 말을 할까?
-> "능력치로는 못 이긴다. 머리로 이긴다." -> intro_brain ; flag 분석가 ; conf all +0.05
-> "여기 있는 이유는 다 다르다. 하나씩 듣겠다." -> intro_heart ; conf 하늘 +0.2 ; conf 세아 +0.1
-> "지는 법부터 잊자. 오늘부터 매일 이긴다." -> intro_fire ; conf all +0.12 ; fatigue all +5
+> "실력으론 못 이겨요. 머리로 이깁시다." -> intro_brain ; flag 분석가 ; conf all +0.05
+> "여기 온 이유, 한 명씩 듣고 싶어요." -> intro_heart ; conf 하늘 +0.2 ; conf 세아 +0.1
+> "지는 법부터 잊읍시다. 매일 이겨요." -> intro_fire ; conf all +0.12 ; fatigue all +5
 @label intro_brain
-감독[진지]: 솔직히 말할게요. 능력치로 붙으면 대학팀한테도 집니다.
-감독: 그러니까 상대를 읽어요. 습관, 버릇, 겁먹는 순간. 우리는 그걸로 이깁니다.
+감독[진지]: 솔직히 말할게요. 그냥 붙으면 대학팀한테도 집니다.
+감독: 그러니까 상대를 읽어요. 누구한테 올리는지, 언제 겁먹는지. 우린 그걸로 이깁니다.
 @show R 은비 웃음
 은비: …세터가 제일 좋아하는 말이네요.
 @goto intro_end
@@ -125,8 +169,8 @@
 은비: 감독님, 세아 일은 신경 쓰지 마세요. 제가 방출된 건 사실이니까.
 은비[진지]: 근데 토스는 아직 안 녹슬었어요. 공만 제대로 올라오면.
 @choice
-> "리시브는 내가 책임지게 만들게요." ; conf 은비 +0.1 ; stat 은비 토스 +1
-> "주장이 먼저 세아한테 말 걸어 볼래요?" ; conf 은비 +0.05 ; conf 세아 +0.1
+> "공은 제대로 올라오게 만들게요." ; conf 은비 +0.1 ; stat 은비 토스 +1
+> "먼저 세아 씨한테 말 걸어 볼래요?" ; conf 은비 +0.05 ; conf 세아 +0.1
 은비[웃음]: …알겠어요. 감독님, 생각보다 사람 잘 쓰시네.
 @return
 
@@ -150,7 +194,7 @@
 세아: 저 그만둔 거, 다친 것도 아니고 그냥 무서워서였어요.
 세아[슬픔]: 대표팀에서 결정적인 거 하나 못 때리고. 그 뒤로 공만 보면 숨이 막혀서.
 @choice
-> "그 공, 이번엔 우리가 같이 올릴게요." ; conf 세아 +0.2
+> "이번엔 혼자 때리게 안 둘게요." ; conf 세아 +0.2
 > "알바 줄여요. 체력이 먼저예요." ; stat 세아 체력 +3 ; conf 세아 +0.05
 세아[웃음]: …은비 언니한텐 비밀이에요. 저 진짜 다시 하고 싶었던 거.
 @do flag 세아마음
@@ -186,18 +230,18 @@
 @label prematch
 @bg locker
 @show L 감독 기본
-: 경기 당일. 한빛대학교 체육관 원정 라커룸. 관중석엔 카메라가 더 많다.
+: 경기 당일. 한빛대학교 체육관 원정 라커룸. 관중석엔 사람보다 카메라가 더 많다.
 @show R 은비 결의
-은비: 다들 손 떨려요. 저도요.
+은비: 다들 손을 떨고 있어요. 저도요.
 @if 분석가 -> prematch_brain
 @goto prematch_talk
 @label prematch_brain
 감독[진지]: 3주 동안 본 영상 기억나죠? 저쪽은 우리를 모르고, 우리는 저쪽을 알아요.
 @label prematch_talk
 @choice 경기 전 마지막 한마디
-> "첫 세트는 버티기만 해요. 읽는 건 내가 해요." ; conf all +0.05 ; flag 침착
-> "오늘은 실수해도 된다. 대신 끝까지 때려라." ; conf all +0.12
-> "하늘, 첫 서브는 네가 받는다." ; conf 하늘 +0.15 ; conf all +0.03
+> "첫 세트는 버텨요. 읽는 건 제가 할게요." ; conf all +0.05 ; flag 침착
+> "실수해도 돼요. 대신 끝까지 때려요." ; conf all +0.12
+> "하늘 씨, 첫 서브는 하늘 씨가 받아요." ; conf 하늘 +0.15 ; conf all +0.03
 @show R 세아 결의
 세아: 가요. 라떼 식기 전에 끝내죠.
 @hide all
@@ -210,8 +254,8 @@
 @show R 민서 신남
 : 마지막 공이 바닥에 떨어진다. 한빛대 벤치가 조용해진다.
 민서: 이겼어요! 우리가, 이겼어요!
-@show C 하늘 기쁨
-하늘: 감독님… 저 오늘 리시브, 하나도 안 무서웠어요.
+@show C 하늘 웃음
+하늘: 감독님… 저 오늘은, 공 오는 게 조금 덜 무서웠어요.
 @hide C
 @show R 하윤 좌절
 하윤: 방출된 언니들한테 질 줄은 몰랐네요. 다음엔 안 봐줘요.
@@ -225,7 +269,7 @@
 @show L 감독 기본
 @show R 은비 슬픔
 : 라커룸. 아무도 먼저 입을 열지 않는다.
-은비: …그래도, 세트 하나는 땄어야 했는데.
+은비: …마지막에 한 번만 더 버텼으면 됐는데.
 @show C 세아 결의
 세아: 언니. 우리 오늘 처음으로 같이 졌어요. 따로 말고.
 @hide C
@@ -238,4 +282,4 @@
 @label ep1_end
 @hide all
 @title 1화 끝|다음 화: 실업팀의 벽
-@end
+@goto ep2_start

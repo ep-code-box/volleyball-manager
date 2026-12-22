@@ -21,6 +21,7 @@ enum {
     C_RED, C_GREEN, C_CAT_ATK, C_CAT_DEF, C_CAT_SRV, C_CAT_MEN,
     C_CARD, C_BTN, C_BTN_LINE, C_GOLD_D, C_LIVE, C_BALL, C_BALL2, C_FLOOR, C_COURT, C_COURT2, C_LINE, C_GRAY,
     C_CROWD0 = 40,   // 40~55 관중 색
+    C_T0M = 56, C_T1M,   // 56~57 팀 색을 섞은 남색 면 (아래 화면·경기 중에만)
     C_ORN_L = 60, C_ORN, C_ORN_D, C_NAVY_L,   // 60~63 장식: 밝은 금·금·짙은 금·밝은 남색 (두 화면 모두 비어 있는 칸)
 };
 
@@ -41,8 +42,19 @@ void cv_circle(Canvas *c, int cx, int cy, int r, uint8_t col);
 void cv_dot(Canvas *c, int x, int y, uint8_t col);
 // 평행사변형 (TV 중계 그래픽): 윗줄이 오른쪽으로 slant 만큼 밀린다 (아래로 갈수록 왼쪽, 2줄에 1픽셀)
 void cv_para(Canvas *c, int x, int y, int w, int h, int slant, uint8_t col);
-// 금색 입체 테두리 (초상·패널): 바깥 검정 1 + 금 2 (위·왼쪽 밝게) + 모서리 장식. lit=false 면 회색
+// 초상 테: 바깥 어두운 선 1 + 흰 테 2. lit=false 면 회색
 void cv_bevel(Canvas *c, int x, int y, int w, int h, bool lit);
+
+// ── 경기장 표지 (유니폼 사선·코트 선·등번호 숫자)
+int cv_num_w(int n, int scale);
+void cv_num(Canvas *c, int x, int y, int n, uint8_t col, int scale);                              // 등번호 숫자 10x15 (scale 배)
+void cv_sash(Canvas *c, int x, int y, int w, int h, uint8_t col, uint8_t trail);                  // 오른쪽 끝이 비스듬한 띠 (위쪽이 h/2 만큼 더 길다)
+void cv_title(Canvas *c, const Font *f, int h, const char *s, uint8_t tc, uint8_t ink, int right); // 머리띠 (제목 — 설명)
+void cv_gauge(Canvas *c, int x, int y, int w, int h, int v, uint8_t col, uint8_t back);           // 칸 게이지 (v: 채운 픽셀)
+void cv_court_bg(Canvas *c, int x, int y, int w, int h, uint8_t col);
+enum { IC_BALL, IC_WHISTLE, IC_TALK, IC_FIND, IC_GO, IC_FAST, IC_BOARD, IC_SKIP, IC_FILM, IC_CHECK, IC_COUNT };
+void cv_icon(Canvas *c, int x, int y, int k, uint8_t col);
+uint8_t cv_ink(const uint8_t rgb[3]);   // 팀 색 위 글자색 (흰색 또는 검정)
 
 int text_w(const Font *f, const char *s);
 // y = 줄 위쪽. maxw > 0 이면 넘치는 글자는 자른다. 반환: 그린 폭

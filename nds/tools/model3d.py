@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """3D 선수 모델 원본 관리 (원본·설정: nds/art/model3d, 설명은 그 폴더의 README.md)
 
-  python3 tools/model3d.py build          player_v02.glb → 옷·머리 → 얼굴 → player_v15.glb 를 다시 만든다
+  python3 tools/model3d.py build          player_v02.glb → 옷·머리 → 얼굴 → 새 상의 → player_v16.glb 를 다시 만든다
   python3 tools/model3d.py check          다시 만든 것이 저장된 모델과 같은지, 설정이 가리키는 자세 파일이 다 있는지 검사
   python3 tools/model3d.py jobs 폴더 [머리]  그 폴더에 렌더 설정 jk_*.json 을 쓴다 (머리: bob short bun long braid, 없으면 원래 묶음)
 """
 import hashlib, json, subprocess, sys, tempfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]; M = ROOT / "art/model3d"; B = ROOT / "tools/blender"
-FINAL = M / "player_v15.glb"
+FINAL = M / "player_v16.glb"
 
 
 def build(dst):
@@ -16,7 +16,7 @@ def build(dst):
         mid = Path(t) / "uniform.glb"; out = Path(t) / "face.glb"
         subprocess.run([sys.executable, B / "paint_uniform.py", M / "player_v02.glb", mid], check=True, stdout=subprocess.DEVNULL)
         subprocess.run([sys.executable, B / "face.py", mid, out, M / "jaw_ref.glb"], check=True, stdout=subprocess.DEVNULL)
-        Path(dst).write_bytes(out.read_bytes())
+        subprocess.run([sys.executable, B / "wear.py", M / "player_v02.glb", out, dst], check=True, stdout=subprocess.DEVNULL)
 
 
 def jobs(d, hair=None):

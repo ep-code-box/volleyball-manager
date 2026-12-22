@@ -62,6 +62,13 @@ CLIPS = {
     "BOUNCE": ("s_bounce", "../s_bounce", "hit", "all", -9, 9), "READY": ("s_ready", "../s_ready", "open", "all", -9, 9),
 }
 
+# 화면 위(등)·아래(얼굴)로 돌아선 그림: DS 에서만 쓴다. PC 판은 같은 동작의 모델을 돌려 세운다 (mk3d_pc.py 는 위 CLIPS 만 읽는다)
+# 순서가 뜻을 갖는다: view.c 가 원래 토스 번호에서 이 번호를 셈한다. 그림은 toon.py 를 yaw -75(위)·105(아래)로 돌린 것
+VERT = ["WALK", "JOG", "SET", "SETFAST", "BACKSET", "JSET", "JSETFAST", "JBACKSET"]
+for _n in VERT:
+    for _d in ("UP", "DN"):
+        _s = CLIPS[_n]; _p = f"{_s[0]}_{_d.lower()}"; CLIPS[f"{_n}_{_d}"] = (_p, "../" + _p, *_s[2:])
+
 HALF = ("IDLE", "WAIT", "NETWAIT")     # 열두 명이 늘 하는 느린 동작은 한 장씩 건너뛴다 (NDS 그림 올리는 시간)
 
 src = (ROOT / "source/sprite_data.c").read_text()
@@ -201,7 +208,7 @@ def finish(lib, offs, metas, clips, big, preview, N, NS):
     out = ROOT / "nitrofs_3d"; out.mkdir(exist_ok=True); (out / "m3d_lz.bin").write_bytes(lib)
     T = [t for _, _, r in clips for t in r]
     h = ["// 자동 생성: tools/mk3d.py (3D 모델 동작 시험판)", "#pragma once", "#include \"sprite_data.h\"", f"#define M3D_N {N}      // 머리 모양 한 세트의 장면 수", f"#define M3D_SETS {NS}   // 머리 모양 세트 수 (장면 번호 + 세트 × M3D_N)", f"#define M3D_LZ_MAX {big}", "#define M3_BASE 2000   // 장면 번호가 이 값 이상이면 3D 동작 (아래는 원래 선수 그림)",
-         "enum {" + ", ".join("M3_" + c[0] for c in clips) + ", M3_COUNT};", "typedef struct { uint16_t first, n; } M3Clip;", "extern const M3Clip M3D_CLIP[];",
+         "enum {" + ", ".join("M3_" + c[0] for c in clips) + ", M3_COUNT};", "#define M3D_VERT 1   // 위아래로 돌아선 동작이 들어 있다", "typedef struct { uint16_t first, n; } M3Clip;", "extern const M3Clip M3D_CLIP[];",
          "extern const int16_t M3D_T[];        // 장면마다 나오는 시각(1/1000초, 0 = 공에 닿는 순간)", "extern const uint32_t M3D_OFF[], M3D_LEN[];", "extern const SprFrame M3D_FRAMES[];   // M3D_N × M3D_SETS", "extern const uint8_t M3D_LZ[];"]
     (ROOT / "source/m3d_data.h").write_text("\n".join(h) + "\n")
     c = ["// 자동 생성: tools/mk3d.py", "#ifdef M3D", '#include "m3d_data.h"', "const M3Clip M3D_CLIP[] = {" + ", ".join(f"{{{f}, {len(r)}}}" for _, f, r in clips) + "};",

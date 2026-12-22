@@ -591,7 +591,7 @@ def neckmat():
     for m in J["meshes"]:
         for p in m["primitives"]:
             if "Body_00_SKIN" in J["materials"][p["material"]]["name"]:
-                I = view(p["indices"]); T = I.reshape(-1, 3).astype(int); c = V[T].mean(1); k = (c[:, 1] > TOP - 830 * PXM) & (np.abs(c[:, 0]) < 0.075); A = T[k]; K = T[~k]; I[:K.size, 0] = K.ravel(); J["accessors"][p["indices"]]["count"] = int(K.size)
+                I = view(p["indices"]); T = I.reshape(-1, 3).astype(int); c = V[T].mean(1); k = (c[:, 1] > TOP - 1060 * PXM) & (np.abs(c[:, 0]) < 0.075) & ((c[:, 1] > TOP - 830 * PXM) | (c[:, 2] > -0.02)); A = T[k]; K = T[~k]; I[:K.size, 0] = K.ravel(); J["accessors"][p["indices"]]["count"] = int(K.size)
                 mat = json.loads(json.dumps(J["materials"][p["material"]])); mat["name"] = "NeckFace_00_SKIN"; J["materials"].append(mat)
                 m["primitives"].append({"attributes": dict(p["attributes"]), "indices": add(A.reshape(-1, 1).astype(np.uint32), "SCALAR", 5125, 34963), "material": len(J["materials"]) - 1, "mode": 4}); return
 

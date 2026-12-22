@@ -85,7 +85,17 @@ brew install --cask blender
 | AI 이미지 생성 | 작은 애니메이션 스프라이트에는 부적합 (프레임마다 모양이 흔들림) | 컷신·초상화 같은 큰 일러스트에만 |
 | 지금 입체 렌더러 + 중간 프레임 보간 | 동작은 부드러워지지만 그림은 단순 | Blender 전까지의 임시 |
 
-## 인물 얼굴 컷 (대사 장면) — 2026-11-24
+## 인물 얼굴 컷 (대사 장면) — 2026-11-24, 2026-12-22 화풍 다시
+
+> **지금 초상(FLUX 로 뽑은 것)은 화풍이 달라 모두 새로 뽑는다** (2026-12-22 사용자). 만드는 법: `python3 nds/tools/gpt/portrait_queue.py work/portrait_20261222 cast_rbt0 …` (ChatGPT, 기준 그림 `style_ok_sheet.png` + 4번 선수 얼굴 확대). 머리 모양·머리색·피부·팀 색은 게임 데이터에서 꺼내 경기 속 선수와 맞춘다. 아래 "로컬 mflux" 방법은 쓰지 않는다.
+>
+> **확정 (2026-12-22 사용자 "추천대로")**: 초상은 ChatGPT 시트로 전원 새로 뽑았다. 순서:
+> 1. `python3 nds/tools/gpt/portrait_queue.py 작업폴더 emo_이름 mix_번호 …` (작업폴더에 `nds/portraits/gpt/` 의 `roster.txt`·`mix.json`·`ref_face4.png` 를 복사해 둔다. 고른 얼굴이 있으면 `face_이름.png` 로 넣어 같은 사람으로 이어 그린다)
+> 2. `python3 nds/tools/portrait/cut.py 작업폴더 출력폴더 확인.png` 로 칸을 잘라 확인하고 `nds/portraits/raw/` 에 넣는다
+> 3. `python3 tools/mkportrait.py && make story` (새 사람은 `portraits/names.tsv` 와 `story/ep1.txt` 의 `@portrait` 에도)
+>
+> 머리 모양이 경기 속 선수와 다르게 오면 다시 요청한다 (서하늘이 긴 머리로 왔던 일). `tools/portrait/bases.py`·`draw.py` 는 3D 모델로 직접 그려 본 시안이고 쓰지 않는다.
+> 3D 모델의 정면 얼굴·유니폼 기준은 `nds/art/ref/player_face_sheet.png`·`player_wear_sheet.png`.
 
 **화풍: 애니풍 일러스트 + 감정별 컷** (처음 시험한 실사 톤은 폐기)
 

@@ -1,7 +1,14 @@
 // PC(Godot) 판 본체: NDS main.c 가 하던 하드웨어 일을 대신한다 (게임 흐름은 nds/source/game.c 를 그대로)
 // 위 화면 = 관중 비트맵(카메라 줌) → 3D(소프트웨어, r3_scale 배) → HUD 비트맵 순으로 합성, 아래 화면 = 비트맵 하나
 #include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <direct.h>
+#else
+#include <sys/stat.h>
+#endif
 #include <nds.h>
 #include "host.h"
 #include "game.h"
@@ -20,6 +27,47 @@ static Canvas hud = {buf_hud, 256, 192}, crowd = {buf_crowd, 256, 192}, sub = {b
 static bool touch_used;
 
 bool plat_sub_room(void) { return true; }
+
+// 저장 파일: 맥 ~/Library/Application Support/SpikeManager, 윈도우 %APPDATA%\\SpikeManager. SPIKE_SAVE 로 바꿀 수 있다 (검사용, "-" 이면 저장 안 함)
+static const char *save_path(void) {
+    static char p[1024];
+    const char *e = getenv("SPIKE_SAVE");
+    if (e) return e[0] == '-' ? NULL : e;
+#ifdef _WIN32
+    const char *b = getenv("APPDATA");
+    if (!b) return NULL;
+    snprintf(p, sizeof(p), "%s\\SpikeManager", b); _mkdir(p);
+    snprintf(p, sizeof(p), "%s\\SpikeManager\\save.dat", b);
+#else
+    const char *b = getenv("HOME");
+    if (!b) return NULL;
+    snprintf(p, sizeof(p), "%s/Library/Application Support/SpikeManager", b); mkdir(p, 0755);
+    snprintf(p, sizeof(p), "%s/Library/Application Support/SpikeManager/save.dat", b);
+#endif
+    return p;
+}
+bool plat_save(const void *data, int size) {
+    const char *p = save_path();
+    if (!p) return true;
+    char tmp[1100];
+    snprintf(tmp, sizeof(tmp), "%s.new", p);          // 새 파일을 다 쓴 뒤 바꿔 끼운다 (쓰다 꺼져도 예전 저장이 남는다)
+    FILE *f = fopen(tmp, "wb");
+    if (!f) return false;
+    bool ok = fwrite(data, 1, (size_t)size, f) == (size_t)size;
+    ok = fclose(f) == 0 && ok;
+#ifdef _WIN32
+    if (ok) remove(p);
+#endif
+    return ok && rename(tmp, p) == 0;
+}
+bool plat_load(void *data, int size) {
+    const char *p = save_path();
+    FILE *f = p ? fopen(p, "rb") : NULL;
+    if (!f) return false;
+    bool ok = fread(data, 1, (size_t)size, f) == (size_t)size;
+    fclose(f);
+    return ok;
+}
 
 void host_init(int scale, uint32_t seed) {
     r3_scale = scale < 1 ? 1 : (scale > 4 ? 4 : scale);

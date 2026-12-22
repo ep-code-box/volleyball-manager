@@ -1,7 +1,9 @@
 // Spike Manager (가제) — NDS
 // 위 화면: TV 중계 (3D 하드웨어 + HUD 비트맵 + 관중 비트맵) / 아래 화면: 감독 태블릿
 #include <nds.h>
+#include <fat.h>
 #include <stdio.h>
+#include <string.h>
 #include <time.h>
 #include "gfx.h"
 #include "r3d.h"
@@ -121,6 +123,111 @@ int main(void) {
         }
     }
     return 0;
+}
+
+// 저장: 플래시카트·DSi 의 SD(FAT)가 있으면 파일로, 없으면 카트리지 저장 칩(EEPROM 64KB, 에뮬레이터의 .sav)에.
+// 칩에는 같은 내용을 두 칸에 번갈아 쓴다: 쓰는 도중 꺼져도 앞의 저장이 남는다 (맞는 쪽은 읽는 곳에서 검사값으로 고른다)
+#define SAVE_FILE "/spike_manager.sav"
+#define SAVE_SLOT 4096
+static int save_fat = -1, save_slot;
+static bool fat_ok(void) { if (save_fat < 0) save_fat = fatInitDefault(); return save_fat; }
+
+// 저장 칩. libnds 의 함수는 "다 썼다"는 답을 끝없이 기다려서, 칩이 없는 기기·에뮬에서 게임이 멈췄다 (2026-12-22) → 기다림에 끝을 둔다.
+// 주소 길이는 칩(에뮬레이터는 짐작)마다 1~3바이트로 다르다. 쓰고 되읽어 맞는 길이를 찾고, 읽을 때는 표시가 맞는 길이를 찾는다
+static bool spi_dead;            // 답이 없다: 이번 저장·읽기는 바로 그만둔다
+static uint16_t card_own;
+static int chip_al = 2;
+static uint8_t spi(uint8_t v) {
+    if (spi_dead) return 0xff;
+    REG_AUXSPIDATA = v;
+    int i = 0;
+    while (REG_AUXSPICNT & CARD_SPI_BUSY) if (++i > 20000) { spi_dead = true; return 0xff; }
+    return (uint8_t)REG_AUXSPIDATA;
+}
+static void spi_on(uint8_t cmd) { REG_AUXSPICNT = CARD_ENABLE | CARD_SPI_ENABLE | CARD_SPI_HOLD; spi(cmd); }
+static void spi_off(void) { REG_AUXSPICNT = CARD_SPI_HOLD; }   // libnds 와 같게: 칩 선택을 놓는다
+static void spi_at(int at) { for (int k = chip_al - 1; k >= 0; k--) spi((uint8_t)(at >> (8 * k))); }
+static void card_take(void) { spi_dead = false; card_own = REG_EXMEMCNT; sysSetCardOwner(true); }   // 슬롯을 주 CPU 가 쓴다
+static void card_give(void) { REG_AUXSPICNT = 0; REG_EXMEMCNT = card_own; }
+static bool chip_wait(void) {
+    for (int i = 0; i < 400; i++) {      // 한 번 쓰기는 길어야 10ms
+        spi_on(0x05); uint8_t st = spi(0); spi_off();
+        if (spi_dead) return false;
+        if (!(st & 1)) return true;
+        swiDelay(1000);
+    }
+    return false;
+}
+static void chip_read(int at, uint8_t *d, int n) {
+    spi_on(0x03); spi_at(at);
+    for (int i = 0; i < n; i++) d[i] = spi(0);
+    spi_off();
+}
+static bool chip_write(int at, const uint8_t *d, int n) {
+    while (n > 0) {
+        int k = 128 - (at & 127);        // 한 쪽 128바이트를 넘지 않게
+        if (k > n) k = n;
+        spi_on(0x06); spi_off();
+        spi_on(0x02); spi_at(at);
+        for (int i = 0; i < k; i++) spi(d[i]);
+        spi_off();
+        if (!chip_wait()) return false;
+        at += k; d += k; n -= k;
+    }
+    return true;
+}
+static const uint8_t AL[3] = {2, 3, 1};
+static bool chip_find(uint32_t h[2][2]) {   // 저장이 있는 칸의 머리말을 읽는다. 어느 주소 길이로도 없으면 false
+    for (int k = 0; k < 3; k++) {
+        chip_al = AL[k];
+        for (int s = 0; s < 2; s++) chip_read(s * SAVE_SLOT, (uint8_t *)h[s], 8);
+        if (h[0][0] == 0x5350u || h[1][0] == 0x5350u) return !spi_dead;
+    }
+    chip_al = 2;
+    return false;
+}
+bool plat_save(const void *data, int size) {
+    if (fat_ok()) {
+        FILE *f = fopen(SAVE_FILE, "wb");
+        if (f) { bool ok = fwrite(data, 1, size, f) == (size_t)size; return fclose(f) == 0 && ok; }
+    }
+    static uint8_t chk[SAVE_SLOT];
+    if (size + 8 > SAVE_SLOT) return false;
+    uint32_t h[2][2], hd[2] = {0x5350u, 1};
+    card_take();
+    bool had = chip_find(h), ok = false;
+    if (had) {
+        bool a = h[0][0] == hd[0], b = h[1][0] == hd[0];
+        save_slot = a && b ? h[1][1] > h[0][1] : b;
+        hd[1] = h[save_slot][1] + 1;
+    }
+    int to = save_slot ^ 1;
+    for (int k = 0; k < 3 && !ok && !spi_dead; k++) {
+        if (!had) chip_al = AL[k]; else if (k) break;
+        if (!chip_write(to * SAVE_SLOT + 8, data, size)) continue;
+        chip_read(to * SAVE_SLOT + 8, chk, size);
+        ok = !memcmp(chk, data, size) && chip_write(to * SAVE_SLOT, (uint8_t *)hd, 8);
+    }
+    card_give();
+    if (ok) save_slot = to;
+    return ok;
+}
+bool plat_load(void *data, int size) {
+    if (fat_ok()) {
+        FILE *f = fopen(SAVE_FILE, "rb");
+        if (f) { bool ok = fread(data, 1, size, f) == (size_t)size; fclose(f); return ok; }
+    }
+    uint32_t h[2][2];
+    card_take();
+    bool ok = chip_find(h);
+    if (ok) {
+        bool a = h[0][0] == 0x5350u, b = h[1][0] == 0x5350u;
+        save_slot = a && b ? h[1][1] > h[0][1] : b;
+        chip_read(save_slot * SAVE_SLOT + 8, data, size);
+        ok = !spi_dead;
+    }
+    card_give();
+    return ok;
 }
 
 // 아래 화면을 다시 그릴 여유: 주사선이 화면 밖(수직 귀선)이거나 위쪽 70줄 안 (그리기 약 60줄)

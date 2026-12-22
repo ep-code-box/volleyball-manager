@@ -70,7 +70,7 @@ if job.get("fine"):
         hg = {g.index for g in o.vertex_groups if any(k in g.name for k in ("_Hand", "Index", "Middle", "Ring", "Little", "Thumb"))}
         hv = {v.index for v in o.data.vertices if sum(g.weight for g in v.groups if g.group in hg) > 0.5}
         cm = {i for i, m in enumerate(o.data.materials) if m and ("CLOTH_02" in m.name or "HairBack" in m.name or "Bottoms" in m.name)}
-        jm = {i for i, m in enumerate(o.data.materials) if m and "CLOTH_01" in m.name and "Onepiece" in m.name}
+        jm = {i for i, m in enumerate(o.data.materials) if m and "CLOTH_01" in m.name and "Onepiece" in m.name and "Shell" not in m.name}      # 새 상의(wear.py)는 끝이 매끈해 선을 그대로 긋는다
         X = [abs(v.co.x) for v in o.data.vertices]; Z = [v.co.z for v in o.data.vertices]
         hv |= {i for i, x in enumerate(X) if 0.295 < x < 0.405}      # 팔꿈치 접힘의 잔선
         arm_ = {i for i in range(len(X)) if X[i] > 0.095 and Z[i] > 1.2}
@@ -121,7 +121,7 @@ def toonify(m):
     ramp = nt.nodes.new("ShaderNodeValToRGB")
     ramp.color_ramp.interpolation = "CONSTANT"
     ramp.color_ramp.elements[0].position = 0.0
-    skin = (job.get("shade_face") if "Face" in m.name or "EyeWhite" in m.name else None) or (job.get("shade_skin") if "SKIN" in m.name else None)
+    skin = (job.get("shade_face") if "Face" in m.name or "EyeWhite" in m.name else None) or (job.get("shade_skin") if "SKIN" in m.name else None) or ((1, 1, 1) if "Shell" in m.name else None)      # 새 상의의 그늘은 옷감 그림에 그려져 있다 (빛으로 계산한 그늘은 경계가 삐뚤빼뚤했다. 2026-12-22 사용자 "그림자처리가 그지 같네")
     ramp.color_ramp.elements[0].color = (*(skin or (SHADE, SHADE, SHADE)), 1)
     ramp.color_ramp.elements[1].position = job.get("cut", 0.35)
     ramp.color_ramp.elements[1].color = (1, 1, 1, 1)

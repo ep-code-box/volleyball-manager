@@ -315,8 +315,118 @@ void build_story_team(Team *a) {
     a->roster[6].confidence = -0.4f;
 }
 
+// 영입 선수: 이야기에서 떠난 선수의 자리로 들어온다. 한 가지는 뚜렷하게 잘한다
+void build_recruit(Player *out, int id) {
+    static Team t;   // mk 를 쓰려고 빌리는 빈 팀
+    memset(&t, 0, sizeof(t));
+    Player *p;
+    if (id == RCT_SEOYEON) {        // 3년 쉰 수비형 아웃사이드: 후위 수비 교체 감
+        p = mk(&t, "차서연", 5, POS_OH, 179, A(58, 70, 76, 54, 64, 72, 54, 64, 76, 60, 64, 58, 76, 72, 78), TR_SOFT_TOUCH);
+        p->tag = "3년 만의 복귀"; p->age = 27; look(p, 2, 0x8a5a38, 0); serve(p, SV_FLOAT, 0, 0, 2, .3f, .35f, .25f, 0, .1f);
+        p->potential = POT(A_RECEIVE) | POT(A_STAMINA); p->habits = H(H_SAFE_AFTER_ERR);
+    } else if (id == RCT_JIA) {     // 말수 적은 미들: 블로킹 교체 감
+        p = mk(&t, "문지아", 18, POS_MB, 186, A(50, 56, 38, 40, 64, 50, 74, 66, 42, 76, 62, 68, 58, 56, 58), 0);
+        p->tag = "조용한 벽"; p->age = 22; look(p, 3, 0x1c1412, 0); serve(p, SV_FLOAT, 0, 0, 1, .3f, .35f, .25f, 0, .1f);
+        p->potential = POT(A_BLOCK) | POT(A_READ); p->habits = H(H_QUICK_JUMPER);
+    } else if (id == RCT_HAESOL) {  // 서브 하나만큼은 대학 최고: 원포인트 서버 감
+        p = mk(&t, "강해솔", 21, POS_OP, 177, A(82, 74, 42, 42, 66, 56, 54, 50, 44, 72, 64, 62, 52, 74, 54), TR_POWER_SERVE);
+        p->tag = "서브 하나"; p->age = 22; look(p, 0, 0x241a18, 1); serve(p, SV_SPIKE, 0, 0, 3, .4f, .4f, .2f, 0, 0);
+        p->potential = POT(A_SERVE_POWER) | POT(A_SPIKE); p->habits = H(H_TIRED_ROLL);
+    } else {                        // 백하윤: 1화의 상대 에이스
+        p = mk(&t, "백하윤", 10, POS_OH, 182, A(74, 64, 65, 48, 80, 70, 60, 60, 61, 80, 76, 73, 64, 60, 62), TR_POWER_SERVE);
+        p->tag = "대학 최대어"; p->age = 21; look(p, 1, 0x2e1e16, 0); serve(p, SV_SPIKE, 0, 0, 3, .3f, .4f, .3f, 0, 0);
+        p->potential = POT(A_SPIKE) | POT(A_COMPOSURE); p->habits = H(H_CLUTCH_CROSS); p->cross = 0.7f;
+    }
+    finish_team(&t);
+    *out = *p;
+}
+
+// 이야기 난이도 (work/story_20261222/bal.c 로 잰다): 준비하면 반반 안팎, 대충 하면 그 절반쯤
+#ifndef LV_HAEGANG
+#define LV_HAEGANG 62
+#define LV_PNK2 63
+#define LV_STEEL 64
+#define STORY_GRN_DOWN 5
+#define STORY_PRO_DOWN 6
+#endif
+// 이야기 상대를 간단히 만든다: 역할별 기본 능력 + 팀 수준 + 선수마다 조금씩 다름 (이름으로 정해져 늘 같다)
+typedef struct { const char *name; uint8_t num, pos, height; int8_t up; uint16_t traits, habits; const char *tag; } QP;
+static void quick_team(Team *t, const QP *q, int level) {
+    static const int8_t R[5][15] = {   // 서브파워 서브정확 리시브 토스 스파이크 테크닉 블로킹 리딩 디그 점프 스피드 체력 판단 클러치 안정성
+        [POS_S]  = {-8, 4, -14, 16, -20, -2, -10, -4, 0, -6, 4, 4, 10, 2, 4},
+        [POS_OH] = {0, -1, 2, -18, 8, 2, -6, -6, 0, 6, 4, 4, 0, 0, 0},
+        [POS_MB] = {-10, -4, -28, -26, 2, -10, 10, 6, -24, 8, -4, 4, -2, -2, 0},
+        [POS_OP] = {4, -2, -22, -24, 10, 0, 0, -4, -14, 8, 0, 2, -2, 0, -2},
+        [POS_L]  = {-30, -8, 14, -10, -40, -30, -40, -28, 16, -20, 12, 10, 8, 4, 8}};
+    for (int i = 0; i < MAX_ROSTER; i++) {
+        uint8_t a[15];
+        uint32_t h = 2166136261u;
+        for (const char *c = q[i].name; *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
+        for (int k = 0; k < 15; k++) { a[k] = (uint8_t)mini(95, maxi(26, level + q[i].up + R[q[i].pos][k] + (int)(h % 7) - 3)); h = h * 16777619u ^ (h >> 13); }
+        Player *p = mk(t, q[i].name, q[i].num, q[i].pos, q[i].height, a, q[i].traits);
+        p->habits = q[i].habits;
+        if (q[i].tag) p->tag = q[i].tag;
+        p->age = 21 + h % 11;
+    }
+    for (int i = 0; i < 6; i++) t->starters[i] = i;
+    t->libero = 6;
+}
+static void team_look(Team *t, const char *name, const char *sn, uint32_t c, uint32_t lib) {
+    memset(t, 0, sizeof(*t));
+    t->name = name; t->short_name = sn;
+    t->rgb[0] = c >> 16; t->rgb[1] = c >> 8 & 255; t->rgb[2] = c & 255;
+    t->rgb2[0] = t->rgb2[1] = t->rgb2[2] = 255;
+    t->lib_rgb[0] = lib >> 16; t->lib_rgb[1] = lib >> 8 & 255; t->lib_rgb[2] = lib & 255;
+    t->hair[0] = 0x2a; t->hair[1] = 0x1d; t->hair[2] = 0x1a;
+}
+
 void build_story_opp(Team *b, int opp) {
-    if (opp == OPP_PRO) { Team dummy; build_teams(b, &dummy); return; }
+    static Team dummy;
+    if (opp == OPP_PRO || opp == OPP_GRN) {   // 오픈컵의 프로팀: 긴 시즌을 치른 뒤라 자유 경기 때보다 조금 무겁다
+        if (opp == OPP_PRO) build_teams(b, &dummy); else build_teams(&dummy, b);
+        int down = opp == OPP_PRO ? STORY_PRO_DOWN : STORY_GRN_DOWN;
+        for (int i = 0; i < b->n; i++) for (int k = 0; k < 15; k++) b->roster[i].a[k] = (uint8_t)maxi(26, b->roster[i].a[k] - down);
+        return;
+    }
+    if (opp == OPP_HAEGANG) {       // 실업팀: 화려하지 않지만 실수가 없다. 채원의 옛 팀
+        static const QP q[12] = {
+            {"권도경", 7, POS_S, 174, 3, TR_DUMP, H(H_HOT_HAND), "해강의 주장"}, {"서지원", 10, POS_OH, 180, 3, 0, H(H_FIRST_LINE) | H(H_TIRED_ROLL), "19년 차"},
+            {"임보라", 14, POS_MB, 185, 1, 0, H(H_QUICK_JUMPER), 0}, {"고아영", 9, POS_OP, 182, 3, TR_BACK_ATTACK, H(H_SAME_TARGET), 0},
+            {"배수진", 5, POS_OH, 177, 1, TR_SOFT_TOUCH, H(H_JUMP_SHY), 0}, {"우나경", 16, POS_MB, 184, 0, 0, 0, 0},
+            {"민채린", 1, POS_L, 164, 2, TR_RECV_MASTER, 0, 0}, {"진소이", 3, POS_S, 171, -5, 0, 0, 0},
+            {"구은하", 11, POS_OH, 176, -4, 0, 0, 0}, {"표예나", 13, POS_OP, 179, -4, 0, 0, 0}, {"천유진", 18, POS_MB, 182, -4, 0, 0, 0}, {"설민아", 20, POS_L, 162, -5, 0, 0, 0}};
+        team_look(b, "해강전자", "HGE", 0x3a5aa8, 0xe8c84a);
+        quick_team(b, q, LV_HAEGANG);
+        b->coach = (Coach){.name = "문태식", .tactics = 72, .motivation = 72, .serve_risk = 0.35f, .serve_weak = true, .tempo = 0.4f, .ace_reliance = 0.35f,
+            .defense = DEF_PERIMETER, .receive = RCV_3, .route = ROUTE_AUTO, .cover = COVER_32, .timeout_run = 3, .sub_energy = 22};
+        b->staff_desc = "실업팀 코치진"; finish_team(b); return;
+    }
+    if (opp == OPP_PNK2) {          // 핑크스톰 2군: 내일의 프로들. 벤치 선수에 신인을 더했다
+        static const QP q[12] = {
+            {"백지우", 17, POS_S, 173, 3, 0, H(H_GOOD_QUICK), "다온의 후보"}, {"박하린", 14, POS_OH, 182, 5, 0, H(H_JUMP_SHY), "신인"},
+            {"조아라", 19, POS_MB, 186, 4, 0, H(H_QUICK_JUMPER), 0}, {"송유나", 9, POS_OP, 180, 3, 0, H(H_SAFE_AFTER_ERR), 0},
+            {"여진솔", 22, POS_OH, 178, 0, 0, H(H_FIRST_LINE), 0}, {"안세빈", 24, POS_MB, 183, 0, 0, 0, 0},
+            {"문서하", 20, POS_L, 164, 4, 0, 0, 0}, {"길도연", 25, POS_S, 170, -5, 0, 0, 0},
+            {"피예원", 26, POS_OH, 177, -4, 0, 0, 0}, {"석가을", 27, POS_OP, 179, -4, 0, 0, 0}, {"마은채", 28, POS_MB, 182, -4, 0, 0, 0}, {"방소미", 29, POS_L, 161, -5, 0, 0, 0}};
+        team_look(b, "핑크스톰 2군", "PN2", 0xe64a83, 0x2d3047);
+        quick_team(b, q, LV_PNK2);
+        b->coach = (Coach){.name = "오세라", .tactics = 70, .motivation = 76, .serve_risk = 0.6f, .serve_weak = true, .tempo = 0.6f, .ace_reliance = 0.5f,
+            .defense = DEF_ROTATION, .receive = RCV_3, .route = ROUTE_WING, .cover = COVER_23, .timeout_run = 3, .sub_energy = 22};
+        b->staff_desc = "육성 코치"; finish_team(b); return;
+    }
+    if (opp == OPP_STEEL) {         // 프로 하위 팀: 높이와 커밋 블로킹. 미끼에 약하다
+        static const QP q[12] = {
+            {"나현주", 3, POS_S, 178, 1, 0, H(H_GOOD_QUICK), 0}, {"차은별", 12, POS_OH, 184, 2, 0, H(H_DOUBLE_TIP), 0},
+            {"국보람", 15, POS_MB, 191, 6, TR_WALL, H(H_QUICK_JUMPER), "창원의 벽"}, {"이레나 노박", 8, POS_OP, 192, 5, TR_POWER_SERVE, H(H_FIRST_LINE) | H(H_TIRED_ROLL), "외국인 공격수"},
+            {"단서윤", 6, POS_OH, 181, 0, 0, H(H_SAFE_AFTER_ERR), 0}, {"제갈민", 17, POS_MB, 188, 4, TR_WALL, H(H_QUICK_JUMPER), 0},
+            {"소예지", 1, POS_L, 166, 1, 0, 0, 0}, {"맹주희", 4, POS_S, 173, -5, 0, 0, 0},
+            {"탁지현", 10, POS_OH, 179, -4, 0, 0, 0}, {"복은서", 11, POS_OP, 183, -4, 0, 0, 0}, {"변가영", 19, POS_MB, 186, -3, 0, 0, 0}, {"편수아", 2, POS_L, 163, -5, 0, 0, 0}};
+        team_look(b, "창원 스틸윙즈", "STW", 0x7a8596, 0xd8743a);
+        quick_team(b, q, LV_STEEL);
+        b->coach = (Coach){.name = "강철민", .tactics = 74, .motivation = 74, .serve_risk = 0.6f, .serve_weak = false, .tempo = 0.45f, .ace_reliance = 0.7f, .block_commit = true,
+            .defense = DEF_PERIMETER, .receive = RCV_3, .route = ROUTE_MIDDLE, .cover = COVER_32, .timeout_run = 3, .sub_energy = 20};
+        b->staff[A_BLOCK] = 2; b->staff_desc = "블로킹 코치"; finish_team(b); return;
+    }
     memset(b, 0, sizeof(*b));
     Player *p;
     // 한빛대학교: 빠르고 젊지만 습관이 뚜렷하다 (분석하면 읽힌다)
@@ -354,5 +464,12 @@ void build_story_opp(Team *b, int opp) {
     b->coach = (Coach){.name = "정만수", .tactics = 66, .motivation = 70, .serve_risk = 0.6f, .serve_weak = true,
         .tempo = 0.7f, .ace_reliance = 0.65f, .block_commit = false, .defense = DEF_PERIMETER, .receive = RCV_4, .route = ROUTE_BACK, .cover = COVER_MIN, .timeout_run = 4, .sub_energy = 24};
     b->staff_desc = "대학 코치진";
+    if (opp == OPP_HANBIT2) {       // 재대결: 하윤이 떠난 자리를 모두가 조금씩 메웠다. 한 시즌만큼 자랐다
+        Player *q = &b->roster[1];
+        q->name = "소민경"; q->tag = "하윤의 빈자리"; q->num = 9; q->age = 20; q->habits = H(H_FIRST_LINE); look(q, 0, 0x3a2618, 0);
+        b->roster[9].name = "변해인"; b->roster[10].name = "성지우";
+        for (int i = 0; i < b->n; i++) for (int k = 0; k < 15; k++) b->roster[i].a[k] = (uint8_t)mini(92, b->roster[i].a[k] + (i < 7 ? 7 : 4));
+        b->coach.tactics = 72; b->coach.route = ROUTE_AUTO; b->coach.ace_reliance = 0.3f;
+    }
     finish_team(b);
 }

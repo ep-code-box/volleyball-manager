@@ -1,0 +1,1451 @@
+{
+ "eunbi": {
+  "name": "노은비",
+  "base": "short_part",
+  "hair": "2a1d1a",
+  "skin": 0,
+  "team": "f08a24",
+  "iris": [
+   132,
+   100,
+   82
+  ],
+  "open": 0.94,
+  "tilt": 1.0,
+  "arch": 0.4,
+  "brow": 1.16,
+  "browh": -0.4,
+  "curl": 0.6,
+  "slim": [
+   0.92,
+   0.885
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ],
+  "emos": true
+ },
+ "minseo": {
+  "name": "차민서",
+  "base": "long_curtain",
+  "hair": "4a3020",
+  "skin": 1,
+  "team": "f08a24",
+  "iris": [
+   178,
+   120,
+   66
+  ],
+  "open": 1.08,
+  "tilt": 0.6,
+  "arch": 1.6,
+  "brow": 1.16,
+  "browh": 0.8,
+  "curl": 1.6,
+  "slim": [
+   0.95,
+   0.91
+  ],
+  "browc": [
+   69,
+   50,
+   38
+  ],
+  "emos": true
+ },
+ "dayeon": {
+  "name": "오다연",
+  "base": "bob_swept",
+  "hair": "1c1412",
+  "skin": 0,
+  "team": "f08a24",
+  "iris": [
+   112,
+   88,
+   78
+  ],
+  "open": 0.92,
+  "tilt": 0.4,
+  "arch": 0.1,
+  "brow": 1.15,
+  "browh": 0.35,
+  "curl": 1.0,
+  "slim": [
+   0.94,
+   0.87
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ],
+  "emos": true
+ },
+ "sea": {
+  "name": "박세아",
+  "base": "bun_curtain",
+  "hair": "6b442a",
+  "skin": 0,
+  "team": "f08a24",
+  "iris": [
+   168,
+   116,
+   72
+  ],
+  "open": 0.86,
+  "tilt": 2.2,
+  "arch": 0.8,
+  "brow": 0.88,
+  "browh": 0.35,
+  "curl": 1.2,
+  "slim": [
+   0.95,
+   0.87
+  ],
+  "browc": [
+   94,
+   65,
+   45
+  ],
+  "emos": true
+ },
+ "chaseo": {
+  "name": "윤채원",
+  "base": "braid_curtain",
+  "hair": "1c1412",
+  "skin": 1,
+  "team": "f08a24",
+  "iris": [
+   124,
+   92,
+   70
+  ],
+  "open": 0.96,
+  "tilt": -1.0,
+  "arch": 0.2,
+  "brow": 1.02,
+  "browh": 0.4,
+  "curl": 1.0,
+  "slim": [
+   0.93,
+   0.87
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ],
+  "emos": true
+ },
+ "kangboram": {
+  "name": "강보람",
+  "base": "bob_curtain",
+  "hair": "241824",
+  "skin": 1,
+  "team": "f08a24",
+  "iris": [
+   150,
+   104,
+   70
+  ],
+  "open": 1.06,
+  "tilt": -0.2,
+  "arch": 1.4,
+  "brow": 1.23,
+  "browh": 0.35,
+  "curl": 2.2,
+  "slim": [
+   0.96,
+   0.93
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ],
+  "emos": true
+ },
+ "haneul": {
+  "name": "서하늘",
+  "base": "bob_curtain",
+  "hair": "24181f",
+  "skin": 0,
+  "team": "2f6fc8",
+  "iris": [
+   122,
+   106,
+   120
+  ],
+  "open": 0.9,
+  "tilt": -1.6,
+  "arch": -0.2,
+  "brow": 0.85,
+  "browh": 0.6,
+  "curl": 0.6,
+  "slim": [
+   0.92,
+   0.87
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ],
+  "mouth": 0.9,
+  "emos": true
+ },
+ "imsoyul": {
+  "name": "임소율",
+  "base": "bun_swept",
+  "hair": "241824",
+  "skin": 1,
+  "team": "f08a24",
+  "iris": [
+   112,
+   92,
+   86
+  ],
+  "open": 0.95,
+  "tilt": 2.0,
+  "arch": 0.85,
+  "brow": 1.09,
+  "browh": -0.15,
+  "curl": 1.4,
+  "slim": [
+   0.95,
+   0.93
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ]
+ },
+ "jeongyuri": {
+  "name": "정유리",
+  "base": "bob_curtain",
+  "hair": "4a3020",
+  "skin": 0,
+  "team": "f08a24",
+  "iris": [
+   128,
+   98,
+   78
+  ],
+  "open": 0.92,
+  "tilt": 0.8,
+  "arch": 1.55,
+  "brow": 1.02,
+  "browh": 0.6,
+  "curl": 1.4,
+  "slim": [
+   0.94,
+   0.9
+  ],
+  "browc": [
+   69,
+   50,
+   38
+  ]
+ },
+ "hanyejin": {
+  "name": "한예진",
+  "base": "bob_curtain",
+  "hair": "6b442a",
+  "skin": 0,
+  "team": "f08a24",
+  "iris": [
+   122,
+   106,
+   120
+  ],
+  "open": 0.98,
+  "tilt": 2.6,
+  "arch": 0.5,
+  "brow": 1.02,
+  "browh": -0.15,
+  "curl": -0.2,
+  "slim": [
+   0.92,
+   0.87
+  ],
+  "browc": [
+   94,
+   65,
+   45
+  ]
+ },
+ "choidasom": {
+  "name": "최다솜",
+  "base": "long_part",
+  "hair": "2e1e16",
+  "skin": 1,
+  "team": "f08a24",
+  "iris": [
+   128,
+   98,
+   78
+  ],
+  "open": 0.89,
+  "tilt": 0.8,
+  "arch": 1.2,
+  "brow": 1.02,
+  "browh": 0.1,
+  "curl": -0.2,
+  "slim": [
+   0.94,
+   0.87
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ]
+ },
+ "kimnarae": {
+  "name": "김나래",
+  "base": "bun_curtain",
+  "hair": "6b442a",
+  "skin": 0,
+  "team": "2f6fc8",
+  "iris": [
+   122,
+   106,
+   120
+  ],
+  "open": 0.89,
+  "tilt": 2.0,
+  "arch": 0.15,
+  "brow": 0.88,
+  "browh": -0.4,
+  "curl": -0.2,
+  "slim": [
+   0.92,
+   0.915
+  ],
+  "browc": [
+   94,
+   65,
+   45
+  ]
+ },
+ "chaseoyeon": {
+  "name": "차서연",
+  "base": "bun_swept",
+  "hair": "8a5a38",
+  "skin": 0,
+  "team": "f08a24",
+  "iris": [
+   142,
+   104,
+   76
+  ],
+  "open": 0.96,
+  "tilt": -0.8,
+  "arch": 0.5,
+  "brow": 0.88,
+  "browh": -0.15,
+  "curl": 1.2,
+  "slim": [
+   0.93,
+   0.915
+  ],
+  "browc": [
+   117,
+   81,
+   56
+  ],
+  "emos": true
+ },
+ "moonjia": {
+  "name": "문지아",
+  "base": "long_part",
+  "hair": "1c1412",
+  "skin": 0,
+  "team": "f08a24",
+  "iris": [
+   104,
+   88,
+   96
+  ],
+  "open": 0.92,
+  "tilt": 0.2,
+  "arch": -0.3,
+  "brow": 0.9,
+  "browh": 0.35,
+  "curl": 0.6,
+  "slim": [
+   0.94,
+   0.915
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ],
+  "emos": true
+ },
+ "kanghaesol": {
+  "name": "강해솔",
+  "base": "bob_swept",
+  "hair": "241a18",
+  "skin": 1,
+  "team": "f08a24",
+  "iris": [
+   120,
+   110,
+   96
+  ],
+  "open": 0.84,
+  "tilt": 2.8,
+  "arch": 0.15,
+  "brow": 1.1,
+  "browh": 0.35,
+  "curl": 1.0,
+  "slim": [
+   0.93,
+   0.9
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ],
+  "emos": true
+ },
+ "hayun": {
+  "name": "백하윤",
+  "base": "short_swept",
+  "hair": "2e1e16",
+  "skin": 0,
+  "team": "f08a24",
+  "iris": [
+   176,
+   112,
+   58
+  ],
+  "open": 0.94,
+  "tilt": 2.8,
+  "arch": 1.2,
+  "brow": 1.09,
+  "browh": 0.6,
+  "curl": 1.4,
+  "slim": [
+   0.92,
+   0.87
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ],
+  "emos": true
+ },
+ "idaon": {
+  "name": "이다온",
+  "base": "bun_swept",
+  "hair": "6b442a",
+  "skin": 0,
+  "team": "e64a83",
+  "iris": [
+   136,
+   104,
+   86
+  ],
+  "open": 0.92,
+  "tilt": 1.6,
+  "arch": 0.4,
+  "brow": 1.23,
+  "browh": 0.6,
+  "curl": 0.4,
+  "slim": [
+   0.95,
+   0.885
+  ],
+  "browc": [
+   94,
+   65,
+   45
+  ],
+  "emos": true
+ },
+ "kimseojin": {
+  "name": "김서진",
+  "base": "short_part",
+  "hair": "1c1412",
+  "skin": 0,
+  "team": "e64a83",
+  "iris": [
+   150,
+   92,
+   58
+  ],
+  "open": 0.82,
+  "tilt": 2.6,
+  "arch": 1.0,
+  "brow": 1.1,
+  "browh": 0.1,
+  "curl": 1.4,
+  "slim": [
+   0.92,
+   0.86
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ]
+ },
+ "hanchaeyun": {
+  "name": "한채윤",
+  "base": "braid_curtain",
+  "hair": "6b442a",
+  "skin": 1,
+  "team": "e64a83",
+  "iris": [
+   122,
+   106,
+   120
+  ],
+  "open": 0.89,
+  "tilt": 2.6,
+  "arch": -0.2,
+  "brow": 0.95,
+  "browh": -0.4,
+  "curl": 1.4,
+  "slim": [
+   0.95,
+   0.885
+  ],
+  "browc": [
+   94,
+   65,
+   45
+  ]
+ },
+ "elena": {
+  "name": "엘레나 보리소바",
+  "base": "long_curtain",
+  "hair": "c9a06a",
+  "skin": 0,
+  "team": "e64a83",
+  "iris": [
+   108,
+   138,
+   170
+  ],
+  "open": 0.94,
+  "tilt": 1.4,
+  "arch": 1.6,
+  "brow": 1.16,
+  "browh": 0.1,
+  "curl": 1.0,
+  "slim": [
+   0.94,
+   0.885
+  ],
+  "browc": [
+   164,
+   134,
+   93
+  ]
+ },
+ "jeonghayul": {
+  "name": "정하율",
+  "base": "bob_swept",
+  "hair": "2e1e16",
+  "skin": 0,
+  "team": "e64a83",
+  "iris": [
+   122,
+   106,
+   120
+  ],
+  "open": 1.04,
+  "tilt": 1.4,
+  "arch": 0.85,
+  "brow": 1.09,
+  "browh": 0.1,
+  "curl": 0.6,
+  "slim": [
+   0.92,
+   0.9
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ]
+ },
+ "yunsodam": {
+  "name": "윤소담",
+  "base": "braid_curtain",
+  "hair": "4a3020",
+  "skin": 0,
+  "team": "e64a83",
+  "iris": [
+   140,
+   112,
+   90
+  ],
+  "open": 1.04,
+  "tilt": 2.6,
+  "arch": 1.2,
+  "brow": 1.16,
+  "browh": 0.1,
+  "curl": 0.2,
+  "slim": [
+   0.95,
+   0.9
+  ],
+  "browc": [
+   69,
+   50,
+   38
+  ]
+ },
+ "shinareum": {
+  "name": "신아름",
+  "base": "short_swept",
+  "hair": "2e1e16",
+  "skin": 1,
+  "team": "e8e4e4",
+  "iris": [
+   170,
+   120,
+   74
+  ],
+  "open": 0.92,
+  "tilt": 1.4,
+  "arch": 0.85,
+  "brow": 1.09,
+  "browh": -0.15,
+  "curl": -0.2,
+  "slim": [
+   0.95,
+   0.9
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ]
+ },
+ "baekjiwoo": {
+  "name": "백지우",
+  "base": "short_part",
+  "hair": "2e1e16",
+  "skin": 1,
+  "team": "e64a83",
+  "iris": [
+   140,
+   112,
+   90
+  ],
+  "open": 1.01,
+  "tilt": 0.8,
+  "arch": 1.55,
+  "brow": 0.88,
+  "browh": -0.15,
+  "curl": 0.6,
+  "slim": [
+   0.95,
+   0.93
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ]
+ },
+ "parkharin": {
+  "name": "박하린",
+  "base": "bob_swept",
+  "hair": "1c1412",
+  "skin": 0,
+  "team": "e64a83",
+  "iris": [
+   122,
+   106,
+   120
+  ],
+  "open": 0.86,
+  "tilt": -0.4,
+  "arch": 1.55,
+  "brow": 1.09,
+  "browh": -0.4,
+  "curl": 1.4,
+  "slim": [
+   0.93,
+   0.885
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ]
+ },
+ "joara": {
+  "name": "조아라",
+  "base": "bob_swept",
+  "hair": "2e1e16",
+  "skin": 0,
+  "team": "e64a83",
+  "iris": [
+   150,
+   104,
+   64
+  ],
+  "open": 1.04,
+  "tilt": 1.4,
+  "arch": -0.2,
+  "brow": 0.95,
+  "browh": 0.6,
+  "curl": -0.2,
+  "slim": [
+   0.94,
+   0.915
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ]
+ },
+ "songyuna": {
+  "name": "송유나",
+  "base": "short_swept",
+  "hair": "2e1e16",
+  "skin": 1,
+  "team": "e64a83",
+  "iris": [
+   170,
+   120,
+   74
+  ],
+  "open": 1.01,
+  "tilt": 2.6,
+  "arch": 0.5,
+  "brow": 1.16,
+  "browh": 0.1,
+  "curl": 1.0,
+  "slim": [
+   0.94,
+   0.93
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ]
+ },
+ "moonseoha": {
+  "name": "문서하",
+  "base": "long_curtain",
+  "hair": "1c1412",
+  "skin": 0,
+  "team": "e8e4e4",
+  "iris": [
+   122,
+   106,
+   120
+  ],
+  "open": 0.86,
+  "tilt": 2.0,
+  "arch": 0.5,
+  "brow": 1.16,
+  "browh": 0.35,
+  "curl": 1.4,
+  "slim": [
+   0.94,
+   0.93
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ]
+ },
+ "ohyujin": {
+  "name": "오유진",
+  "base": "bun_curtain",
+  "hair": "1c1412",
+  "skin": 1,
+  "team": "1f9e6e",
+  "iris": [
+   122,
+   106,
+   120
+  ],
+  "open": 0.86,
+  "tilt": 2.6,
+  "arch": -0.2,
+  "brow": 1.09,
+  "browh": 0.1,
+  "curl": 1.4,
+  "slim": [
+   0.94,
+   0.885
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ]
+ },
+ "monica": {
+  "name": "모니카 로하스",
+  "base": "bun_curtain",
+  "hair": "2a1810",
+  "skin": 2,
+  "team": "1f9e6e",
+  "iris": [
+   130,
+   84,
+   46
+  ],
+  "open": 1.0,
+  "tilt": 2.0,
+  "arch": 1.8,
+  "brow": 1.2,
+  "browh": 0.1,
+  "curl": 0.6,
+  "slim": [
+   0.92,
+   0.87
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ],
+  "lip": [
+   190,
+   96,
+   92
+  ]
+ },
+ "yanghyoju": {
+  "name": "양효주",
+  "base": "bob_swept",
+  "hair": "3a2418",
+  "skin": 0,
+  "team": "1f9e6e",
+  "iris": [
+   112,
+   92,
+   86
+  ],
+  "open": 0.92,
+  "tilt": 2.0,
+  "arch": 1.2,
+  "brow": 1.16,
+  "browh": -0.15,
+  "curl": 1.4,
+  "slim": [
+   0.95,
+   0.93
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ]
+ },
+ "seoyerin": {
+  "name": "서예린",
+  "base": "short_part",
+  "hair": "1c1412",
+  "skin": 0,
+  "team": "1f9e6e",
+  "iris": [
+   112,
+   92,
+   86
+  ],
+  "open": 0.86,
+  "tilt": 0.8,
+  "arch": 1.2,
+  "brow": 0.95,
+  "browh": 0.35,
+  "curl": 1.4,
+  "slim": [
+   0.94,
+   0.885
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ]
+ },
+ "goeunbi": {
+  "name": "고은비",
+  "base": "bun_swept",
+  "hair": "6b442a",
+  "skin": 1,
+  "team": "1f9e6e",
+  "iris": [
+   128,
+   98,
+   78
+  ],
+  "open": 0.98,
+  "tilt": 0.8,
+  "arch": -0.2,
+  "brow": 1.23,
+  "browh": 0.35,
+  "curl": 0.2,
+  "slim": [
+   0.95,
+   0.93
+  ],
+  "browc": [
+   94,
+   65,
+   45
+  ]
+ },
+ "choidabin": {
+  "name": "최다빈",
+  "base": "bun_curtain",
+  "hair": "2e1e16",
+  "skin": 1,
+  "team": "1f9e6e",
+  "iris": [
+   128,
+   98,
+   78
+  ],
+  "open": 0.89,
+  "tilt": 0.2,
+  "arch": 1.2,
+  "brow": 1.16,
+  "browh": 0.1,
+  "curl": 0.2,
+  "slim": [
+   0.94,
+   0.87
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ]
+ },
+ "imgaon": {
+  "name": "임가온",
+  "base": "bob_curtain",
+  "hair": "4a3020",
+  "skin": 1,
+  "team": "f2b134",
+  "iris": [
+   130,
+   96,
+   66
+  ],
+  "open": 1.06,
+  "tilt": -0.2,
+  "arch": 1.0,
+  "brow": 1.16,
+  "browh": 0.1,
+  "curl": 1.2,
+  "slim": [
+   0.92,
+   0.93
+  ],
+  "browc": [
+   69,
+   50,
+   38
+  ]
+ },
+ "namgunglin": {
+  "name": "남궁린",
+  "base": "bun_curtain",
+  "hair": "241824",
+  "skin": 1,
+  "team": "1f9e6e",
+  "iris": [
+   112,
+   92,
+   86
+  ],
+  "open": 1.04,
+  "tilt": 2.0,
+  "arch": 0.5,
+  "brow": 0.95,
+  "browh": -0.15,
+  "curl": 1.0,
+  "slim": [
+   0.93,
+   0.885
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ]
+ },
+ "hayeseul": {
+  "name": "하예슬",
+  "base": "braid_curtain",
+  "hair": "2e1e16",
+  "skin": 1,
+  "team": "1f9e6e",
+  "iris": [
+   128,
+   98,
+   78
+  ],
+  "open": 0.95,
+  "tilt": 0.2,
+  "arch": 0.15,
+  "brow": 1.09,
+  "browh": -0.15,
+  "curl": 0.6,
+  "slim": [
+   0.94,
+   0.93
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ]
+ },
+ "ryujian": {
+  "name": "류지안",
+  "base": "short_swept",
+  "hair": "241824",
+  "skin": 0,
+  "team": "1f9e6e",
+  "iris": [
+   122,
+   106,
+   120
+  ],
+  "open": 0.98,
+  "tilt": 0.8,
+  "arch": 1.55,
+  "brow": 0.88,
+  "browh": -0.15,
+  "curl": 0.2,
+  "slim": [
+   0.93,
+   0.885
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ]
+ },
+ "jangminseo": {
+  "name": "장민서",
+  "base": "short_part",
+  "hair": "6b442a",
+  "skin": 0,
+  "team": "1f9e6e",
+  "iris": [
+   112,
+   92,
+   86
+  ],
+  "open": 1.04,
+  "tilt": 0.8,
+  "arch": 0.5,
+  "brow": 0.95,
+  "browh": 0.35,
+  "curl": 1.4,
+  "slim": [
+   0.94,
+   0.885
+  ],
+  "browc": [
+   94,
+   65,
+   45
+  ]
+ },
+ "nayoon": {
+  "name": "나윤",
+  "base": "bun_swept",
+  "hair": "6b442a",
+  "skin": 0,
+  "team": "f2b134",
+  "iris": [
+   140,
+   112,
+   90
+  ],
+  "open": 0.98,
+  "tilt": -0.4,
+  "arch": 0.5,
+  "brow": 1.23,
+  "browh": 0.1,
+  "curl": 0.6,
+  "slim": [
+   0.94,
+   0.915
+  ],
+  "browc": [
+   94,
+   65,
+   45
+  ]
+ },
+ "yoongaram": {
+  "name": "윤가람",
+  "base": "bun_curtain",
+  "hair": "6b442a",
+  "skin": 0,
+  "team": "3a8fd8",
+  "iris": [
+   128,
+   98,
+   78
+  ],
+  "open": 0.86,
+  "tilt": 2.0,
+  "arch": 0.85,
+  "brow": 1.16,
+  "browh": 0.35,
+  "curl": 1.4,
+  "slim": [
+   0.95,
+   0.93
+  ],
+  "browc": [
+   94,
+   65,
+   45
+  ]
+ },
+ "doeunsol": {
+  "name": "도은솔",
+  "base": "bun_swept",
+  "hair": "1c1412",
+  "skin": 0,
+  "team": "3a8fd8",
+  "iris": [
+   170,
+   120,
+   74
+  ],
+  "open": 0.92,
+  "tilt": 0.2,
+  "arch": 0.15,
+  "brow": 0.95,
+  "browh": -0.15,
+  "curl": 1.4,
+  "slim": [
+   0.92,
+   0.915
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ]
+ },
+ "kimrahi": {
+  "name": "김라희",
+  "base": "long_curtain",
+  "hair": "4a3020",
+  "skin": 1,
+  "team": "3a8fd8",
+  "iris": [
+   170,
+   120,
+   74
+  ],
+  "open": 0.95,
+  "tilt": 0.8,
+  "arch": 1.55,
+  "brow": 1.16,
+  "browh": 0.6,
+  "curl": 1.4,
+  "slim": [
+   0.92,
+   0.9
+  ],
+  "browc": [
+   69,
+   50,
+   38
+  ]
+ },
+ "yuchaea": {
+  "name": "유채아",
+  "base": "bob_curtain",
+  "hair": "6b442a",
+  "skin": 1,
+  "team": "3a8fd8",
+  "iris": [
+   170,
+   120,
+   74
+  ],
+  "open": 0.89,
+  "tilt": -0.4,
+  "arch": 0.15,
+  "brow": 1.02,
+  "browh": -0.4,
+  "curl": 0.6,
+  "slim": [
+   0.92,
+   0.93
+  ],
+  "browc": [
+   94,
+   65,
+   45
+  ]
+ },
+ "songjimin": {
+  "name": "송지민",
+  "base": "short_swept",
+  "hair": "1c1412",
+  "skin": 0,
+  "team": "3a8fd8",
+  "iris": [
+   170,
+   120,
+   74
+  ],
+  "open": 1.04,
+  "tilt": -1.0,
+  "arch": 0.5,
+  "brow": 1.16,
+  "browh": 0.6,
+  "curl": 0.6,
+  "slim": [
+   0.93,
+   0.915
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ]
+ },
+ "leesua": {
+  "name": "이수아",
+  "base": "bun_curtain",
+  "hair": "241824",
+  "skin": 1,
+  "team": "f2d23c",
+  "iris": [
+   140,
+   112,
+   90
+  ],
+  "open": 0.89,
+  "tilt": -1.0,
+  "arch": 0.85,
+  "brow": 1.23,
+  "browh": -0.15,
+  "curl": 1.4,
+  "slim": [
+   0.92,
+   0.87
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ]
+ },
+ "johalin": {
+  "name": "조하린",
+  "base": "bob_swept",
+  "hair": "4a3020",
+  "skin": 1,
+  "team": "3a8fd8",
+  "iris": [
+   122,
+   106,
+   120
+  ],
+  "open": 1.04,
+  "tilt": 0.2,
+  "arch": 0.5,
+  "brow": 1.02,
+  "browh": -0.4,
+  "curl": 1.4,
+  "slim": [
+   0.92,
+   0.87
+  ],
+  "browc": [
+   69,
+   50,
+   38
+  ]
+ },
+ "namyunseo": {
+  "name": "남윤서",
+  "base": "bob_curtain",
+  "hair": "6b442a",
+  "skin": 1,
+  "team": "3a8fd8",
+  "iris": [
+   140,
+   112,
+   90
+  ],
+  "open": 1.01,
+  "tilt": 0.8,
+  "arch": -0.2,
+  "brow": 1.23,
+  "browh": 0.6,
+  "curl": 0.2,
+  "slim": [
+   0.95,
+   0.9
+  ],
+  "browc": [
+   94,
+   65,
+   45
+  ]
+ },
+ "choiharam": {
+  "name": "최하람",
+  "base": "long_part",
+  "hair": "241824",
+  "skin": 1,
+  "team": "f2d23c",
+  "iris": [
+   128,
+   98,
+   78
+  ],
+  "open": 1.04,
+  "tilt": 0.2,
+  "arch": 1.55,
+  "brow": 0.95,
+  "browh": -0.15,
+  "curl": 1.4,
+  "slim": [
+   0.92,
+   0.93
+  ],
+  "browc": [
+   62,
+   47,
+   58
+  ]
+ },
+ "kwondokyung": {
+  "name": "권도경",
+  "base": "long_curtain",
+  "hair": "6b442a",
+  "skin": 0,
+  "team": "3a5aa8",
+  "iris": [
+   170,
+   120,
+   74
+  ],
+  "open": 0.89,
+  "tilt": 0.8,
+  "arch": 0.5,
+  "brow": 1.02,
+  "browh": -0.4,
+  "curl": -0.2,
+  "slim": [
+   0.95,
+   0.93
+  ],
+  "browc": [
+   94,
+   65,
+   45
+  ]
+ },
+ "coach": {
+  "name": "감독",
+  "base": "bob_swept",
+  "hair": "1c1412",
+  "team": "26305a",
+  "wear": "track",
+  "emos": true,
+  "iris": [
+   110,
+   84,
+   72
+  ],
+  "open": 0.84,
+  "tilt": 1.4,
+  "arch": 0.3,
+  "brow": 1.05,
+  "slim": [
+   0.92,
+   0.86
+  ],
+  "curl": 0.2
+ },
+ "dan": {
+  "name": "단장",
+  "base": "short_swept",
+  "hair": "1c1412",
+  "team": "7a7e88",
+  "wear": "suit",
+  "emos": true,
+  "male": true,
+  "glasses": true,
+  "iris": [
+   96,
+   76,
+   66
+  ],
+  "open": 0.78,
+  "tilt": 0.2,
+  "arch": -0.2,
+  "brow": 1.5,
+  "lash": 0.55,
+  "lip": [
+   236,
+   196,
+   184
+  ],
+  "slim": [
+   0.97,
+   0.97
+  ],
+  "mouth": 1.1
+ },
+ "kangcheolmin": {
+  "name": "강철민",
+  "base": "short_swept",
+  "hair": "4a3020",
+  "skin": 1,
+  "team": "3c424c",
+  "wear": "track",
+  "male": true,
+  "iris": [
+   104,
+   80,
+   60
+  ],
+  "open": 0.7,
+  "tilt": -0.4,
+  "arch": -0.4,
+  "brow": 1.8,
+  "lash": 0.5,
+  "lip": [
+   222,
+   176,
+   156
+  ],
+  "slim": [
+   1.0,
+   1.02
+  ],
+  "mouth": 1.2
+ }
+}

@@ -121,6 +121,7 @@ typedef struct {
     int n;
     int starters[6];
     int libero;
+    bool lineup_fixed;         // 감독이 선발을 정했다: 세트 시작 때 더 나은 벤치 선수로 바꿔 세우지 않는다
     Coach coach;
     float staff[A_COUNT];      // 코치진 보너스
     const char *staff_desc;
@@ -140,6 +141,8 @@ const char *serve_name(int style);
 const char *pos_name(int pos);
 
 void build_teams(Team *t0, Team *t1);
-enum { OPP_HANBIT, OPP_PRO, OPP_COUNT };
+enum { OPP_HANBIT, OPP_PRO, OPP_HAEGANG, OPP_PNK2, OPP_HANBIT2, OPP_STEEL, OPP_GRN, OPP_COUNT };   // 끝에만 더한다 (저장에 번호가 들어간다)
+enum { RCT_SEOYEON, RCT_JIA, RCT_HAESOL, RCT_HAYUN, RCT_COUNT };
 void build_story_team(Team *t);              // 스토리 모드 우리 팀 (언더독)
 void build_story_opp(Team *t, int opp);      // 스토리 모드 상대 팀
+void build_recruit(Player *p, int id);       // 영입 선수 (RCT_*) 한 명

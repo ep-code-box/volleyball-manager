@@ -62,6 +62,11 @@ typedef struct { bool active; int8_t pi, habit; int left, hits, hit_rally; } Ord
 typedef struct { bool timeout; char title[64]; Card cards[3]; int ncards; } Decision;
 typedef struct { bool set_end, match_end; int set_winner; bool side_switch; } PointInfo;   // side_switch: 5세트 8점 코트 교대
 
+// 선수 교체. 규칙: 세트당 6번, 나간 선수는 자기 대신 들어온 선수와만 다시 바뀌고 한 세트에 한 번뿐, 리베로는 따로
+enum { SK_NOW, SK_SERVE, SK_BLOCK, SK_DEF, SK_COUNT };   // 지금 / 서브 때 / 전위 블로킹 때 / 후위 수비 때
+enum { SUB_OK, SUB_NONE_LEFT, SUB_NOT_ON, SUB_NOT_BENCH, SUB_DONE, SUB_PAIR, SUB_WHY_COUNT };
+typedef struct { int8_t out, in; uint8_t from; bool on, active, done; } SubPlan;   // 예약 교체. from: 어느 팀이든 이 점수부터, active: 들어가 있다, done: 이번 세트에 썼다
+
 typedef struct {
     Team teams[2];
     bool switched5;            // 5세트 8점 코트 교대를 했나
@@ -92,6 +97,11 @@ typedef struct {
     uint32_t offered;
     int plan_zone[2], plan_pi[2];   // 작전판 서브 목표 (-1 = 자동)
     int last_sub[2];                // 마지막 교체한 랠리 번호
+    int8_t sub_pair[2][MAX_ROSTER];  // 이번 세트에 짝이 된 선수 + 1 (0 없음)
+    uint8_t sub_used[2][MAX_ROSTER]; // 1 한 번 바뀜, 2 되돌아와 더는 못 바꿈
+    int8_t sub_req[2][2];            // 감독이 지금 바꾸라고 한 것 {나갈, 들어올} + 1 (0 없음): 다음 랠리 전에
+    SubPlan sub_plan[2][SK_COUNT];
+    bool sub_manual;                 // 내 팀의 자동 교체(체력·부진)를 끈다
 } Match;
 
 extern const V2 BASE[7];
@@ -102,6 +112,8 @@ void match_sim_rally(Match *m, Rally *r);
 PointInfo match_apply_point(Match *m, int w);
 int match_coach_decisions(Match *m, Event *out, int max);
 bool match_check_decision(Match *m, Decision *d);
+int match_sub_check(const Match *m, int t, int out, int in);   // SUB_OK 또는 안 되는 까닭
+int match_sub_skill(const Match *m, int t, int pi, int kind);   // 그 역할의 능력 (교체 화면·감독 판단 공통)
 void match_apply_order(Match *m, int t, const Card *c);
 int match_point_team(const Match *m);
 const char *match_point_state(const Match *m);

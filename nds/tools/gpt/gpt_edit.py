@@ -50,6 +50,9 @@ while time.time() - t0 < 480:
                          '&&u&&(u.compareDocumentPosition(i)&Node.DOCUMENT_POSITION_FOLLOWING)).map(i=>i.src))]);})()'))
     new = [s for s in now if s not in before]
     # 첨부한 원본은 "사용자 첨부 파일" 이라 제외된다. 시안을 그리는 중("만드는 중")엔 기다린다
+    tail = osa('document.body.innerText.slice(-900)')
+    if '생성할 수 없' in tail and '한도' in tail:   # "남은 사용 한도가 부족해 이미지를 생성할 수 없지만 …"
+        print('ERR 이미지 생성 한도', flush=True); sys.exit(9)
     if '한도에 도달' in osa('document.body.innerText.slice(-600)') or 'limit' in osa('document.body.innerText.slice(-300)').lower():
         print('ERR 이미지 생성 한도', flush=True); sys.exit(9)
     busy = osa('(!!document.querySelector("button[data-testid=stop-button]")||/만드는 중|생성 중|Creating image/.test(document.body.innerText.slice(-400)))+""')
@@ -58,6 +61,7 @@ while time.time() - t0 < 480:
         d = osa('(function(){var i=[...document.querySelectorAll("img")].reverse().find(x=>x.src==' + json.dumps(new[-1]) + ');'
                 'var c=document.createElement("canvas");c.width=i.naturalWidth;c.height=i.naturalHeight;'
                 'c.getContext("2d").drawImage(i,0,0);return c.toDataURL("image/png");})()', 120)
+        if len(d) < 20000: continue      # 그림이 다 뜨기 전이면 빈 그림이 온다 (2026-12-22 서하늘 표정 시트가 0바이트로 저장됐다)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         open(dst, 'wb').write(base64.b64decode(d.split(',', 1)[1]))
         print('받음', dst, flush=True); sys.exit(0)

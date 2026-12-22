@@ -141,6 +141,21 @@ int match_def_slot(const Match *m, int team, int pi) {
     if (used[1] != 1 || used[5] != 1 || used[6] != 1) return pos;   // 흔치 않은 배치: 로테이션 자리 그대로
     return mine;
 }
+// 전위 셋의 옆 자리: 0 오른쪽, 1 가운데, 2 왼쪽. 역할대로 서되, 교체로 같은 역할이 둘이면 남은 자리로 간다 (겹쳐 서지 않게)
+static int front_lane(const Match *m, int team, int pi) {
+    static const int8_t WANT[5] = {[POS_S] = 0, [POS_OP] = 0, [POS_MB] = 1, [POS_OH] = 2, [POS_L] = 1};
+    int lane[3], used = 0;
+    for (int k = 0; k < 3; k++) {
+        int w = WANT[m->teams[team].roster[m->court[team][k + 2]].pos];
+        lane[k] = used >> w & 1 ? -1 : w;
+        used |= 1 << w;
+    }
+    for (int k = 0; k < 3; k++) {
+        for (int w = 0; w < 3 && lane[k] < 0; w++) if (!(used >> w & 1)) { lane[k] = w; used |= 1 << w; }
+        if (m->court[team][k + 2] == pi) return lane[k];
+    }
+    return 1;
+}
 // 지금 이 선수가 코트 어디에 서 있나 (코트 좌표). 엔진(누가 공을 받나)과 화면(어디로 움직이나)이 이 함수 하나를 같이 쓴다.
 // 따로 계산하던 때는 바로 앞 선수를 두고 4~5m 떨어진 선수가 뛰어갔다 (반응의 13~15%, 2026-12-20)
 //  ST_WAIT 상대가 아직 토스 전: 전위는 네트 앞, 후위는 수비 대형 / ST_ATTACK 우리 공격: 도움닫기·커버 자리
@@ -151,12 +166,13 @@ V2 match_stand(const Match *m, int team, int pi, int state, float ay) {
     bool front = pos >= 2 && pos <= 4;
     if (state == ST_ATTACK) {
         if (role == POS_S) return v2(1.0f, 3.2f);                                        // 토스 자리 (후위 세터도 파고든다)
-        if (front) return role == POS_MB ? v2(2.6f, 4.0f) : v2(4.0f, role == POS_OH ? 8.2f : 0.8f);   // 도움닫기 시작
+        if (front) { int l = front_lane(m, team, pi); return l == 1 ? v2(2.6f, 4.0f) : v2(4.0f, l == 2 ? 8.2f : 0.8f); }   // 도움닫기 시작
         if (role == POS_L) return v2(3.3f, 6.2f);                                        // 공격 커버
         return v2(5.6f, role == POS_OH ? 4.5f : 1.6f);                                   // 파이프·백어택 준비
     }
     if (front) {
-        float lane = role == POS_OH ? 7.6f : (role == POS_MB ? 4.5f : 1.4f);
+        int l = front_lane(m, team, pi);
+        float lane = l == 2 ? 7.6f : (l == 1 ? 4.5f : 1.4f);
         return v2(state == ST_DEFEND ? 3.2f : 0.95f, lane);
     }
     int slot = match_def_slot(m, team, pi);
@@ -528,8 +544,8 @@ static int pick_blockers(Match *m, int def, int att, int hitter, float az, int h
     float ld[3];
     for (int i = 0; i < 3; i++) {
         int pi = m->court[def][i + 2];
-        int role = P(def, pi)->pos;
-        float zf = (role == POS_OP || role == POS_S) ? 1.0f : (role == POS_OH ? 8.0f : 4.5f);
+        int l = front_lane(m, def, pi);
+        float zf = l == 0 ? 1.0f : (l == 2 ? 8.0f : 4.5f);
         lp[i] = pi;
         ld[i] = absf(match_world(def, 0.4f, zf, 0).z - az);
     }
@@ -1204,6 +1220,10 @@ static int best_bench(const Team *t, int position, const int *ex, int nex) {
 }
 
 static void start_set_lineups(Match *m) {
+    memset(m->sub_pair, 0, sizeof(m->sub_pair));
+    memset(m->sub_used, 0, sizeof(m->sub_used));
+    memset(m->sub_req, 0, sizeof(m->sub_req));
+    for (int t = 0; t < 2; t++) for (int k = 0; k < SK_COUNT; k++) m->sub_plan[t][k].active = m->sub_plan[t][k].done = false;   // 예약은 다음 세트에도 이어진다
     for (int t = 0; t < 2; t++) {
         Team *tm = T(t);
         int ex[12], nex = 0;
@@ -1211,7 +1231,7 @@ static void start_set_lineups(Match *m) {
         for (int i = 0; i < 6; i++) {
             int s = tm->starters[i];
             int alt = best_bench(tm, tm->roster[s].pos, ex, nex);
-            if (alt >= 0 && value_now(tm, alt) > value_now(tm, s) * 1.08f) { m->lineup[t][i] = alt; ex[nex++] = alt; }
+            if (!tm->lineup_fixed && alt >= 0 && value_now(tm, alt) > value_now(tm, s) * 1.08f) { m->lineup[t][i] = alt; ex[nex++] = alt; }
             else m->lineup[t][i] = s;
         }
     }
@@ -1333,6 +1353,89 @@ static void timeout_effect(Match *m, int t) {
     for (int i = 0; i < 6; i++) P(1 - t, m->lineup[1 - t][i])->confidence *= 0.7f;
 }
 
+// ─────────────────────────────── 선수 교체
+
+static int slot_of(const Match *m, int t, int pi) {
+    for (int i = 0; i < 6; i++) if (m->lineup[t][i] == pi) return i;
+    return -1;
+}
+int match_sub_check(const Match *m, int t, int out, int in) {
+    const Team *tm = &m->teams[t];
+    if (tm->subs_left <= 0) return SUB_NONE_LEFT;
+    if (out < 0 || out >= tm->n || slot_of(m, t, out) < 0) return SUB_NOT_ON;
+    if (in < 0 || in >= tm->n || in == tm->libero || slot_of(m, t, in) >= 0) return SUB_NOT_BENCH;
+    if (m->sub_used[t][out] >= 2 || m->sub_used[t][in] >= 2) return SUB_DONE;
+    int a = m->sub_pair[t][out], b = m->sub_pair[t][in];
+    if ((a && a != in + 1) || (b && b != out + 1)) return SUB_PAIR;
+    return SUB_OK;
+}
+int match_sub_skill(const Match *m, int t, int pi, int kind) {
+    const Player *p = &m->teams[t].roster[pi];
+    if (kind == SK_SERVE) return (p->a[A_SERVE_POWER] + p->a[A_SERVE_CTRL]) / 2;
+    if (kind == SK_BLOCK) return (p->a[A_BLOCK] * 2 + p->a[A_JUMP]) / 3;
+    if (kind == SK_DEF) return (p->a[A_RECEIVE] + p->a[A_DIG]) / 2;
+    return player_ovr(p);
+}
+static bool do_sub(Match *m, int t, int out, int in, const char *why) {
+    if (match_sub_check(m, t, out, in) != SUB_OK) return false;
+    bool back = m->sub_pair[t][in] == out + 1;
+    m->lineup[t][slot_of(m, t, out)] = in;
+    m->teams[t].subs_left--;
+    m->sub_pair[t][out] = in + 1; m->sub_pair[t][in] = out + 1;
+    m->sub_used[t][out] = m->sub_used[t][in] = back ? 2 : 1;
+    char buf[80];
+    snprintf(buf, sizeof(buf), "교체(%s) · %s → %s", why, P(t, out)->name, P(t, in)->name);
+    push_event(m, EV_SUB, t, buf);
+    m->events[m->nevents - 1].p_out = out;
+    m->events[m->nevents - 1].p_in = in;
+    return true;
+}
+// 예약한 역할이 지금 필요한 자리인가. 들어갈 때(enter)는 그 역할을 길게 쓸 수 있는 자리에서만
+static bool plan_wants(const Match *m, int t, int kind, int slot, bool enter) {
+    int pos = slot + 1;
+    bool srv = m->serving == t;
+    if (kind == SK_SERVE) return pos == 1 && srv;
+    if (kind == SK_BLOCK) return enter ? pos == 4 || pos == 3 : pos >= 2 && pos <= 4;
+    if (pos == 1 && srv) return false;
+    return enter ? pos == 1 || pos == 6 : pos == 1 || pos >= 5;
+}
+static void run_subs(Match *m, int t) {
+    static const char *const WHY[SK_COUNT] = {"감독", "서브", "블로킹", "수비"};
+    if (m->score[0] + m->score[1] == 0) return;   // 세트 첫 공 전에는 선발 그대로
+    for (int k = SK_SERVE; k < SK_COUNT; k++) {   // 역할이 끝난 선수부터 돌려보낸다
+        SubPlan *p = &m->sub_plan[t][k];
+        if (!p->active) continue;
+        int s = slot_of(m, t, p->in);
+        if (s >= 0 && plan_wants(m, t, k, s, false)) continue;
+        if (s >= 0) do_sub(m, t, p->in, p->out, "복귀");
+        p->active = false; p->done = true;
+    }
+    if (m->sub_req[t][0]) {
+        do_sub(m, t, m->sub_req[t][0] - 1, m->sub_req[t][1] - 1, WHY[SK_NOW]);
+        m->sub_req[t][0] = m->sub_req[t][1] = 0;
+    }
+    for (int k = SK_SERVE; k < SK_COUNT; k++) {
+        SubPlan *p = &m->sub_plan[t][k];
+        if (!p->on || p->active || p->done || maxi(m->score[0], m->score[1]) < p->from) continue;
+        int s = slot_of(m, t, p->out);
+        if (s < 0 || !plan_wants(m, t, k, s, true) || m->teams[t].subs_left < 2) continue;   // 돌아올 교체 한 번을 남겨 둔다
+        p->active = do_sub(m, t, p->out, p->in, WHY[k]);
+    }
+}
+// 상대 감독: 세트 막판 접전에 서브 차례가 약하면 벤치의 좋은 서버를 한 번 쓴다 (원포인트 서버)
+static void ai_pinch(Match *m, int t) {
+    SubPlan *p = &m->sub_plan[t][SK_SERVE];
+    int hi = maxi(m->score[0], m->score[1]), target = m->set_no == 5 ? 15 : 25;
+    if (p->active || p->done || m->serving != t || hi < target - 6 || abs(m->score[0] - m->score[1]) > 4) return;
+    int out = m->lineup[t][0], best = -1;
+    if (P(t, out)->pos == POS_S) return;          // 세터는 빼지 않는다
+    for (int i = 0; i < T(t)->n; i++)
+        if (match_sub_check(m, t, out, i) == SUB_OK && (best < 0 || match_sub_skill(m, t, i, SK_SERVE) > match_sub_skill(m, t, best, SK_SERVE))) best = i;
+    if (best < 0 || match_sub_skill(m, t, best, SK_SERVE) < match_sub_skill(m, t, out, SK_SERVE) + 6) return;
+    if (randf() * 100 > T(t)->coach.tactics) { p->done = true; return; }
+    *p = (SubPlan){.out = out, .in = best, .on = true};
+}
+
 // 랠리 사이 감독 판단 (AI): 작전타임, 교체. 쌓인 이벤트(간파·지시 적중)도 함께 꺼낸다
 int match_coach_decisions(Match *m, Event *out, int max) {
     if (!m->finished) {
@@ -1348,7 +1451,10 @@ int match_coach_decisions(Match *m, Event *out, int max) {
                 snprintf(buf, sizeof(buf), "작전타임 · %s 감독", c->name);
                 push_event(m, EV_TIMEOUT, t, buf);
             }
-            if (tm->subs_left > 0 && m->rally_no - m->last_sub[t] >= 15) {   // 교체는 최소 15랠리 간격
+            bool ai = t != m->human || m->auto_human;
+            if (ai) ai_pinch(m, t);
+            run_subs(m, t);
+            if ((ai || !m->sub_manual) && tm->subs_left > 0 && m->rally_no - m->last_sub[t] >= 15) {   // 교체는 최소 15랠리 간격
                 for (int i = 0; i < 6; i++) {
                     int cur = m->lineup[t][i];
                     Player *p = P(t, cur);
@@ -1356,14 +1462,13 @@ int match_coach_decisions(Match *m, Event *out, int max) {
                     if (!(tired || slump)) continue;
                     int alt = best_bench(tm, p->pos, m->lineup[t], 6);
                     if (alt < 0 || value_now(tm, alt) < value_now(tm, cur) * 1.02f) continue;
-                    m->lineup[t][i] = alt;
-                    tm->subs_left--;
+                    bool planned = false;                 // 예약으로 쓰는 선수는 건드리지 않는다
+                    for (int k = SK_SERVE; k < SK_COUNT; k++) {
+                        const SubPlan *sp = &m->sub_plan[t][k];
+                        if (sp->active || (sp->on && !sp->done)) planned |= sp->in == cur || sp->out == cur || sp->in == alt || sp->out == alt;
+                    }
+                    if (planned || !do_sub(m, t, cur, alt, tired ? "체력" : "부진")) continue;
                     m->last_sub[t] = m->rally_no;
-                    char buf[80];
-                    snprintf(buf, sizeof(buf), "교체(%s) · %s → %s", tired ? "체력" : "부진", p->name, P(t, alt)->name);
-                    push_event(m, EV_SUB, t, buf);
-                    m->events[m->nevents - 1].p_out = cur;
-                    m->events[m->nevents - 1].p_in = alt;
                     break;
                 }
             }

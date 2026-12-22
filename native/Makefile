@@ -1,6 +1,8 @@
 # PC(Godot) 판 본체: NDS 게임 코드(nds/source)를 그대로 macOS 동적 라이브러리로
 #   make  →  ../bin/libspike.dylib  (Godot 이 spike.gdextension 으로 불러온다)
 NDS := ../nds/source
+# 검사가 사람의 저장 파일을 읽거나 덮어쓰지 않게
+export SPIKE_SAVE := -
 SRC := $(filter-out $(NDS)/main.c $(NDS)/r3d.c,$(wildcard $(NDS)/*.c)) r3d_host.c host.c gdext.c
 OUT := ../bin/libspike.dylib
 CFLAGS := -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -fPIC -fvisibility=hidden -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 -w
@@ -110,3 +112,13 @@ highfive-check:
 story-hub-check:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -o /tmp/spike_story_hub_test $(filter-out gdext.c $(NDS)/story.c,$(SRC)) story_hub_test.c -lm && /tmp/spike_story_hub_test
 .PHONY: story-hub-check
+
+# 선수 교체 규칙(횟수·짝·리베로)과 예약 교체가 제때 들어가고 돌아오는지
+sub-check:
+	cc -O2 -std=gnu11 -I$(NDS) -I. -o /tmp/spike_sub_test sub_test.c $(NDS)/engine.c $(NDS)/data.c -lm && /tmp/spike_sub_test
+.PHONY: sub-check
+
+# 스토리 전체: 처음부터 엔딩까지 막힘 없이, 모든 대사가 나오고, 저장·이어하기가 맞는지
+story-run-check:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -o /tmp/spike_story_run $(filter-out gdext.c $(NDS)/story.c,$(SRC)) story_run_test.c -lm && /tmp/spike_story_run
+.PHONY: story-run-check

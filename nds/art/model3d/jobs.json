@@ -63,5 +63,5 @@
  "s_bounce": {"poses": "s_bounce.json", "fps": 14, "dry": false},
  "s_ready": {"poses": "s_ready.json", "fps": 14, "dry": false}
 },
-"머리": {"bob": "full", "short": "swept", "bun": "locks", "long": "part", "braid": "curtain"}
+"머리": {"bob": "full", "short": "swept", "bun": "curtain", "long": "part", "braid": "curtain"}
 }

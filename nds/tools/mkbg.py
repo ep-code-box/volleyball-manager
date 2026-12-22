@@ -66,24 +66,16 @@ ARENA_WALL = 120   # 관중석 아랫단이 오는 캔버스 높이 = 코트 끝
 
 
 def arena_strip():
-    """관중석 띠. 원본(bg_arena2)은 비스듬한 구도라 정면 카메라에서 기울어 보였다 (2026-12-22 사용자 "배경 엉망")
-    → 관중석 단과 나란한 네 변을 잡아 정면으로 펴고, 광고판은 잘라 내고, 남색으로 눌러 선수가 떠 보이게 한다"""
-    im = Image.open(os.path.join(SRC, "bg_arena2.png")).convert("RGB")
-    s, ow, oh = im.width / 800, 1024, 440
-    quad = [(215, 232), (215, 408), (795, 436), (795, 150)]   # 왼위·왼아래·오른아래·오른위 (폭 800 기준)
-    st = im.transform((ow, oh), Image.QUAD, [c * s for p in quad for c in p], Image.BICUBIC).filter(ImageFilter.GaussianBlur(2.2))
-    a = np.asarray(st).astype(float) / 255
-    lo, hi = np.array([13, 20, 44]) / 255, np.array([84, 102, 150]) / 255
-    t = np.clip((a @ [.3, .59, .11] - .08) / .75, 0, 1)[..., None]
-    out = (lo + (hi - lo) * t) * .84 + (a * .7) * .16                 # 원래 색은 조금만 남긴다
-    out *= .62 + .38 * np.clip(np.linspace(0, 1, oh)[:, None, None] * 1.6, 0, 1)   # 위로 갈수록 어둡게
-    return Image.fromarray((np.clip(out, 0, 1) * 255).astype("uint8"))
+    """관중석 띠: 정면으로 그린 관중석(bg_arena3, 2026-12-22 사용자가 고른 시안 A). 그림 속 벽은 잘라 관중석이 3D 벽 바로 위에 오게 하고, 선수가 떠 보이게 조금만 누른다"""
+    im = Image.open(os.path.join(SRC, "bg_arena3.png")).convert("RGB")
+    return im.crop((0, 0, im.width, 928)).point(lambda v: int(v * .92))
 
 
 def arena():
     im = arena_strip()
     h = im.height * W // im.width
     a = np.asarray(im.resize((W, h), Image.LANCZOS)).astype(float)
+    a = a[-ARENA_WALL:]; h = len(a)                                   # 벽보다 높으면 위(천장)를 자른다
     y0, f = ARENA_WALL - h, 14
     cv = np.zeros((H, W, 3))
     cv[:] = a[:3].mean((0, 1)) * .9                                   # 관중석 위: 어두운 천장

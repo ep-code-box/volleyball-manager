@@ -51,7 +51,7 @@ old2 = np.asarray(Image.fromarray(np.abs(T[..., :3].astype(int) - SKINC).sum(-1)
 with np.errstate(invalid="ignore"):
     T[(y > 1.545) & (y < 1.618) & (z > -.005) & ~navy & old2] = (*SKINC, 255)
     T[(y > 1.500) & (y < 1.532) & (z > .02) & (x < .034) & old2] = (*SKINC, 255)
-    T[(np.abs(y - (1.5203 + 5.0 * x ** 2)) < .00050 * np.clip(1.25 - x / .0135, 0, 1)) & (z > .03)] = (120, 78, 82, 255)      # 짧고 가는 입 선
+    T[(np.abs(y - (1.5203 + 5.0 * x ** 2)) < .00085 * np.clip(1.25 - x / .0135, 0, 1)) & (z > .03)] = (96, 56, 62, 255)      # 짧고 가는 입 선
 with np.errstate(invalid="ignore"):                             # 코 밑 그늘과 아랫입술 밑 그늘
     T[(y > 1.5325) & (y < 1.5450) & (x < .009) & (z > .035)] = (*SKINC, 255)
     T[(((x / .0048) ** 2 + ((y - 1.5352 - 18 * x ** 2) / .0012) ** 2) < 1) & (z > .03)] = (226, 180, 172, 255)
@@ -97,19 +97,19 @@ def stroke(pts, width, col):                                     # 굵기가 변
     c = curve(pts); t = np.linspace(0, 1, len(c)); w = np.interp(t, *zip(*width)) / 1000 / (Z1 - Z0) * TH * SS
     for (e, h), r_ in zip(c, w): X, Y = px(e, h); dr.ellipse((X - r_ / 2, Y - r_ / 2, X + r_ / 2, Y + r_ / 2), fill=(*col, 255))
     for i in range(len(c) - 1): dr.line([px(*c[i]), px(*c[i + 1])], fill=(*col, 255), width=max(1, int(w[i])))
-LID = [(-.06, 15.2), (.20, 16.2), (.50, 17.0), (.78, 18.2), (1.00, 20.8), (1.20, 24.2), (1.42, 28.0)]      # 눈꺼풀은 거의 수평, 바깥 속눈썹만 올라간다
+LID = [(-.10, 12.4), (.16, 14.6), (.48, 16.2), (.78, 17.8), (1.02, 20.4), (1.24, 23.8), (1.46, 27.2)]      # 눈꺼풀은 거의 수평, 바깥 속눈썹만 올라간다
 hole = curve([(-.12, 4), (-.10, 33), (.5, 43), (1.2, 46), (1.6, 34), (1.5, 6), (.9, -4), (.3, -4), (-.12, 4)]); dr.polygon([px(*p) for p in hole], fill=(*SKINC, 255))
-white = np.vstack([curve(LID[:5]), curve([(1.0, 20.8), (.97, 12), (.88, 4.4), (.64, 1.4), (.32, 1.2), (.10, 4.0), (-.06, 15.2)])]); dr.polygon([px(*p) for p in white], fill=(255, 253, 250, 255))
+white = np.vstack([curve(LID[:5]), curve([(1.02, 20.4), (.99, 13), (.88, 6.2), (.64, 2.9), (.34, 2.6), (.10, 5.0), (-.10, 12.4)])]); dr.polygon([px(*p) for p in white], fill=(255, 253, 250, 255))
 mask = Image.new("L", cv.size); ImageDraw.Draw(mask).polygon([px(*p) for p in white], fill=255); iris = Image.new("RGBA", cv.size); di = ImageDraw.Draw(iris)
 def oval(c, rx, ry, col): a_, b_ = px(c[0] - rx, c[1] + ry), px(c[0] + rx, c[1] - ry); di.ellipse((*a_, *b_), fill=(*col, 255))
-C = (.47, 9.6); oval(C, .270, 10.4, (104, 74, 70)); oval((C[0], C[1] - .3), .238, 9.4, (196, 152, 120)); oval((C[0], C[1] - 2.8), .185, 5.6, (226, 190, 156)); oval((C[0], C[1] + .8), .102, 5.2, (74, 50, 54)); oval((C[0] - .075, C[1] + 3.6), .050, 2.0, (255, 253, 250))
+C = (.47, 9.7); oval(C, .232, 9.0, (62, 40, 46)); oval((C[0], C[1] - .2), .198, 8.0, (150, 102, 72)); oval((C[0], C[1] - 2.6), .150, 4.6, (190, 138, 92)); oval((C[0], C[1] + .8), .088, 4.6, (46, 30, 38)); oval((C[0] - .070, C[1] + 3.2), .036, 1.5, (255, 253, 250))      # 초상처럼 작고 진한 호박색
 sh = Image.new("L", cv.size); ImageDraw.Draw(sh).polygon([px(*p) for p in np.vstack([curve(LID[:5]), curve(LID[:5])[::-1] - (0, 3.4)])], fill=60)      # 윗눈꺼풀 그늘
 cv.paste(iris, (0, 0), Image.fromarray(np.minimum(np.asarray(mask), np.asarray(iris)[..., 3]))); cv.paste(Image.new("RGBA", cv.size, (112, 84, 92, 255)), (0, 0), Image.fromarray(np.minimum(np.asarray(sh), np.asarray(mask)))); dr = ImageDraw.Draw(cv)
-stroke([(1.00, 20.0), (.98, 12), (.90, 5.0)], [(0, .75), (.6, .6), (1, .15)], (128, 104, 108))                                           # 바깥 눈꼬리에서 내려오는 가는 선
-stroke([(.22, .9), (.47, .2), (.76, 1.2)], [(0, .1), (.5, .55), (1, .1)], (190, 150, 140))                                             # 아래 눈꺼풀
-stroke([(p[0], p[1] + .4) for p in LID], [(0, .9), (.2, 3.2), (.5, 4.2), (.75, 4.0), (1, .3)], (38, 28, 40))                               # 윗선: 안쪽이 굵고 바깥이 가늘다
-stroke([(.06, 21.5), (.45, 25.6), (.90, 28.4)], [(0, .1), (.5, .5), (1, .1)], (206, 160, 152))                                             # 쌍꺼풀
-stroke([(-.06, 28.2), (.35, 33.6), (.80, 39.2), (1.28, 44.0)], [(0, .9), (.3, 1.9), (.7, 1.5), (1, .3)], (84, 66, 78))                    # 눈썹: 가늘고 완만하게
+stroke([(1.02, 19.6), (.99, 13), (.90, 6.6)], [(0, .75), (.6, .6), (1, .15)], (128, 104, 108))                                           # 바깥 눈꼬리에서 내려오는 가는 선
+stroke([(.20, 2.4), (.47, 1.7), (.78, 2.9)], [(0, .1), (.5, .55), (1, .1)], (190, 150, 140))                                             # 아래 눈꺼풀
+stroke([(p[0], p[1] + .4) for p in LID], [(0, 1.0), (.15, 3.2), (.5, 4.4), (.75, 4.2), (1, .3)], (30, 22, 34))                               # 윗선: 안쪽이 굵고 바깥이 가늘다
+stroke([(.10, 20.6), (.48, 23.8), (.92, 26.6)], [(0, .1), (.5, .5), (1, .1)], (206, 160, 152))                                             # 쌍꺼풀
+stroke([(-.12, 27.4), (.32, 30.8), (.82, 34.0), (1.32, 35.2)], [(0, 1.3), (.25, 3.0), (.65, 2.5), (1, .3)], (52, 38, 50))                    # 눈썹: 눈 가까이 곧고 진하게 (2026-12-22 새 초상 기준)
 cv = cv.resize((TW, TH), Image.LANCZOS); a_ = cv.getchannel("A"); bg = Image.new("RGBA", cv.size, (*SKINC, 255)); bg.alpha_composite(cv); bg.putalpha(a_); cv = bg; store(image_of(EYE), cv); M = g["materials"][EYE["material"]]; M["alphaMode"] = "MASK"; M["alphaCutoff"] = .5; M["doubleSided"] = True
 cv.save(sys.argv[2] + ".eye.png")
 # 판에서 아무것도 안 그려진 칸은 잘라낸다 (투명해도 볼 살과 엇갈리면 외곽선 껍데기가 비친다)
@@ -120,7 +120,7 @@ for t in F:
 print("눈 판 칸", len(F), "→", len(keepF)); EYE["indices"] = accessor(np.array(keepF).reshape(-1, 1), "SCALAR", 5123)
 
 # ── 턱: 앞에서 본 옆너비를 높이마다 정한 폭에 맞추고, 볼살과 턱 끝 사이 골을 편다. 옆너비(x)만 바꾸므로 옆모습 윤곽은 그대로다
-ZS = [1.475, 1.489, 1.492, 1.4975, 1.505, 1.5125, 1.520, 1.535, 1.550, 1.565, 1.580]; HALF = [.0, .0080, .0130, .0230, .0357, .0445, .0518, .0582, .0619, .0634, .0655]      # 참고 모양(Tripo 정면)에 겹쳐 잰 폭
+ZS = [1.475, 1.489, 1.492, 1.4975, 1.505, 1.5125, 1.520, 1.535, 1.550, 1.565, 1.580]; HALF = [.0, .0080, .0128, .0222, .0338, .0418, .0486, .0550, .0592, .0616, .0648]      # 참고 모양(Tripo 정면)에 겹쳐 잰 폭
 parts = prim("_Face_00_SKIN") + [NECK]; ids = [np.unique(view(p["indices"])[:, 0]).astype(int) for p in parts]; pts = [view(p["attributes"]["POSITION"])[i].copy() for p, i in zip(parts, ids)]; Q = np.vstack(pts)
 key = {}; at_ = np.array([key.setdefault(tuple(np.round(q_, 4)), len(key)) for q_ in Q]); m_ = len(key); X = np.zeros((m_, 3)); X[at_] = Q       # 이음매에서 갈라진 점은 하나로
 E_ = set(); off = 0

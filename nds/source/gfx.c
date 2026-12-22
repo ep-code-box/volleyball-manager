@@ -33,6 +33,9 @@ void pal_init(uint16_t *pal, const uint8_t t0[3], const uint8_t t1[3]) {
     if (pal == PAL_SUB)   // UI 틀 색은 아래 화면에만 (위 화면 232~ 는 얼굴이 쓴다)
         for (int i = 0; i < SKIN_NPAL; i++) pal[SKIN_PAL0 + i] = SKIN_PAL[i];
     pal[C_ORN_L] = rgb(0xffe9a3); pal[C_ORN] = rgb(0xdba545); pal[C_ORN_D] = rgb(0x7c4a16); pal[C_NAVY_L] = rgb(0x3a4c82);
+    // 팀 색을 남색에 30% 섞은 면 (아래 화면·경기용. 위 화면은 얼굴 장면 배경이 32~59 를 덮어쓴다)
+    pal[C_T0M] = RGB15C((t0[0] * 3 + 0x1a * 7) / 10, (t0[1] * 3 + 0x24 * 7) / 10, (t0[2] * 3 + 0x40 * 7) / 10);
+    pal[C_T1M] = RGB15C((t1[0] * 3 + 0x1a * 7) / 10, (t1[1] * 3 + 0x24 * 7) / 10, (t1[2] * 3 + 0x40 * 7) / 10);
     pal[C_RED] = rgb(0xff6b6b);
     pal[C_GREEN] = rgb(0x6fd08c);
     pal[C_CAT_ATK] = rgb(0xc94a5a);
@@ -242,7 +245,7 @@ void cv_text_o(Canvas *c, const Font *f, int x, int y, const char *s, uint8_t co
 }
 
 void cv_text_big(Canvas *c, const Font *f, int x, int y, const char *s, uint8_t col, uint8_t outline, int scale) {
-    for (int pass = 0; pass < 2; pass++) {
+    for (int pass = outline ? 0 : 1; pass < 2; pass++) {   // outline 0 = 테두리 없이 (가볍다)
         const char *p = s;
         int cx = x, base = y + 11 * scale;
         while (*p) {
@@ -272,28 +275,27 @@ int cv_text_wrap(Canvas *c, const Font *f, int x, int y, int w, int line_h, int 
         if (line[0]) { strcpy(test, line); strcat(test, " "); strcat(test, word); }
         else strcpy(test, word);
         if (line[0] && text_w(f, test) > w) {
-            cv_text(c, f, x, y + n * line_h, line, col, w);
+            if (c) cv_text(c, f, x, y + n * line_h, line, col, w);   // c 가 0 이면 줄 수만 센다
             n++;
             strcpy(line, word);
         } else strcpy(line, test);
     }
-    if (line[0] && n < max_lines) { cv_text(c, f, x, y + n * line_h, line, col, w); n++; }
+    if (line[0] && n < max_lines) { if (c) cv_text(c, f, x, y + n * line_h, line, col, w); n++; }
     return n;
 }
 
-// 판: 둥근 면 + 얇은 테 한 겹 + 윗변만 밝게. fill 0 이면 안쪽은 그대로 (배경이 보인다)
+// 판: 둥근 면 하나. fill 0 이면 테만 (배경이 보인다)
 void cv_skin(Canvas *c, const Skin *sk, int x, int y, int w, int h, uint8_t fill) {
     (void)sk;
-    if (fill) cv_round(c, x, y, w, h, 3, fill);
-    cv_round_frame(c, x, y, w, h, 3, C_BTN_LINE);
+    if (fill) cv_round(c, x, y, w, h, 2, fill);
+    else cv_round_frame(c, x, y, w, h, 2, C_BTN_LINE);
 }
-// 버튼: 고른 것은 금색 면, 나머지는 남색 면. 윗변 밝은 선·아랫변 어두운 선으로만 두께를 준다
+// 버튼: 지금 고르는 것은 노랑(공), 켜진 것은 팀 색, 나머지는 남색 면. 아랫변 어두운 선으로만 두께를 준다
 void cv_button(Canvas *c, int x, int y, int w, int h, uint8_t fill) {
     int r = h >= 19 ? 3 : 2;
-    bool on = fill == C_GOLD;
-    cv_round(c, x, y, w, h, r, on ? C_ORN : C_HUD);
-    cv_round(c, x, y, w, h - 1, r, fill);
-    cv_rect(c, x + r, y, w - 2 * r, 1, on ? C_ORN_L : C_BTN_LINE);
+    uint8_t lo = fill == C_GOLD ? C_ORN : fill == C_T0 ? C_T0D : fill == C_T1 ? C_T1D : C_HUD;
+    cv_round(c, x, y, w, h, r, lo);
+    cv_round(c, x, y, w, h - (h >= 19 ? 2 : 1), r, fill);
 }
 
 void cv_para(Canvas *c, int x, int y, int w, int h, int slant, uint8_t col) {
@@ -301,18 +303,117 @@ void cv_para(Canvas *c, int x, int y, int w, int h, int slant, uint8_t col) {
 }
 
 void cv_bevel(Canvas *c, int x, int y, int w, int h, bool lit) {
-    uint8_t hi = lit ? C_ORN_L : C_DIM, mid = lit ? C_ORN : C_GRAY, lo = lit ? C_ORN_D : C_ROW;
-    cv_frame(c, x, y, w, h, C_BLACK);
-    cv_rect(c, x + 1, y + 1, w - 2, 1, hi); cv_rect(c, x + 1, y + 1, 1, h - 2, hi);           // 위·왼쪽 밝게
-    cv_rect(c, x + 1, y + h - 2, w - 2, 1, lo); cv_rect(c, x + w - 2, y + 1, 1, h - 2, lo);   // 아래·오른쪽 어둡게
-    cv_frame(c, x + 2, y + 2, w - 4, h - 4, mid);
-    // 모서리 장식: 5x5 마름모
-    static const int8_t D[5] = {0, 1, 2, 1, 0};
-    const int cx[4] = {x + 2, x + w - 3, x + 2, x + w - 3}, cy[4] = {y + 2, y + 2, y + h - 3, y + h - 3};
-    for (int k = 0; k < 4; k++)
-        for (int j = 0; j < 5; j++) {
-            cv_rect(c, cx[k] - D[j], cy[k] - 2 + j, 2 * D[j] + 1, 1, j == 2 ? hi : mid);
-            cv_dot(c, cx[k] - D[j] - 1, cy[k] - 2 + j, C_BLACK); cv_dot(c, cx[k] + D[j] + 1, cy[k] - 2 + j, C_BLACK);
-        }
-    for (int k = 0; k < 4; k++) { cv_dot(c, cx[k], cy[k] - 3, C_BLACK); cv_dot(c, cx[k], cy[k] + 3, C_BLACK); cv_dot(c, cx[k], cy[k], C_WHITE); }
+    // 선수 카드 사진처럼: 바깥 어두운 선 1 + 흰 테 2 (말하지 않는 사람은 회색)
+    uint8_t m = lit ? C_LINE : C_GRAY;
+    cv_frame(c, x, y, w, h, C_HUD);
+    cv_frame(c, x + 1, y + 1, w - 2, h - 2, m);
+    cv_frame(c, x + 2, y + 2, w - 4, h - 4, m);
 }
+
+// ─────────────────────────────── 경기장 표지: 유니폼 사선 · 코트 선 · 등번호 숫자
+// 등번호 숫자 (10x15, 획 3): 점수·종합·등번호처럼 화면의 주인공인 숫자에만 쓴다. 글꼴을 키우는 것보다 가볍다
+static const uint16_t NUMG[10][15] = {
+    {0x0fc, 0x1fe, 0x3ff, 0x387, 0x387, 0x387, 0x387, 0x387, 0x387, 0x387, 0x387, 0x387, 0x3ff, 0x1fe, 0x0fc},
+    {0x0e0, 0x1e0, 0x3e0, 0x3e0, 0x1e0, 0x0e0, 0x0e0, 0x0e0, 0x0e0, 0x0e0, 0x0e0, 0x0e0, 0x3f8, 0x3f8, 0x3f8},
+    {0x0fc, 0x1fe, 0x3ff, 0x007, 0x007, 0x007, 0x0ff, 0x1fe, 0x3fc, 0x380, 0x380, 0x380, 0x3ff, 0x3ff, 0x3ff},
+    {0x0fc, 0x1fe, 0x3ff, 0x007, 0x007, 0x007, 0x3ff, 0x3fe, 0x3ff, 0x007, 0x007, 0x007, 0x3ff, 0x1fe, 0x0fc},
+    {0x387, 0x387, 0x387, 0x387, 0x387, 0x387, 0x3ff, 0x3ff, 0x3ff, 0x007, 0x007, 0x007, 0x007, 0x007, 0x007},
+    {0x3ff, 0x3ff, 0x3ff, 0x380, 0x380, 0x380, 0x3fc, 0x3fe, 0x3ff, 0x007, 0x007, 0x007, 0x3ff, 0x1fe, 0x0fc},
+    {0x0fc, 0x1fe, 0x3ff, 0x380, 0x380, 0x380, 0x3fc, 0x3fe, 0x3ff, 0x387, 0x387, 0x387, 0x3ff, 0x1fe, 0x0fc},
+    {0x3ff, 0x3ff, 0x3ff, 0x007, 0x007, 0x007, 0x007, 0x007, 0x00e, 0x00e, 0x01c, 0x01c, 0x01c, 0x038, 0x038},
+    {0x0fc, 0x1fe, 0x3ff, 0x387, 0x387, 0x387, 0x3ff, 0x1fe, 0x3ff, 0x387, 0x387, 0x387, 0x3ff, 0x1fe, 0x0fc},
+    {0x0fc, 0x1fe, 0x3ff, 0x387, 0x387, 0x387, 0x3ff, 0x1ff, 0x0ff, 0x007, 0x007, 0x007, 0x3ff, 0x1fe, 0x0fc},
+};
+int cv_num_w(int n, int scale) {
+    int w = 0;
+    do { w += (n % 10 == 1 ? 7 : 10) + 2; n /= 10; } while (n > 0);
+    return (w - 2) * scale;
+}
+void cv_num(Canvas *c, int x, int y, int n, uint8_t col, int scale) {
+    if (n < 0) n = 0;
+    int rx = x + cv_num_w(n, scale);
+    do {
+        int d = n % 10;
+        rx -= (d == 1 ? 7 : 10) * scale;
+        for (int j = 0; j < 15; j++) {
+            uint32_t b = (uint32_t)NUMG[d][j] << 22;
+            for (int i = 0; b;) {   // 켜진 구간 단위로 긋는다
+                int z = __builtin_clz(b); i += z; b <<= z;
+                int o = __builtin_clz(~b);
+                cv_rect(c, rx + i * scale, y + j * scale, o * scale, scale, col);
+                i += o; b <<= o;
+            }
+        }
+        rx -= 2 * scale;
+        n /= 10;
+    } while (n > 0);
+}
+
+// 왼쪽이 곧고 오른쪽 끝만 비스듬한 띠. 뒤에 가는 줄 하나가 따라온다 (유니폼 옆선)
+void cv_sash(Canvas *c, int x, int y, int w, int h, uint8_t col, uint8_t trail) {
+    for (int j = 0; j < h; j++) {
+        int e = (h - 1 - j) / 2;
+        cv_rect(c, x, y + j, w + e, 1, col);
+        if (trail) cv_rect(c, x + w + e + 2, y + j, 2, 1, trail);
+    }
+}
+
+// 머리띠: "제목 — 설명" 을 갈라 제목은 팀 색 사선 띠에, 설명은 옆에. 아래에 흰 코트 선
+void cv_title(Canvas *c, const Font *f, int h, const char *s, uint8_t tc, uint8_t ink, int right) {
+    static const char *const SEP[4] = {"  (", " — ", "  ·  ", " · "};
+    const char *cut = 0;
+    int skip = 0;
+    for (int i = 0; i < 4; i++) {
+        const char *p = strstr(s, SEP[i]);
+        if (p && (!cut || p < cut)) { cut = p; skip = (int)strlen(SEP[i]) - (i == 0); }   // 괄호는 설명 쪽에 남긴다
+    }
+    char t[64];
+    int n = cut ? (int)(cut - s) : (int)strlen(s);
+    if (n > 63) n = 63;
+    memcpy(t, s, n); t[n] = 0;
+    int w = text_w(f, t) + 11;
+    cv_sash(c, 0, 0, w, h, tc, tc);
+    cv_text(c, f, 6, (h - 12) / 2, t, ink, 0);
+    if (cut) cv_text(c, &FONT_COND, w + h / 2 + 9, (h - 12) / 2, cut + skip, C_WHITE, right - (w + h / 2 + 9));
+    cv_rect(c, 0, h, 256, 1, C_LINE);
+}
+
+// 칸으로 나뉜 게이지: 4픽셀 칸 + 1픽셀 틈. v 는 0~w 사이의 채운 길이
+void cv_gauge(Canvas *c, int x, int y, int w, int h, int v, uint8_t col, uint8_t back) {
+    if (v > w) v = w;
+    for (int i = 0; i < w; i += 5) {
+        int cw = w - i < 4 ? w - i : 4, on = v - i < 0 ? 0 : (v - i > cw ? cw : v - i);
+        if (on) cv_rect(c, x + i, y, on, h, col);
+        if (on < cw) cv_rect(c, x + i + on, y, cw - on, h, back);
+    }
+}
+
+// 위에서 본 코트를 옅은 선으로 (판이 빈 곳의 바탕): 옆으로 누운 전체 코트, 가운데가 네트, 양쪽이 3m 선
+void cv_court_bg(Canvas *c, int x, int y, int w, int h, uint8_t col) {
+    cv_frame(c, x, y, w, h, col);
+    cv_rect(c, x + w / 2 - 1, y - 4, 2, h + 8, col);
+    cv_rect(c, x + w / 3, y, 1, h, col);
+    cv_rect(c, x + w - w / 3, y, 1, h, col);
+}
+
+// 9x9 도트 아이콘
+static const uint16_t ICONG[IC_COUNT][9] = {
+    {0x038, 0x0d6, 0x092, 0x193, 0x1ef, 0x139, 0x092, 0x0d6, 0x038},   // 공
+    {0x000, 0x00e, 0x00a, 0x1fe, 0x1ff, 0x07b, 0x07b, 0x03f, 0x01e},   // 호각
+    {0x0fe, 0x1ff, 0x1ff, 0x155, 0x1ff, 0x0fe, 0x030, 0x060, 0x000},   // 말풍선
+    {0x070, 0x088, 0x104, 0x104, 0x104, 0x08c, 0x07e, 0x007, 0x003},   // 돋보기
+    {0x010, 0x018, 0x01c, 0x1fe, 0x1ff, 0x1fe, 0x01c, 0x018, 0x010},   // 화살표
+    {0x000, 0x110, 0x198, 0x1dc, 0x1fe, 0x1dc, 0x198, 0x110, 0x000},   // 빨리 감기
+    {0x1ff, 0x111, 0x155, 0x111, 0x1ff, 0x111, 0x155, 0x111, 0x1ff},   // 작전판
+    {0x000, 0x10c, 0x18c, 0x1cc, 0x1ec, 0x1cc, 0x18c, 0x10c, 0x000},   // 건너뛰기
+    {0x1ff, 0x155, 0x1ff, 0x183, 0x183, 0x183, 0x1ff, 0x155, 0x1ff},   // 필름
+    {0x000, 0x001, 0x003, 0x006, 0x10c, 0x198, 0x0f0, 0x060, 0x000},   // 체크
+};
+void cv_icon(Canvas *c, int x, int y, int k, uint8_t col) {
+    for (int j = 0; j < 9; j++) {
+        uint32_t b = (uint32_t)ICONG[k][j] << 23;
+        while (b) { int i = __builtin_clz(b); cv_dot(c, x + i, y + j, col); b &= ~(0x80000000u >> i); }
+    }
+}
+// 팀 색 위에 올릴 글자색: 밝은 팀 색(주황·노랑)이면 검정
+uint8_t cv_ink(const uint8_t rgb[3]) { return rgb[0] * 3 + rgb[1] * 6 + rgb[2] > 1500 ? C_BLACK : C_WHITE; }

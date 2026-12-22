@@ -71,6 +71,7 @@ typedef struct {
     uint8_t facing;    // 공을 다룰 때 보는 방향 0~7: 0 E(네트 쪽) 1 NE 2 N(등) 3 NW 4 W 5 SW 6 S(카메라) 7 SE (docs/POSE_CATALOG.md 1절)
     bool gait_moving;  // 느린 걸음의 시작·정지 경계에서 서기 자세가 끼어들지 않게 유지
     uint8_t gait_kind; // 0 걷기, 1 조깅, 2 달리기. 속도 경계에서 그림이 반복 교체되지 않게 유지
+    uint8_t gait_vert; // DS 그림: 0 옆모습, 1 등(화면 위로), 2 얼굴(화면 아래로). 대각선에서 그림이 깜빡 바뀌지 않게 유지
     bool gait_away;    // 이동의 좌우 방향도 작은 속도 흔들림만으로 뒤집지 않는다
     float wpx;         // 그리는 폭 (정수 픽셀, 0.6픽셀 넘게 바뀔 때만 갱신 — draw_player)
     float lean, lean_w, pvx;   // 가감속 기울기 (스프링): 기울기·그 속도·지난 프레임 vx
@@ -80,6 +81,7 @@ typedef struct {
     float need_max;    // 계측: 이번 접촉까지 맞추느라 낸 가장 빠른 속력
     V3 ap;             // 득점 뒤(PH_AFTER) 서 있을 자리: 처음엔 공이 떨어진 순간의 자리, 이긴 팀은 모이는 자리
     uint8_t react;     // 득점 뒤 반응: 0 아직, 1 환호·실망함, 2 모여서 하이파이브함
+    float turn;        // 걷고 뛸 때 화면 안쪽(+)·앞쪽(-)으로 돌아선 각도: 위아래로 움직이면 등이나 얼굴이 보인다
     float back_t;      // 블로킹 착지 뒤 다음 자리로 뛰기까지 남은 시간 (0 이면 없음)
 } PState;
 
@@ -225,6 +227,10 @@ static int m3_frame(int an, int facing, float at, bool *flip) {
     int c = M3_OF[an];
     if (c == M3_HUDDLE) return m3_loop(c, at * 0.5f);
     if (c == M3_DIVE) c = facing == 1 || facing == 3 ? M3_DIVE_NE : facing == 5 || facing == 7 ? M3_DIVE_SE : M3_DIVE;
+#ifdef M3D_VERT
+    // 네트를 따라 올리는 토스: 화면 위로는 등, 아래로는 얼굴이 보인다 (2026-12-22 사용자)
+    if (c >= M3_SET && c <= M3_JBACKSET && (facing == 2 || facing == 6)) c = M3_SET_UP + (c - M3_SET) * 2 + (facing == 6);
+#endif
     if (facing >= 3 && facing <= 5) *flip = !*flip;
     return m3_at(c, at);
 }
@@ -379,7 +385,7 @@ static void camera_keep_ball(void) {
 #define REPLAY_N 96
 typedef struct { V3 pos; float jump; int16_t frame; uint8_t on, flip;
 #ifdef SPIKE_HOST
-    float now;
+    float now, turn;
 #endif
 } ReplayPlayer;
 typedef struct { ReplayPlayer players[2][MAX_ROSTER]; V3 ball; float time, zoom, cam, ball_angle, ball_axis; } ReplayFrame;
@@ -1023,6 +1029,10 @@ static void start_beat(int i) {
             // (토스가 뒤에서 오면 공격수가 뒤돌아 스파이크를 때렸다)
             uint8_t fc = 0;
             if (nb->kind == BK_SET) fc = an == AN_BACKSET || JBACK(an) ? 0 : facing_to(nb->team, b->to, nb->to);
+#ifdef M3D_VERT
+            // 백토스는 공이 갈 곳을 등진다
+            if (nb->kind == BK_SET && (an == AN_BACKSET || JBACK(an))) { fc = (facing_to(nb->team, b->to, nb->to) + 4) & 7; fc = fc == 3 ? 2 : fc == 5 ? 6 : fc == 4 ? 0 : fc; }
+#endif
             else if (nb->kind == BK_PASS || nb->kind == BK_DIG || nb->kind == BK_FREE)
                 fc=RUNBACK(an)?4:diving_anim(an)?dive_dir(nb->face,nb->team,np->pos,b->to):facing_to(nb->team, b->to, ball_from);
             if ((fc == 3 || fc == 4 || fc == 5) && (an == AN_SET || JSET(an) || SETFAST(an))) fc = fc == 5 ? 6 : 2;   // 뒤를 보는 토스 그림이 생기기 전엔 옆으로
@@ -1874,7 +1884,7 @@ void view_update(float rdt) {
         break;
     }
     case PH_SUB:
-        if (nsubs > 0) { ft = v3(side(subs[0].team) == 0 ? -1.9f : 1.9f, 1.0f, -1.8f); zt = 2.6f; fs = 2.2f; }
+        if (nsubs > 0) { ft = v3(side(subs[0].team) == 0 ? -1.9f : 1.9f, 1.75f, -1.8f); zt = 2.3f; fs = 2.2f; }   // 20도 카메라에서 머리가 잘리지 않게 높여 본다
         break;
     case PH_TIMEOUT:
     case PH_DECIDE: {
@@ -1986,8 +1996,19 @@ HOT static void draw_shadows(void) {
         for (int pi = 0; pi < MAX_ROSTER; pi++) {
             if (!ps[t][pi].on) continue;
             V3 f = foot_p[t][pi] = proj(v3(ps[t][pi].pos.x, 0, ps[t][pi].pos.z));
-            r3_ellipse(roundf(f.x), roundf(f.y), roundf(0.36f * f.z * 2) * 0.5f, roundf(0.13f * f.z * 2) * 0.5f, col_hex(0x000000), 10);
+#if defined(M3D) && defined(SPIKE_HOST)
+            if (r3_models) continue;          // PC 판: draw_player 가 선수 모습 그대로의 그림자를 끼운다
+#endif
+            // 떠오르면 작고 옅어지고, 몸을 날리면 몸 길이만큼 길게 (2026-12-22 사용자 "그림자 처리가")
+            const PState *s = &ps[t][pi];
+            float jy = s->jt >= 0 ? jump_curve(s->jt / JUMP_DUR) * s->jh : 0, k = 1 - 0.35f * clampf(jy, 0, 1);
+            bool lie = diving_anim(s->an) && s->at > -0.12f && s->at < 0.9f;
+            float dir = (side(t) == 0) == (s->facing < 3 || s->facing > 5) ? 1.0f : -1.0f, off = lie ? 0.18f * dir * f.z : 0;
+            r3_ellipse(roundf(f.x + off), roundf(f.y), roundf((lie ? 0.78f : 0.32f) * k * f.z * 2) * 0.5f, roundf((lie ? 0.14f : 0.11f) * k * f.z * 2) * 0.5f, col_hex(0x140a18), (int)(11 - 4 * clampf(jy, 0, 1)));
         }
+#if defined(M3D) && defined(SPIKE_HOST)
+    if (r3_models) r3_shadow_mark();
+#endif
     if (phase != PH_SETBREAK) {
         V3 g = proj(v3(ball.x, 0, ball.z));
         float hk = clampf(ball.y / 4, 0, 1);
@@ -2050,6 +2071,18 @@ static int step14_at(float distance,float cycle,bool backward) {   // 14장 걷�
     return half+k;
 }
 
+#ifdef M3D_VERT
+// 위아래로 걷고 뛰는 그림 (DS). PC 는 모델을 돌리므로 0. 화면 세로로 1.6배 넘게 기울면 바꾸고 1배 밑이면 돌아온다
+static int gait_vert(PState *st) {
+#ifdef SPIKE_HOST
+    if (r3_models) return st->gait_vert = 0;
+#endif
+    float x = absf(st->vx), z = absf(st->vz);
+    if (z > x * (st->gait_vert ? 1.0f : 1.6f) && z > 0.3f) st->gait_vert = st->vz > 0 ? 1 : 2;
+    else if (z < x) st->gait_vert = 0;
+    return st->gait_vert;
+}
+#endif
 static int walk_frame_at(float distance,bool backward) {
 #ifdef M3D
     return m3_loop(M3_WALK, (backward?-distance:distance)/M3_WALK_M);
@@ -2062,6 +2095,9 @@ static int walk_frame_at(float distance,bool backward) {
 static bool walking_frame(int f) {
 #ifdef M3D
     if(m3_in(f,M3_WALK) || m3_in(f,M3_CARRY)) return true;
+#endif
+#ifdef M3D_VERT
+    if(m3_in(f,M3_WALK_UP) || m3_in(f,M3_WALK_DN)) return true;
 #endif
     switch(f) {
     case FR_WALK0:case FR_WALK1:case FR_WALK2:case FR_WALK3:
@@ -2125,6 +2161,13 @@ HOT static int pick_frame(int t, int pi, PState *st, bool *flip) {
         if(st->gait_kind==1 && sp>3.3f)st->gait_kind=2;
         bool urgent=st->an!=AN_NONE && st->at<0;
         bool in_play = defensive_wait(t,st) || urgent;
+#ifdef M3D_VERT
+        int gv = gait_vert(st);
+        if (gv) {
+            if(st->gait_away)*flip=!*flip;
+            return st->gait_kind==0 ? m3_loop(M3_WALK_UP+gv-1, st->dist/M3_WALK_M) : m3_loop(M3_JOG_UP+gv-1, st->dist/M3_JOG_M);
+        }
+#endif
         // 경기 중이어도 급한 접촉·수비가 아닌 느린 자리 이동은 팔을 풀고 걷는다.
         if(!in_play && st->gait_kind==0) {
             if(st->gait_away)*flip=!*flip;
@@ -2181,7 +2224,7 @@ static void replay_record(float dt) {
 #endif
         r->frame=pick_frame(t,i,p,&flip); r->flip=flip;
 #if defined(M3D) && defined(SPIKE_HOST)
-        r->now = m3_now;
+        r->now = m3_now; r->turn = p->turn;
 #endif
     }
     replay_write=(replay_write+1)%REPLAY_N; if(replay_count<REPLAY_N) replay_count++;
@@ -2266,6 +2309,9 @@ HOT static void draw_player(int t, int pi) {
     }
 #endif
     V2 q[4] = {v2(left, top), v2(left + wpx, top), v2(left + wpx, top + hpx), v2(left, top + hpx)};
+#if defined(M3D) && defined(SPIKE_HOST)
+    float cell_w = wpx;
+#endif
     // v0.3 코드 연출: 발(바닥선)을 고정한 채 세로로 누르고·늘이고(넓이는 대략 유지), 머리 쪽을 가속도 방향으로 민다.
     // 리플레이는 기록된 그림만 다시 보여 주므로 연출을 끈다
     if (!replay_on) {
@@ -2290,8 +2336,25 @@ HOT static void draw_player(int t, int pi) {
         bool loop = c >= M3_WALK && c <= M3_HUDDLE;
         if (now < 0) now = 10 + (loop ? (k - M3D_CLIP[c].first) / (float)M3D_CLIP[c].n : M3D_T[k] / 1000.0f);
         const uint8_t *jc = d->pos == POS_L ? M.teams[t].lib_rgb : M.teams[t].rgb;
-        R3Actor a = {t * 12 + pi, c, now - 10, d->skin, {jc[0], jc[1], jc[2]}, {d->hair_rgb[0], d->hair_rgb[1], d->hair_rgb[2]}, (float)(d->hair_style % HAIR_STYLES)};
+        float want = 0;
+#ifdef M3D_VERT
+        if (c >= M3_SET_UP && c <= M3_JBACKSET_DN) { want = (c - M3_SET_UP) & 1 ? -1.5708f : 1.5708f; c = M3_SET + (c - M3_SET_UP) / 2; }   // 같은 동작의 모델을 돌려 세운다
+#endif
+        if (!replay_on) {
+            if (st->gait_moving && (c == M3_WALK || c == M3_CARRY || c == M3_JOG || c == M3_RUN)) {
+                float along = flip ? -st->vx : st->vx;
+                want = along < -0.3f ? atan2f(-st->vz, -along) : atan2f(st->vz, maxf(along, 0.01f));   // 뒷걸음이면 몸은 앞을 본 채로
+            }
+            st->turn += (want - st->turn) * 0.16f;
+        }
+        R3Actor a = {t * 12 + pi, c, now - 10, d->skin, {jc[0], jc[1], jc[2]}, {d->hair_rgb[0], d->hair_rgb[1], d->hair_rgb[2]}, (float)(d->hair_style % HAIR_STYLES), replay_on ? replay_frames[(replay_first + replay_index) % REPLAY_N].players[t][pi].turn : st->turn, flip ? -(float)d->num : (float)d->num};
         r3_actor(q, flip, &a);
+        // 그림자: 체육관 위쪽 뒤에서 비추는 빛. 높이 h 인 점은 바닥에서 오른쪽 앞으로 h 만큼의 일부를 옮긴 자리에 진다
+        const float SX = 0.34f, SZ = -0.62f;
+        float w = cell_w / f.z, kh = w / R3_CELL_W, h1 = jy + (R3_CELL_H - R3_CELL_UNDER) * kh, h0 = jy - R3_CELL_UNDER * kh;
+        float X = st->pos.x, Z = st->pos.z;
+        V2 sq4[4] = {p2(v3(X - w / 2 + h1 * SX, 0, Z + h1 * SZ)), p2(v3(X + w / 2 + h1 * SX, 0, Z + h1 * SZ)), p2(v3(X + w / 2 + h0 * SX, 0, Z + h0 * SZ)), p2(v3(X - w / 2 + h0 * SX, 0, Z + h0 * SZ))};
+        r3_actor_shadow(sq4, flip, 0.34f - 0.10f * clampf(jy, 0, 1));
         return;
     }
 #endif
@@ -2635,64 +2698,63 @@ static void draw_cut(Canvas *hud) {
 // ─────────────────────────────── 그리기: HUD
 
 static void draw_hud(Canvas *c) {
-    // 점수판: 어두운 판 하나, 줄마다 [팀 색 막대 · 이름 · 서브 공 · 세트 · 점수]. 점수 칸만 팀 색으로 채워 한눈에 읽힌다
-    const int X = 5, Y = 4, RH = 14;
-    cv_round(c, X, Y, 95, 2 * RH + 2, 2, C_HUD);
+    // 점수판: 한 줄짜리 사선 띠. [팀 색: 약칭·딴 세트 칸] [큰 점수 | 큰 점수] [팀 색]
+    const int X = 4, Y = 4, RH = 19;
     char buf[32];
+    cv_para(c, X + 38, Y, 66, RH, 1, C_HUD);
+    cv_para(c, X + 70, Y + 3, 1, RH - 6, 1, C_BTN_LINE);
     for (int t = 0; t < 2; t++) {
-        int yy = Y + 1 + t * RH;
-        uint8_t tc = t == 0 ? C_T0 : C_T1, td = t == 0 ? C_T0D : C_T1D;
-        cv_rect(c, X + 3, yy + 2, 3, RH - 4, tc);
-        cv_text(c, &FONT_REG, X + 10, yy, M.teams[t].short_name, C_WHITE, 36);
-        if (M.serving == t && phase != PH_END) cv_circle(c, X + 47, yy + 7, 2, C_BALL);
-        snprintf(buf, sizeof(buf), "%d", M.sets[t]);
-        cv_text_c(c, &FONT_REG, X + 53, 14, yy, buf, C_DIM);
-        cv_rect(c, X + 69, yy + (t ? 0 : 1), 25, RH - 1, tc);
-        snprintf(buf, sizeof(buf), "%d", M.score[t]);
-        cv_text_o(c, &FONT_REG, X + 69 + (25 - text_w(&FONT_REG, buf)) / 2, yy, buf, C_WHITE, td);
+        int bx = X + (t ? 104 : 0);
+        uint8_t tc = t == 0 ? C_T0 : C_T1, td = t == 0 ? C_T0D : C_T1D, ink = cv_ink(M.teams[t].rgb);
+        cv_para(c, bx, Y, 38, RH, 1, tc);
+        cv_text(c, &FONT_REG, bx + 10, Y + 1, M.teams[t].short_name, ink, 26);
+        for (int i = 0; i < 3; i++) cv_rect(c, bx + 5 + i * 9, Y + 15, 7, 2, i < M.sets[t] ? ink : td);   // 딴 세트
+        int sx = X + (t ? 92 : 53);
+        cv_num(c, sx - cv_num_w(M.score[t], 1) / 2, Y + 2, M.score[t], C_WHITE, 1);
+        if (M.serving == t && phase != PH_END) { cv_circle(c, bx + 35, Y + 13, 3, C_HUD); cv_circle(c, bx + 35, Y + 13, 2, C_BALL); }
     }
-    cv_rect(c, X + 7, Y + RH, 60, 1, C_BTN);
     char sl[24];
     if (M.finished) snprintf(sl, sizeof(sl), "경기 종료");
     else snprintf(sl, sizeof(sl), "%d세트", M.set_no);
     int sw = text_w(&FONT_COND, sl) + 8;
-    cv_round(c, X, Y + 2 * RH + 3, sw, 12, 2, C_HUD);                    // 세트
-    cv_text_c(c, &FONT_COND, X, sw, Y + 2 * RH + 3, sl, C_WHITE);
+    cv_para(c, X, Y + RH + 1, sw, 12, 1, C_HUD);                         // 세트
+    cv_text(c, &FONT_COND, X + 6, Y + RH + 1, sl, C_WHITE, 0);
     if (point_tag[0] && point_tag_team >= 0 && (phase == PH_SETUP || phase == PH_PLAY)) {
         snprintf(buf, sizeof(buf), "%s %s", M.teams[point_tag_team].short_name, point_tag);
-        int pw = text_w(&FONT_COND, buf) + 10;
-        cv_round(c, X + sw + 2, Y + 2 * RH + 3, pw, 12, 2, C_GOLD);      // 세트·매치 포인트
-        cv_text_c(c, &FONT_COND, X + sw + 2, pw, Y + 2 * RH + 3, buf, C_BLACK);
+        int pw = text_w(&FONT_COND, buf) + 8;
+        cv_para(c, X + sw + 1, Y + RH + 1, pw, 12, 1, C_GOLD);           // 세트·매치 포인트
+        cv_text(c, &FONT_COND, X + sw + 7, Y + RH + 1, buf, C_BLACK, 0);
     }
     // 중계 표시
-    cv_round(c, 217, 5, 34, 12, 2, C_HUD);
-    cv_circle(c, 223, 11, 2, ((int)(tm_ * 2)) % 2 == 0 ? C_LIVE : C_T0D);
-    cv_text(c, &FONT_COND, 229, 5, "LIVE", C_WHITE, 0);
+    cv_para(c, 214, 4, 34, 12, 1, C_HUD);
+    cv_circle(c, 223, 10, 2, ((int)(tm_ * 2)) % 2 == 0 ? C_LIVE : C_T0D);
+    cv_text(c, &FONT_COND, 229, 4, "LIVE", C_WHITE, 0);
     if (speed > 1) {
         char buf[16];
         snprintf(buf, sizeof(buf), "▶▶ x%d", (int)speed);
         cv_text_r(c, &FONT_COND, 252, 19, buf, C_GOLD);
     }
-    // 하단 자막
+    // 하단 자막: 왼쪽 팀 색 사선 + 어두운 띠, 오른쪽 끝도 같은 각도
     if (caption[0] && caption_t < 2.6f && phase != PH_SETBREAK && phase != PH_END) {
-        int cw = text_w(&FONT_REG, caption) + 16;
+        int cw = text_w(&FONT_REG, caption) + 22;
         if (cw > 256) cw = 256;
-        int slide = (int)((1 - clampf(caption_t / 0.15f, 0, 1)) * cw);
-        cv_rect(c, -slide, 175, cw - 2, 16, C_HUD); cv_rect(c, cw - 2 - slide, 176, 1, 14, C_HUD); cv_rect(c, cw - 1 - slide, 177, 1, 12, C_HUD);
+        int slide = (int)((1 - clampf(caption_t / 0.15f, 0, 1)) * (cw + 8));
+        cv_sash(c, -slide, 174, cw, 16, C_HUD, 0);
         uint8_t sc = caption_gold ? C_GOLD : (caption_team == 0 ? C_T0 : (caption_team == 1 ? C_T1 : C_GRAY));
-        cv_rect(c, -slide, 175, 4, 16, sc);
-        cv_text(c, &FONT_REG, 9 - slide, 177, caption, caption_gold ? C_GOLD : C_WHITE, cw - 12);
+        cv_sash(c, -slide, 174, 6, 16, sc, sc);
+        cv_text(c, &FONT_REG, 18 - slide, 176, caption, caption_gold ? C_GOLD : C_WHITE, cw - 18);
     }
-    // 배너
+    // 배너: 화면을 가로지르는 띠, 위아래 흰 코트 선, 양 끝에 두 팀 색
     if (nbanner > 0) {
-        int bh = 22 + nbanner * 17, by = (192 - bh) / 2;
-        cv_round(c, 20, by, 216, bh, 3, C_HUD);
-        cv_rect(c, 100, by + bh - 5, 28, 2, C_T0);
-        cv_rect(c, 128, by + bh - 5, 28, 2, C_T1);
-        for (int i = 0; i < nbanner; i++) {
-            const Font *f = i == 0 ? &FONT_REG : &FONT_COND;
-            cv_text_c(c, f, 20, 216, by + 9 + i * 17, banner[i], i == 0 ? C_GOLD : C_WHITE);
-        }
+        bool big = text_w(&FONT_REG, banner[0]) * 2 <= 200;
+        int th = big ? 30 : 20, bh = th + (nbanner - 1) * 16 + 8, by = (192 - bh) / 2;
+        cv_rect(c, 0, by, 256, bh, C_HUD);
+        cv_rect(c, 0, by, 256, 1, C_LINE); cv_rect(c, 0, by + bh - 1, 256, 1, C_LINE);
+        cv_sash(c, 0, by + 1, 6, bh - 2, C_T0, C_T0D);
+        cv_para(c, 250 - bh / 2, by + 1, 80, bh - 2, 1, C_T1);
+        if (big) cv_text_big(c, &FONT_REG, 128 - text_w(&FONT_REG, banner[0]), by + 4, banner[0], C_WHITE, 0, 2);
+        else cv_text_c(c, &FONT_REG, 0, 256, by + 6, banner[0], C_WHITE);
+        for (int i = 1; i < nbanner; i++) cv_text_c(c, &FONT_COND, 0, 256, by + th + 1 + (i - 1) * 16, banner[i], i == 1 ? C_GOLD : C_DIM);
     }
 }
 
@@ -2853,8 +2915,8 @@ void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
         draw_hud(hud); PF(6);
     }
     if(replay_on) {
-        cv_rect(hud,176,3,78,14,C_HUD);
-        cv_text(hud,&FONT_COND,180,3,"리플레이",C_GOLD,0);
+        cv_rect(hud,205,3,48,14,C_HUD);
+        cv_text(hud,&FONT_COND,209,3,"리플레이",C_GOLD,0);
         cv_text(hud,&FONT_COND,158,176,"A: 건너뛰기",C_WHITE,0);
     }
     r3_end();

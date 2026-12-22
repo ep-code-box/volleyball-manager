@@ -4,6 +4,9 @@
 #include <stdint.h>
 #include "gfx.h"
 
+bool plat_save(const void *data, int size);   // 저장 (NDS: main.c, PC: native/host.c)
+bool plat_load(void *data, int size);
+
 void story_init(void);                 // 타이틀 화면에서 시작
 // 경기 화면(중계 + 감독 태블릿)이 돌아가는 중인가: 이때는 main 이 view/ui 를 그대로 돌린다
 bool story_match_mode(void);

@@ -19,9 +19,25 @@ uniform vec3 jersey = vec3(0.8, 0.2, 0.2);
 uniform vec3 hair = vec3(0.3, 0.25, 0.34);
 uniform int part = 0;      // 0 그대로, 1 피부, 2 머리, 3 상의, 4 눈 판 (살색과 눈이 한 그림에 있다)
 uniform vec3 shade = vec3(0.8);
+uniform sampler2D digits : filter_linear_mipmap;      // 등번호 숫자 0~9 (한 줄)
+uniform int num = 0;       // 등번호. 음수면 그림이 좌우로 뒤집혀 붙으므로 숫자를 미리 뒤집어 둔다
 uniform vec3 sun = vec3(0.0, 1.0, 0.0);
 varying vec3 wn;
 vec3 lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
+// 상의 그림(wear.py): 왼쪽 반이 앞판, 오른쪽 반이 뒤판. 번호 칸 = 가운데 세로, 높이, 한 글자 폭
+float number(vec2 uv) {
+	bool rear = uv.x > 0.5;
+	vec3 r = rear ? vec3(0.4083, 0.2979, 0.1768) : vec3(0.3487, 0.1766, 0.0702);
+	int v = abs(num);
+	int n = v > 9 ? 2 : 1;
+	float x = (uv.x - (rear ? 0.75 : 0.25)) / r.z;
+	if (num < 0) x = -x;
+	x += float(n) * 0.5;
+	float y = (uv.y - r.x) / r.y + 0.5;
+	if (v == 0 || x < 0.0 || x >= float(n) || y < 0.0 || y > 1.0) return 0.0;
+	int k = (n == 2 && x < 1.0) ? v / 10 : v %% 10;
+	return textureLod(digits, vec2((float(k) + clamp(fract(x), 0.01, 0.99)) / 10.0, y), 0.0).r;
+}
 void vertex() { wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz; }
 void fragment() {
 	vec4 t = texture(tex, UV);
@@ -32,6 +48,7 @@ void fragment() {
 	else if (part == 3) {                                  // 붉은 천만 팀색으로, 남색·흰 줄은 그대로
 		float m = smoothstep(0.18, 0.36, c.r - max(c.g, c.b));
 		c = mix(c, jersey * c.r / 0.816, m);
+		c = mix(c, vec3(0.965, 0.96, 0.95), number(UV));
 	}
 	else if (part == 4) {                                  // 눈 둘레 살색·쌍꺼풀 선만 피부색으로, 흰자·홍채·눈썹은 그대로 (안 하면 짙은 피부에서 눈가만 하얗다)
 		float m = smoothstep(0.04, 0.07, c.r - c.b) * (1.0 - smoothstep(0.06, 0.09, c.g - c.b)) * smoothstep(0.5, 0.6, c.r);
@@ -67,7 +84,8 @@ class Body:
 var bodies := {}
 var scene: PackedScene
 var scenes: Array[PackedScene] = []   # 머리 모양별 모델 (model_0.bin … 없으면 기본 model.bin)
-const STRIDE := 11                    # 선수 한 명이 넘어오는 수 (r3d.h R3Actor)
+const STRIDE := 13                    # 선수 한 명이 넘어오는 수 (r3d.h R3Actor)
+var digits: ImageTexture
 var clips: Array[Animation] = []
 var looped: Array[bool] = []
 var bone_names: Array[StringName] = []
@@ -122,6 +140,10 @@ func setup(px_per_m: float) -> bool:
 	line_mat = ShaderMaterial.new()
 	line_mat.shader = ls
 	line_mat.set_shader_parameter("width", LINE)
+	var im := Image.new()
+	if im.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/player3d/digits.bin")) == OK:
+		im.generate_mipmaps()
+		digits = ImageTexture.create_from_image(im)
 	buf.resize(16 * STRIDE * 4)
 	return true
 
@@ -193,10 +215,11 @@ func _new_body(style: int) -> Body:
 			sm.shader = shaders["cull_disabled" if src.cull_mode == BaseMaterial3D.CULL_DISABLED else "cull_back"]
 			sm.set_shader_parameter("tex", src.albedo_texture)
 			sm.set_shader_parameter("sun", sun)
+			sm.set_shader_parameter("digits", digits)
 			var part := 2 if nm.contains("HAIR") else 1 if nm.contains("SKIN") or nm.contains("FaceMouth") else 3 if nm.contains("CLOTH_01") else 4 if nm.contains("EyeWhite") else 0
 			sm.set_shader_parameter("part", part)
 			var flat := nm.contains("Face_00") or nm.contains("Eye") or nm.contains("FaceMouth")
-			sm.set_shader_parameter("shade", Vector3.ONE if flat else Vector3(0.99, 0.89, 0.87) if part == 1 else Vector3(0.8, 0.8, 0.8))
+			sm.set_shader_parameter("shade", Vector3.ONE if flat else Vector3(0.99, 0.89, 0.87) if part == 1 else Vector3.ONE if part == 3 else Vector3(0.8, 0.8, 0.8))
 			if not (nm.contains("Eye") or nm.contains("FaceMouth") or nm.contains("HairBack")):
 				sm.next_pass = line_mat
 			m.set_surface_override_material(i, sm)
@@ -204,8 +227,8 @@ func _new_body(style: int) -> Body:
 	return b
 
 
-func _dress(b: Body, skin: int, jersey: Vector3, hair: Vector3) -> void:
-	var key := "%d %s %s" % [skin, jersey, hair]
+func _dress(b: Body, skin: int, jersey: Vector3, hair: Vector3, num: int) -> void:
+	var key := "%d %s %s %d" % [skin, jersey, hair, num]
 	if b.look == key:
 		return
 	b.look = key
@@ -213,6 +236,7 @@ func _dress(b: Body, skin: int, jersey: Vector3, hair: Vector3) -> void:
 	for m in b.mats:
 		m[0].set_shader_parameter("skin", sk)
 		m[0].set_shader_parameter("jersey", jersey / 255.0)
+		m[0].set_shader_parameter("num", num)
 		m[0].set_shader_parameter("hair", hair / Vector3(77, 63, 88))
 
 
@@ -232,7 +256,7 @@ func update_actors(core, dt: float) -> void:
 		if b == null:
 			b = _new_body(style)
 			bodies[id] = b
-		_dress(b, clampi(int(a[o + 3]), 0, 2), Vector3(a[o + 4], a[o + 5], a[o + 6]), Vector3(a[o + 7], a[o + 8], a[o + 9]))
+		_dress(b, clampi(int(a[o + 3]), 0, 2), Vector3(a[o + 4], a[o + 5], a[o + 6]), Vector3(a[o + 7], a[o + 8], a[o + 9]), int(a[o + 12]))
 		var c := int(a[o + 1])
 		var an := clips[c]
 		var t := a[o + 2] if looped[c] else a[o + 2] + 10.0
@@ -256,6 +280,7 @@ func update_actors(core, dt: float) -> void:
 		b.sk.set_bone_pose_position(hips, b.pos)
 		var cx := (i % 4 - 1.5) * CELL.x
 		var cy := (1.5 - i / 4) * CELL.y - CELL.y * 0.5 + UNDER
+		b.root.rotation.y = a[o + 11]   # 위아래로 움직이면 그쪽으로 돌아선다
 		b.root.position = right * cx + up * cy
 		b.root.visible = true
 	for id in bodies:

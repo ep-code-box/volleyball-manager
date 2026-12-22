@@ -3,7 +3,7 @@
 #include "sprite_data.h"
 #define M3D_N 751      // 머리 모양 한 세트의 장면 수
 #define M3D_SETS 5   // 머리 모양 세트 수 (장면 번호 + 세트 × M3D_N)
-#define M3D_LZ_MAX 2232
+#define M3D_LZ_MAX 2256
 #define M3_BASE 2000   // 장면 번호가 이 값 이상이면 3D 동작 (아래는 원래 선수 그림)
 enum {M3_SPIKE, M3_BACKATK, M3_QUICK, M3_TIP, M3_ROLL, M3_SET, M3_SETFAST, M3_BACKSET, M3_JSET, M3_JSETFAST, M3_JBACKSET, M3_PASSLOW, M3_PASS, M3_PASSCHEST, M3_DIVE, M3_DIVE_NE, M3_DIVE_SE, M3_RUNBACK, M3_SRV_STAND, M3_SRV_UNDER, M3_SRV_SPIKE, M3_SRV_JF, M3_BLOCK, M3_WALK, M3_CARRY, M3_JOG, M3_RUN, M3_IDLE, M3_WAIT, M3_NETWAIT, M3_NETUP, M3_HUDDLE, M3_CHEER, M3_CHEER2, M3_SAD, M3_SAD2, M3_HIFIVE, M3_BOUNCE, M3_READY, M3_COUNT};
 typedef struct { uint16_t first, n; } M3Clip;

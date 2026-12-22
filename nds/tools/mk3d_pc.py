@@ -91,6 +91,16 @@ def motion():
 
 
 # 머리 모양별 모델: model_0.bin … (선수 hair_style 번호 순서 = 단발·짧은 묶음·똥머리·긴 묶음·땋기). 머리 json 이 있는 것만
+def digits():
+    """등번호 숫자 0~9 를 한 줄로 (칸마다 96×128). 셰이더가 선수 번호대로 골라 상의에 그린다"""
+    from PIL import ImageDraw, ImageFont
+    font = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial Bold.ttf", 400); im = Image.new("L", (960, 128))
+    for k in range(10):
+        b = font.getbbox(str(k)); c = Image.new("L", (b[2] - b[0], b[3] - b[1])); ImageDraw.Draw(c).text((-b[0], -b[1]), str(k), font=font, fill=255); w = min(84, round(c.width * 116 / c.height)); im.paste(c.resize((w, 116), Image.LANCZOS), (k * 96 + (96 - w) // 2, 6))
+    f = io.BytesIO(); im.save(f, "PNG"); (OUT / "digits.bin").write_bytes(f.getvalue())
+
+
+digits()
 HAIRS = ["bob", "short", "bun", "long", "braid"]
 model()
 for i, h in enumerate(HAIRS):

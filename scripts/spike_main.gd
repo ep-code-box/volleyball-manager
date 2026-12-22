@@ -84,7 +84,11 @@ void fragment() {
 	if (UV.x < 0.0) {
 		COLOR = COLOR;   // 단색: 이미 미리 곱한 알파
 	} else if (COLOR.b > 0.5) {
-		COLOR = texture(actors, UV) * COLOR.a;   // 3D 모델 한 칸 (이미 미리 곱한 알파)
+		if (COLOR.r > 0.5) {                     // 바닥에 누운 그림자: 모델 모습만 검게, 가장자리는 부드럽게
+			float s = 0.0;
+			for (int i = 0; i < 9; i++) s += texture(actors, UV + vec2(float(i % 3 - 1), float(i / 3 - 1)) * 0.0022).a;
+			COLOR = vec4(vec3(0.07, 0.03, 0.09) * s / 9.0, s / 9.0) * COLOR.a;
+		} else COLOR = texture(actors, UV) * COLOR.a;   // 3D 모델 한 칸 (이미 미리 곱한 알파)
 	} else {
 		int row = int(round(COLOR.r * 255.0));
 		int b = COLOR.g > 0.5 ? 1 : 0;

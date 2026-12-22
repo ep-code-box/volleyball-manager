@@ -29,7 +29,8 @@ void r3_init(void) {
 
 static int nactors;
 void r3_begin(void) { gv_n = 0; nactors = 0; back = tp_begin(); if (!r3_gpu) memset(fb, 0, (size_t)FW * FH * 4 * sizeof(float)); }
-void r3_end(void) {}
+static void shadow_flush(void);
+void r3_end(void) { shadow_flush(); }
 
 static inline float c15f(uint16_t c, int sh) { return ((c >> sh) & 31) / 31.0f; }
 
@@ -261,6 +262,33 @@ void r3_actor(const V2 q[4], bool flip, const R3Actor *a) {
     if (flip) { float s = u0; u0 = u1; u1 = s; }
     r3_sprite(q, u0, v0, u1, v1, 0, 31);
     for (int i = n0; i < gv_n; i++) gv_col[i][2] = 1;   // 셰이더가 모델 그림에서 읽게
+}
+// 그림자: 선수와 같은 칸을 검게 바닥 네모에 붙인다. 선수보다 먼저 그려야 하므로 따로 모았다가 r3_end 에서 표시해 둔 자리에 끼운다
+static float sh_pos[96][2], sh_col[96][4], sh_uv[96][2];
+static int sh_n, sh_at = -1;
+void r3_shadow_mark(void) { sh_at = gv_n; sh_n = 0; }
+void r3_actor_shadow(const V2 q[4], bool flip, float alpha) {
+    if (!nactors || sh_at < 0 || sh_n + 6 > 96) return;
+    int k = nactors - 1;
+    float u0 = (k % 4) / 4.0f, v0 = (k / 4) / 4.0f, u1 = u0 + 0.25f, v1 = v0 + 0.25f;
+    if (flip) { float s = u0; u0 = u1; u1 = s; }
+    static const int T[6] = {0, 1, 2, 0, 2, 3};
+    float U[4] = {u0, u1, u1, u0}, V[4] = {v0, v0, v1, v1};
+    for (int i = 0; i < 6; i++, sh_n++) {
+        int c = T[i];
+        sh_pos[sh_n][0] = q[c].x; sh_pos[sh_n][1] = q[c].y; sh_uv[sh_n][0] = U[c]; sh_uv[sh_n][1] = V[c];
+        sh_col[sh_n][0] = 1; sh_col[sh_n][1] = 0; sh_col[sh_n][2] = 1; sh_col[sh_n][3] = alpha;   // r = 1: 셰이더가 검은 그림자로
+    }
+}
+static void shadow_flush(void) {
+    if (sh_at >= 0 && sh_n && gv_n + sh_n <= GPU_MAXV) {
+        size_t m = (size_t)(gv_n - sh_at);
+        memmove(gv_pos + sh_at + sh_n, gv_pos + sh_at, m * sizeof(gv_pos[0])); memcpy(gv_pos + sh_at, sh_pos, (size_t)sh_n * sizeof(sh_pos[0]));
+        memmove(gv_col + sh_at + sh_n, gv_col + sh_at, m * sizeof(gv_col[0])); memcpy(gv_col + sh_at, sh_col, (size_t)sh_n * sizeof(sh_col[0]));
+        memmove(gv_uv + sh_at + sh_n, gv_uv + sh_at, m * sizeof(gv_uv[0])); memcpy(gv_uv + sh_at, sh_uv, (size_t)sh_n * sizeof(sh_uv[0]));
+        gv_n += sh_n;
+    }
+    sh_at = -1; sh_n = 0;
 }
 int r3_actor_export(uint8_t *out) { memcpy(out, actors, (size_t)nactors * sizeof(R3Actor)); return nactors; }
 
