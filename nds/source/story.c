@@ -12,6 +12,7 @@
 #include "story_data.h"
 #include "sprite_data.h"
 #include "portrait_data.h"
+#include "sound.h"
 #include "bg_data.h"
 #include "view.h"
 #include "ui.h"
@@ -134,6 +135,7 @@ bool story_take_dirty(void) {
     return d;
 }
 bool story_match_mode(void) { return S.mode == MODE_MATCH || S.mode == MODE_FREE; }
+bool story_talking(void) { return S.mode == MODE_SCENE && !S.choice_on; }
 bool story_in_story_match(void) { return S.mode == MODE_MATCH; }
 
 static void toast(const char *s) { snprintf(S.toast, sizeof(S.toast), "%s", s); S.toast_t = 100; dirty = true; }
@@ -868,7 +870,9 @@ void story_update(uint32_t down, uint32_t held, int tx, int ty, bool touched, fl
     if (down || touched) dirty = true;
     if (S.mode == MODE_SCENE && S.text && S.shown < S.text_len) {
         float sp = (held & KEY_B) ? 160.0f : 38.0f;
+        int was = (int)S.shown;
         S.shown = minf(S.text_len, S.shown + dt * sp);
+        if ((int)S.shown / 3 != was / 3) snd(SND_TEXT, 0.8f, 0);      // 대사 타자음
         tags_update(false);
     }
     switch (S.mode) {

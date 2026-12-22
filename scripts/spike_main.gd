@@ -63,6 +63,7 @@ var hud_tex: ImageTexture
 var flat := false
 var actors: SubViewport
 var cut
+var sound
 var shots := {}   # 시험용 --shot=파일@프레임,…  (그 프레임의 창을 PNG 로 저장, 마지막 것을 찍으면 끝낸다)
 
 const TOP_SHADER := """
@@ -168,6 +169,8 @@ func _ready() -> void:
 		scale_k = core.init(scale_k, seed_val)
 		top_buf.resize(256 * scale_k * 192 * scale_k * 4)
 	bot_buf.resize(256 * 192 * 4)
+	sound = preload("res://scripts/sound.gd").new()
+	add_child(sound)
 	_step(0)
 	if gpu:
 		_update_gpu()
@@ -311,6 +314,7 @@ func _process(delta: float) -> void:
 		return
 	var t0 := Time.get_ticks_usec()
 	_step(held & ~prev, n)
+	sound.update(core)
 	prev = held
 	if gpu:
 		_update_gpu(n / 60.0)

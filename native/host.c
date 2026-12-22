@@ -27,6 +27,15 @@ static Canvas hud = {buf_hud, 256, 192}, crowd = {buf_crowd, 256, 192}, sub = {b
 static bool touch_used;
 
 bool plat_sub_room(void) { return true; }
+// 소리: 이번 화면에 난 것을 모아 두면 Godot(scripts/sound.gd)이 가져가 낸다
+#include "sound.h"
+static struct { float crowd, n, ev[24][3]; } snd_out;
+void plat_snd_init(void) {}
+void plat_snd(int id, float vol, float pan) { int n = (int)snd_out.n; if (n < 24) { snd_out.ev[n][0] = id; snd_out.ev[n][1] = vol; snd_out.ev[n][2] = pan; snd_out.n = n + 1; } }
+bool plat_voice_ready(int clip) { (void)clip; return true; }
+void plat_voice(int clip, float rate) { plat_snd(1000 + clip, rate, 0); if (getenv("SPIKE_VOLOG")) { fprintf(stderr, "VO %d\n", clip); } }      // 1000 부터는 해설 음성
+void plat_snd_crowd(float level) { snd_out.crowd = level; }
+int host_sounds(uint8_t *out) { memcpy(out, &snd_out, sizeof(snd_out)); snd_out.n = 0; return (int)(sizeof(snd_out) / 4); }
 
 // 저장 파일: 맥 ~/Library/Application Support/SpikeManager, 윈도우 %APPDATA%\\SpikeManager. SPIKE_SAVE 로 바꿀 수 있다 (검사용, "-" 이면 저장 안 함)
 static const char *save_path(void) {

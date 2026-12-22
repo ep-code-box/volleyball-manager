@@ -11,6 +11,8 @@
 #include "strutil.h"
 #include "ui.h"
 #include "cut3d.h"
+#include "sound.h"
+#include "voice.h"
 #include "view.h"
 #include "portrait.h"
 #include "bg_data.h"
@@ -159,7 +161,7 @@ static const KF k_sad[] = {{0.0f, FR_SAD0}, {0.6f, FR_SAD1}};
 static const KF k_huddle[] = {{0.0f, FR_HUDDLE}};
 static const KF k_digknee[] = {{-0.35f, FR_DIG0}, {-0.22f, FR_DIG_MID1}, {-0.12f, FR_DIGKNEE}};
 static const KF k_diglow[] = {{-0.35f, FR_DIG0}, {-0.2f, FR_DIG_MID1}, {-0.06f, FR_DIGLOW}};
-static const KF k_digside[] = {{-0.4f, FR_DIG0}, {-0.3f, FR_SIDE0}, {-0.12f, FR_DIGSIDE0}, {0.05f, FR_DIGSIDE1}};
+static const KF k_digside[] = {{-0.4f, FR_DIG0}, {-0.12f, FR_DIGSIDE0}, {0.05f, FR_DIGSIDE1}};
 static const KF k_dighigh[] = {{-0.4f, FR_DIG0}, {-0.3f, FR_DIGHIGH0}, {0.0f, FR_DIGHIGH1}};
 static const KF k_diveroll[] = {{-0.35f, FR_DIVE0}, {-0.22f, FR_DIVE_PUSH}, {-0.175f, FR_DIVE_PUSH_DIVE_FLIGHT}, {-0.13f, FR_DIVE_FLIGHT}, {-0.04f, FR_DIVE1}, {0.22f, FR_DIVE_LAND}, {0.38f, FR_ROLL0}, {0.56f, FR_ROLL1}, {0.76f, FR_READY0}};
 static const KF k_pancake[] = {{-0.3f, FR_DIVE0}, {-0.20f, FR_DIVE_PUSH}, {-0.05f, FR_PANCAKE}, {0.22f, FR_DIVE_LAND}, {0.45f, FR_DIVE2}, {0.7f, FR_READY0}};
@@ -311,6 +313,8 @@ static V2 pf;                 // 줌 전 화면에서 초점 위치 (프레임�
 static V2 shake_off;
 static float camera_guard_x, camera_guard_y, camera_frame_dt=1.0f/60.0f;
 static bool stage_on;   // 무대 모드 (스토리 장면)
+static int venue;               // 경기장 (view.h VENUE_*)
+static const float VENUE_FILL[VENUE_N] = {[VENUE_ARENA] = .8f, [VENUE_RBT] = .3f, [VENUE_PNK] = 1, [VENUE_GRN] = .9f, [VENUE_STW] = .75f, [VENUE_HGE] = .45f, [VENUE_PN2] = .2f, [VENUE_HBU] = .85f, [VENUE_FINAL] = 1};   // 관중이 얼마나 찼나 (소리 크기)
 static bool replay_on, replay_queued;
 static float cam_anchor;   // 1 이면 코트 앞줄이 화면 아래(CAM_FLOOR_Y)에 붙어 있다
 #define AFTER_LIVE_TIME 4.0f   // 바운드·선수 반응을 보여 준 뒤에만 컷인·재생으로 넘어간다
@@ -763,7 +767,7 @@ static void handle_events(void) {
         ui_log(buf);
         if (ev[i].type == EV_TIMEOUT) timeout_team = ev[i].team;
         if (ev[i].type == EV_SUB && nsubs < 4) subs[nsubs++] = (SubShow){ev[i].team, ev[i].p_out, ev[i].p_in};
-        else if (ev[i].type == EV_ORDER) { caption_set(ev[i].text, ev[i].team); caption_gold = true; cheer = 1; }
+        else if (ev[i].type == EV_ORDER) { caption_set(ev[i].text, ev[i].team); caption_gold = true; cheer = 1; snd(SND_CARD, 0.6f, 0); }
         else { snprintf(buf, sizeof(buf), "%s %s", M.teams[ev[i].team].short_name, ev[i].text); caption_set(buf, ev[i].team); }
     }
 }
@@ -885,6 +889,7 @@ static void view_begin(void) {
     ui_log(buf);
     snprintf(buf, sizeof(buf), "당신은 %s 감독입니다", M.teams[0].name);
     ui_log(buf);
+    vo_begin(&M);
 }
 
 static void start_cut(int kind, int team, int pi);
@@ -942,7 +947,9 @@ static V2 role_spot(int t, int pi, bool offense, const Beat *b) {
     if (offense) return match_stand(&M, t, pi, ST_ATTACK, 0);
     if (b->kind != BK_SET) return match_stand(&M, t, pi, ST_WAIT, 0);
     V3 o = match_world(t, 0, 0, 0), w = match_world(t, 0, 1, 0);
-    return match_stand(&M, t, pi, ST_DEFEND, (b->to.z - o.z) * (w.z - o.z));   // 토스가 향하는 쪽에서 공격이 온다
+    float ay = (b->to.z - o.z) * (w.z - o.z);
+    if (b->late == pi && b->team != t) return v2(0.95f, b->guess == 0 ? 1.5f : b->guess == 2 ? 7.5f : 4.5f);   // 엉뚱한 쪽을 찍고 뛰어간 블로커 (상대 왼쪽 = 우리 오른쪽)
+    return match_lean(&M, t, pi, match_stand(&M, t, pi, ST_DEFEND, ay), b->lean, ay);   // 토스가 향하는 쪽에서 공격이 온다
 }
 
 // 블로커는 착지하자마자 다음 자리로 뛴다: 공이 우리 편으로 넘어왔으면 도움닫기 자리, 아니면 다시 블로킹 준비
@@ -1031,11 +1038,38 @@ static void clear_path(int i) {
         }
 }
 
+static float pan_of(V3 p) { return clampf((p.x - focus.x) / 9.0f, -0.9f, 0.9f); }
+// 공을 건드리는 순간의 소리: 누가 무엇으로 쳤는지는 엔진이 정한 비트 그대로
+static void beat_sound(const Beat *b, const Beat *nb) {
+    float p = pan_of(ball);
+    switch (b->kind) {
+    case BK_SERVE: snd(R.serve_style == SV_SPIKE ? SND_SERVE : SND_HIT, R.serve_style == SV_SPIKE ? 1.0f : R.serve_style == SV_JFLOAT ? 0.8f : 0.6f, p); break;
+    case BK_PASS: case BK_DIG: snd(b->mv == MV_OVERHAND ? SND_SET : SND_PASS, b->kind == BK_DIG ? 1.0f : 0.8f, p); break;
+    case BK_SET: snd(SND_SET, 0.9f, p); break;
+    case BK_FREE: snd(SND_PASS, 0.6f, p); break;
+    case BK_ATTACK:
+        if (b->shot == SH_POWER || b->shot == SH_TOOL) snd(SND_SPIKE, b->duel & DUEL_BLK_BEAT ? 1.0f : 0.88f, p);
+        else snd(b->shot == SH_ROLL ? SND_HIT : SND_SET, 0.7f, p);
+        break;
+    case BK_BLOCK: snd(SND_BLOCK, 1.0f, p); break;
+    case BK_TOUCH: case BK_DEFLECT: snd(SND_HIT, 0.55f, p); break;
+    case BK_LAND: snd(SND_NETBALL, 0.8f, p); break;
+    }
+    if (nb && (nb->mv == MV_DIVE || nb->mv == MV_RUNBACK)) snd_after(SND_SLIDE, 0.7f, pan_of(b->to), (b->dur + 0.06f) / maxf(speed, 1));
+    if (b->nmoves) snd_after(SND_SLIDE, 0.8f, pan_of(b->moves[0].to), (b->dur + 0.05f) / maxf(speed, 1));
+    if (b->kind == BK_SET || b->kind == BK_SERVE) {      // 다들 자리를 잡으려고 뛰는 순간: 신발 끌리는 소리
+        static uint8_t k;
+        k = (uint8_t)(k * 5 + 3);
+        snd_after(k & 4 ? SND_SQUEAK1 : SND_SQUEAK2, 0.35f + (k & 3) * 0.12f, ((k >> 3 & 7) - 3.5f) * 0.2f, 0.10f + (k >> 4 & 3) * 0.09f);
+    }
+}
 static void start_beat(int i) {
     Beat *b = &R.beats[i];
     bt = 0;
     if (b->has_from) ball = b->from;
     ball_from = ball;
+    beat_sound(b, i + 1 < R.nbeats ? &R.beats[i + 1] : NULL);
+    vo_beat(&M, &R, i, speed);
     // 공 무늬 회전: 플로터는 무회전, 강타·스파이크 서브는 빠른 톱스핀, 토스는 거의 안 돈다
     ball_spin = b->kind == BK_SERVE ? (b->wobble > 0 ? 0.0f : 30.0f)
               : b->kind == BK_ATTACK ? (b->shot == SH_POWER ? 26.0f : 9.0f)
@@ -1184,6 +1218,7 @@ static void start_beat(int i) {
 }
 
 static void to_decide(void) {
+    snd(SND_CARD, 0.8f, 0);
     phase = PH_DECIDE; phase_t = 0;
     int h = M.human;
     if (decision.timeout) {
@@ -1225,6 +1260,8 @@ void view_resolve(int k) {
 }
 
 static void to_timeout(void) {
+    snd(SND_BUZZER, 0.7f, 0);
+    vo_say(VO_C_TIMEOUT); vo_say(VO_A_TIMEOUT);
     phase = PH_TIMEOUT; phase_t = 0;
     int t = timeout_team, i = 0;
     for (int pi = 0; pi < MAX_ROSTER; pi++) {
@@ -1304,10 +1341,19 @@ static void finish_rally(float dt) {
     for (int t = 0; t < 2; t++)   // 공이 닿는 순간 모두 그 자리에 멈춘다 (다음 대형으로 곧장 걸어가지 않게)
         for (int pi = 0; pi < MAX_ROSTER; pi++) { ps[t][pi].ap = v3(ps[t][pi].pos.x, 0, ps[t][pi].pos.z); ps[t][pi].react = 0; ps[t][pi].run = false; }
     cheer = 1;
+    snd_after(M.finished || pending.set_end ? SND_WHISTLE2 : SND_WHISTLE, 0.8f, 0, 0.12f);
+    {   // 우리 팀이 딴 점수에 더 크게 환호한다. 내준 점수는 탄식
+        bool us = w == M.human;
+        float full = VENUE_FILL[venue];
+        snd_after(SND_CHEER, (us ? 0.95f : 0.45f) * (0.45f + 0.55f * full), side(w) == 0 ? -0.25f : 0.25f, 0.05f);
+        if (!us) snd_after(SND_OOH, 0.7f * (0.4f + 0.6f * full), 0, 0.15f);
+        snd_after(us ? SND_POINT : SND_LOST, 0.7f, 0, 0.35f);
+    }
     char buf[120];
     snprintf(buf, sizeof(buf), "%s 득점 · %s", M.teams[w].short_name, done.summary);
     caption_set(buf, w);
     log_point(&done, pending);
+    vo_point(&M, &done, pending);
     timeout_team = -1;
     decision_has = false;
     if (pending.side_switch && !pending.set_end) handle_events();   // 5세트 코트 교대: 안내 뒤 반대편에서 시작
@@ -1325,6 +1371,7 @@ static void after_rest(void);
 // 교체 장면: 나가는 선수와 들어오는 선수가 교체 구역에서 손을 마주친다
 static void to_sub(void) {
     phase = PH_SUB; phase_t = 0;
+    vo_say(VO_C_SUB);
     char buf[96];
     SubShow *sb = &subs[0];
     snprintf(buf, sizeof(buf), "%s 선수 교체 · %s → %s", M.teams[sb->team].short_name,
@@ -1406,7 +1453,7 @@ HOT static void update_players(float dt) {
             PState *st = &ps[t][pi];
             if (!st->on) continue;
             if (st->jd > -0.5f) { st->jd -= dt; if (st->jd <= 0) { st->jt = 0; st->jd = -1; } }
-            if (st->jt >= 0) { st->jt += dt; if (st->jt >= JUMP_DUR) { st->jt = -1; st->land_t = 0; st->land_k = clampf(st->jh / JUMP_H, 0.4f, 1.3f);
+            if (st->jt >= 0) { st->jt += dt; if (st->jt >= JUMP_DUR) { st->jt = -1; if (st->jh > JUMP_H * 0.6f) snd(SND_LAND, 0.45f, pan_of(st->pos)); st->land_t = 0; st->land_k = clampf(st->jh / JUMP_H, 0.4f, 1.3f);
                 if (st->an == AN_BLOCK || st->an == AN_SOFTBLOCK) st->back_t = 0.2f; } }
             else if (st->land_t < 9) st->land_t += dt;
             if (st->an) {
@@ -1569,7 +1616,7 @@ static void update_setup(float dt) {
         ball=hand_world(svp,srv->pos,0,idf,dir);
         float dist = sqrtf((srv->pos.x - sp.x) * (srv->pos.x - sp.x) + (srv->pos.z - sp.z) * (srv->pos.z - sp.z));
         // 멀리 있어도 시간이 지났다고 서브 위치로 순간이동시키지 않는다.
-        if (phase_t > 0.5f && dist < 0.035f) { toss_t = 0; srv->pos = sp; }
+        if (phase_t > 0.5f && dist < 0.035f) { toss_t = 0; srv->pos = sp; snd(SND_WHISTLE, 0.45f, 0); if (speed <= 1) vo_serve(&M, &R); }
         return;
     }
     // 서브 루틴(공 튕기기) → 토스 → 런업·점프
@@ -1762,6 +1809,7 @@ static void update_after_ball(float dt) {
         p->y = 0;
         if (v->y < -1.5f) {
             ball_squash(clampf(-v->y / 22, 0.08f, 0.3f), 1.5707963f);
+            snd(SND_BOUNCE, clampf(-v->y / 14, 0.12f, 1), pan_of(*p));
             v->y *= -0.68f; v->x *= 0.85f; v->z *= 0.85f;
         } else v->y = 0;
         ball_spin = sqrtf(v->x * v->x + v->z * v->z) / 0.105f;
@@ -1995,7 +2043,14 @@ static const struct { uint8_t pat; uint32_t out, out2, court, mid, edge, ad[3], 
     [VENUE_HBU]   = {CP_ZONE | CP_PLANK, 0x4a94c0, 0, 0xd8a868, 0xecca7c, 0, {0x2a5a8c, 0x33689c, 0x2a5a8c}, 0xf2d23c, {108, 116, 120}},
     [VENUE_FINAL] = {CP_ZONE | CP_EDGE, 0x1c2036, 0, 0xc84c2a, 0xe0683c, 0xd8a83c, {0x3a2c10, 0x4a3814, 0x3a2c10}, 0xf0c860, {112, 98, 82}},
 };
-static int venue;
+float view_crowd_level(void) {
+    if (stage_on) return 0;
+    if (phase == PH_CUT) return 0.12f;
+    float up = phase == PH_PLAY && !replay_on ? minf(bi * 0.07f, 0.9f) : 0;      // 랠리가 이어질수록 달아오른다
+    int hi = M.score[0] > M.score[1] ? M.score[0] : M.score[1];
+    if (hi >= (M.set_no >= 5 ? 13 : 23)) up += 0.35f;                               // 세트 막판
+    return minf((0.20f + 0.30f * VENUE_FILL[venue]) * (1 + 0.5f * cheer + up), 1);
+}
 void view_set_venue(int k) { venue = k < 0 || k >= VENUE_N ? 0 : k; }
 static void arena_pal(void) {
     static const uint8_t FULL[3] = {100, 100, 100};
@@ -2482,7 +2537,7 @@ static float bs_o1 = 0.7f, bs_o2 = 0.0f;   // 선수 그림처럼 평면: 얇은
 // 공 무늬: 정수(소수점 아래 12비트)로만 계산한다. 소수로 할 때 한 화면에 2ms 넘게 걸렸다 (2026-12-20)
 static int16_t ball_mesh[7][7][3];
 static bool ball_mesh_ready;
-HOT static void draw_ball_surface(float x, float y, float r, float angle, float axis, const float *m) {
+static void draw_ball_surface(float x, float y, float r, float angle, float axis, const float *m) {
     (void)m;   // 표면 무늬는 찌그러뜨리지 않는다
     if (!ball_mesh_ready) {
         for (int j = 0; j <= 6; j++) {

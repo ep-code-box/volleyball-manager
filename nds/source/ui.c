@@ -231,7 +231,11 @@ static void board_attack(Canvas *c) {
     seg(c, 10, 118, 236, "공격 커버", CV, 3, cv, RG_COVER);
     // 커서가 있는 줄의 설명 (터치로만 고를 때는 마지막에 바꾼 줄)
     int k = board_sel < nregs ? regs[board_sel].kind : RG_TEMPO;
-    const char *d = k == RG_ACE ? AD[a] : (k == RG_ROUTE ? RD[rt] : (k == RG_COVER ? CD[cv] : TD[t]));
+    char seen[80];      // 상대 블로커가 보는 우리 토스 버릇: 몰린 쪽일수록 읽힌다
+    const float *sv = M.seen[M.human];
+    snprintf(seen, sizeof(seen), "상대가 보는 우리 버릇 · 왼쪽 %d 가운데 %d 오른쪽 %d", (int)(sv[0] * 100 + .5f), (int)(sv[1] * 100 + .5f), (int)(sv[2] * 100 + .5f));
+    const char *d = k == RG_ACE ? AD[a] : (k == RG_ROUTE ? (rt == ROUTE_AUTO ? seen : RD[rt]) : (k == RG_COVER ? CD[cv] : TD[t]));
+    if (k != RG_ROUTE) d = k == RG_TEMPO ? seen : d;
     if (toast_t <= 0) cv_text(c, &FONT_COND, 10, 151, d, C_WHITE, 236);   // 바꾼 직후엔 알림이 같은 자리에 뜬다
 }
 
@@ -631,7 +635,7 @@ static void draw_log(Canvas *c) {
     cv_text(c, &FONT_COND, 6, 42, "문자중계", C_DIM, 0);
     // 진행 중인 지시
     int x = 50;
-    static const char *ON[] = {"맡겨라", "빠른배구", "목적타", "넣는서브", "강서브", "습관대비", "집중마크", "수비집중", "멘탈"};
+    static const char *ON[] = {"맡겨라", "빠른배구", "목적타", "넣는서브", "강서브", "습관대비", "집중마크", "수비집중", "멘탈", "속임수"};
     for (int k = 0; k < O_COUNT; k++) {
         const Order *o = &M.orders[M.human][k];
         if (!o->active) continue;

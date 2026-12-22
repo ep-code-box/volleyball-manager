@@ -8,6 +8,7 @@
 #include "cut3d.h"
 #include "cut3d_data.h"
 #include "view.h"
+#include "sound.h"
 
 // ─────────────────────────────── 색: BG 팔레트 64~ (경기 중 관중석이 쓰는 자리. 끝나면 관중석이 다시 채운다)
 enum { CK = 64, CW, CT, CTD, CTL, CTK, CTM, CDK, CG, CH1, CH2, CH3, CH4, CC_END };
@@ -16,6 +17,7 @@ static const Team *tm;
 static const Player *pl;
 static Canvas *cv[2];      // 0 뒤(BG3) 1 앞(HUD)
 static int layer, kind;
+static float cue_at;           // 여기까지 소리를 냈다
 static bool bg_new;
 // NDS 는 배경을 바뀌는 순간에만 다시 그린다 (매번 그리면 한 장에 50ms 가 넘었다). PC 는 늘 그린다
 #ifdef SPIKE_HOST
@@ -474,7 +476,7 @@ bool cut3_start(int k, const Team *t, const Player *p) {
     Col hc = col_rgb(p->hair_rgb);
     uint8_t h[3] = {hc.r, hc.g, hc.b};
     if (!r3_cut_load(k, p->hair_style, p->pos == POS_L ? t->lib_rgb : t->rgb, h, p->skin, p->num)) return false;
-    tm = t; pl = p; kind = k;
+    tm = t; pl = p; kind = k; cue_at = -1;
     colors();
     return true;
 }
@@ -491,6 +493,13 @@ bool cut3_draw(float t, Canvas *hud, Canvas *bg) {
     colors();
     bg_new = true;
     float i = t * 30;
+    {   // 장면에 맞춘 소리
+        static const struct { float at; int8_t id; float vol, pan; } CUE[] = {{0, SND_C_JUMP, .9f, 0}, {20, SND_C_SLASH, .9f, .5f}, {21, SND_C_SLASH, .6f, -.6f}, {23, SND_C_SLASH, .6f, .4f},
+            {33, SND_C_SLASH, .5f, 0}, {37, SND_C_IMPACT, 1, 0}, {39, SND_C_GLASS, .6f, 0}, {46, SND_C_GLASS, .9f, 0}, {54, SND_C_NAME, .8f, .2f}};
+        for (unsigned k = 0; k < sizeof(CUE) / sizeof(CUE[0]); k++) if (cue_at < CUE[k].at && i >= CUE[k].at) snd(CUE[k].id, CUE[k].vol, CUE[k].pan);
+        for (int k = 0; k < WORD[kind].n; k++) if (cue_at < 49 + k && i >= 49 + k) snd(SND_C_STAMP, 1, -.4f);
+        cue_at = i;
+    }
     if (i < 20) shot_jump(i);
     else if (i < 33) shot_glass(i - 20);
     else if (i < 46) shot_hit(i - 33);

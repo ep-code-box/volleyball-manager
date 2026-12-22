@@ -12,6 +12,9 @@ enum { MV_NONE, MV_SPIKE, MV_ROLL, MV_TIP, MV_BACKATK, MV_QUICK, MV_PUSH, MV_DUM
        MV_SET_BACK, MV_SET_HIGH, MV_SET_FAST, MV_JSET_BACK, MV_JSET_HIGH, MV_JSET_FAST,
        MV_RCV_LOW, MV_RCV_MID, MV_RCV_HIGH, MV_OVERHAND, MV_DIVE, MV_RUNBACK, MV_COUNT };
 typedef struct { int8_t team, pi; V3 to; uint8_t mv, face; } Move;
+// 속고 속이기: 블로커는 토스가 갈 곳을, 후위 수비는 코스를 미리 찍는다. 세터와 공격수는 그 반대를 노린다
+enum { LEAN_NONE, LEAN_CROSS, LEAN_LINE, LEAN_FRONT };                 // 크로스 / 직선 / 앞(페인트·연타)
+enum { DUEL_BLK_READ = 1, DUEL_BLK_BEAT = 2, DUEL_DEF_READ = 4, DUEL_DEF_WRONG = 8, DUEL_FEINT = 16 };
 
 typedef struct {
     uint8_t kind;
@@ -30,6 +33,9 @@ typedef struct {
     uint8_t nblk;
     int8_t shot, akind;     // 공격 비트: 기술(SH_*) / 세트·공격 비트: 공격 종류(AK_*) — 화면 동작용
     int8_t decoy, fool;     // 토스 비트: 미끼로 속공처럼 뜨는 우리 미들 / 거기에 속아 같이 뜬 상대 블로커 (없으면 -1)
+    int8_t late, guess;     // 토스 비트: 엉뚱한 곳을 찍고 움직인 블로커 / 찍은 곳 (0 왼쪽 1 가운데 2 오른쪽, 때리는 팀 기준. -1 없음)
+    int8_t lean;            // 토스 비트: 수비가 찍고 기운 코스 (LEAN_*)
+    uint8_t duel;           // 공격 비트: 속고 속인 결과 (DUEL_* 비트)
     uint8_t mv, face;       // 동작 종류(MV_*) / 몸을 날리는 방향: 0 네트 쪽, 1 네트 쪽 위, 3 뒤쪽 위, 4 뒤, 5 뒤쪽 아래, 7 네트 쪽 아래
 } Beat;
 
@@ -48,7 +54,7 @@ typedef struct {
 enum { EV_TIMEOUT, EV_SUB, EV_SCOUT, EV_ORDER };
 typedef struct { uint8_t type; int8_t team; int8_t p_out, p_in; char text[80]; } Event;
 
-enum { O_FEED, O_TEMPO, O_SERVE_TARGET, O_SERVE_SAFE, O_SERVE_HARD, O_COUNTER, O_FOCUS, O_DIG_UP, O_MOOD, O_COUNT };
+enum { O_FEED, O_TEMPO, O_SERVE_TARGET, O_SERVE_SAFE, O_SERVE_HARD, O_COUNTER, O_FOCUS, O_DIG_UP, O_MOOD, O_FAKE, O_COUNT };
 typedef struct {
     uint8_t id;
     int8_t pi, habit;
@@ -101,6 +107,8 @@ typedef struct {
     uint8_t sub_used[2][MAX_ROSTER]; // 1 한 번 바뀜, 2 되돌아와 더는 못 바꿈
     int8_t sub_req[2][2];            // 감독이 지금 바꾸라고 한 것 {나갈, 들어올} + 1 (0 없음): 다음 랠리 전에
     SubPlan sub_plan[2][SK_COUNT];
+    float seen[2][3];                // 이 팀의 요즘 토스 버릇 (0 왼쪽 1 가운데 2 오른쪽, 합 1): 상대 블로커가 이걸 보고 찍는다
+    float shot_seen[2][MAX_ROSTER][3];   // 선수마다 요즘 때린 코스 (크로스·직선·앞): 상대 수비가 이걸 보고 기운다
     bool sub_manual;                 // 내 팀의 자동 교체(체력·부진)를 끈다
 } Match;
 
@@ -125,6 +133,7 @@ bool coach_knows(const Coach *c, int pi, int habit);
 V2 match_receive_spot(const Match *m, int team, int pi);
 enum { ST_WAIT, ST_ATTACK, ST_DEFEND };
 V2 match_stand(const Match *m, int team, int pi, int state, float ay);   // 지금 서 있는 자리 (엔진·화면 공통)
+V2 match_lean(const Match *m, int team, int pi, V2 at, int lean, float ay);   // 코스를 찍고 기운 자리 (엔진·화면 공통)
 V2 match_def_spot(const Match *m, int team, int slot);
 int match_def_slot(const Match *m, int team, int pi);    // 수비 때 서는 자리 번호 (후위는 역할로: 세터·아포짓 1, 리베로·미들 5, 아웃사이드 6)   // 수비 대형에서 후위 자리(1 오른쪽·5 왼쪽·6 가운데)·전위(2~4, 블로킹 안 뜬 선수)가 서는 곳 (코트 좌표)   // 서브 리시브 대형에서 서는 자리 (코트 좌표)
 extern int match_swap;   // 코트 방향: 0 = 팀0 왼쪽, 1 = 팀0 오른쪽 (세트마다 바뀌고 5세트는 8점에서)

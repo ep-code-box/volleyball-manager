@@ -6,6 +6,8 @@
 #include "view.h"
 #include "story.h"
 #include "portrait.h"
+#include "sound.h"
+#include "voice.h"
 
 uint32_t game_t_upd, game_t_draw, game_t_ui;
 static int loops;
@@ -22,6 +24,12 @@ GameFrame game_frame(Canvas *hud, Canvas *crowd, Canvas *sub, uint32_t down, uin
     bool was_match = story_match_mode();
     if (was_match && !hud->track) for (int i = 0; i < 6; i++) hud->dr[i] = 0xFFFFFFFFu;   // 추적을 켜는 첫 프레임은 전체를 지운다
     hud->track = was_match;   // 경기 중에만 HUD 줄 추적 (스토리 화면은 매번 전체)
+    snd_tick(el / 60.0f);
+    if (!was_match || (down & (KEY_SELECT | KEY_START | KEY_X | KEY_Y)) || touched) {      // 화면 조작
+        if (touched || (down & (KEY_A | KEY_START | KEY_X | KEY_Y | KEY_SELECT))) snd(story_talking() ? SND_MOVE : SND_OK, 0.8f, 0);
+        else if (down & KEY_B) snd(SND_BACK, 0.8f, 0);
+        else if (down & (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT)) snd(SND_MOVE, 0.8f, 0);
+    }
     story_update(down, held, tx, ty, touched, el / 60.0f);
     bool in_match = story_match_mode();
     if (in_match && was_match) ui_update(down, held, tx, ty, touched);
@@ -47,6 +55,8 @@ GameFrame game_frame(Canvas *hud, Canvas *crowd, Canvas *sub, uint32_t down, uin
         if (in_match) ui_draw(sub); else story_draw_sub(sub);
         game_t_ui = cpuEndTiming();
     }
+    if (in_match) vo_tick(el / 60.0f); else vo_reset();
+    snd_crowd(in_match ? view_crowd_level() * (vo_talking() ? 0.65f : 1) : 0);   // 말할 때는 관중이 물러난다
     portrait_pal_commit();
     f.in_match = in_match;
     return f;

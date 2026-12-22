@@ -70,7 +70,7 @@ static void pin_all_spaces(void) {}
 #endif
 
 // ── 메서드: 인자는 int 또는 PackedByteArray, 반환은 int
-enum { M_INIT, M_FRAME, M_TOP, M_BOTTOM, M_SCALE, M_GPU, M_MESH, M_TEX, M_LAYERS, M_MODELS, M_ACTORS, M_CUTF, M_CUT };
+enum { M_INIT, M_FRAME, M_TOP, M_BOTTOM, M_SCALE, M_GPU, M_MESH, M_TEX, M_LAYERS, M_MODELS, M_ACTORS, M_CUTF, M_CUT, M_SND };
 static int64_t run(int m, const int64_t *iv, uint8_t *buf, int64_t bufsize) {
     switch (m) {
     case M_INIT: host_init((int)iv[0], (uint32_t)iv[1]); return host_scale();
@@ -94,12 +94,13 @@ static int64_t run(int m, const int64_t *iv, uint8_t *buf, int64_t bufsize) {
     case M_ACTORS: return r3_actor_export(buf);
     case M_CUTF: { float n; memcpy(&n, buf, 4); return r3_cut_frames(buf + 4, (int)n); }      // 3D 컷신의 카메라·공 (cut.bin 에서)
     case M_CUT: return r3_cut_export(buf);
+    case M_SND: return host_sounds(buf);
     case M_LAYERS: return host_layers(buf, 2 * 256 * 192 * 4 + 16);      // 관중석·HUD RGBA + 배경색 + 카메라
     }
     return 0;
 }
-static const int NARGS[] = {2, 5, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1};
-static const int IS_BUF[] = {0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1};
+static const int NARGS[] = {2, 5, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+static const int IS_BUF[] = {0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1};
 
 static void call_v(void *ud, GDExtensionClassInstancePtr inst, const GDExtensionConstVariantPtr *args, GDExtensionInt argc, GDExtensionVariantPtr ret, GDExtensionCallError *err) {
     (void)inst;
@@ -186,6 +187,7 @@ static void initialize(void *ud, GDExtensionInitializationLevel lv) {
     reg_method("read_actors", M_ACTORS);
     reg_method("cut_frames", M_CUTF);
     reg_method("read_cut", M_CUT);
+    reg_method("read_sounds", M_SND);
 }
 static void deinitialize(void *ud, GDExtensionInitializationLevel lv) { (void)ud; (void)lv; }
 

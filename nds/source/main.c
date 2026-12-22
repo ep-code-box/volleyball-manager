@@ -12,6 +12,8 @@
 #include "story.h"
 #include "game.h"
 #include "spr_store.h"
+#include "sound.h"
+#include "voice.h"
 
 static uint8_t buf_hud[256 * 192], buf_crowd[256 * 192], buf_sub[256 * 192];
 static volatile uint32_t vblanks;
@@ -37,6 +39,8 @@ int main(void) {
         while (1) swiWaitForVBlank();
     }
 
+    plat_snd_init();
+    plat_voice_init();
     game_init((uint32_t)time(NULL) ^ 0x5EED);
 
     Canvas hud = {buf_hud, 256, 192}, crowd = {buf_crowd, 256, 192}, sub = {buf_sub, 256, 192};

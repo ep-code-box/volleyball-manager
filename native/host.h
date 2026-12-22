@@ -15,6 +15,7 @@ int r3_gpu_tex(uint8_t *out, int cap);   // 비트0 경기 화면, 비트1 아�
 extern int r3_models;
 int r3_cut_frames(const uint8_t *in, int n);   // 3D 컷신 (cut3d.c)
 int r3_cut_export(uint8_t *out);
+int host_sounds(uint8_t *out);                 // 이번에 난 소리 (sound.h)
 int r3_actor_export(uint8_t *out);      // 이번 화면의 모델 선수 목록 (r3d.h R3Actor, 최대 16명)
 void host_top(uint8_t *rgba);      // 256*S x 192*S x 4
 void host_bottom(uint8_t *rgba);   // 256 x 192 x 4
