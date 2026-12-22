@@ -7,7 +7,7 @@ int main(void) {
     host_init(1,777);
     int f;
     for(f=0;f<4000 && !view_replay_active();f++) {
-        unsigned down=f==10?128:(f==20?1:0);
+        unsigned down=f==10?128:f==20?1:f==30?8:0;
         host_frame(down,down,-1,-1,0);
     }
     assert(view_replay_active());

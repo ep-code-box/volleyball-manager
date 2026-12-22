@@ -19,6 +19,9 @@ if os.environ.get('NEWCHAT') == '1':   # 새 대화에서 (같은 대화의 앞 
     for _ in range(15):
         if osa('!!(document.querySelector("#prompt-textarea")||document.querySelector("div.ProseMirror[contenteditable=true]"))+""') == 'true': break
         time.sleep(2)
+for _ in range(30):   # 글상자가 먼저 뜨고 첨부 칸은 몇 초 늦게 생긴다
+    if osa('(document.querySelectorAll("input[type=file]").length>0)+""') == 'true': break
+    time.sleep(2)
 before = set(json.loads(osa('JSON.stringify([...new Set([...document.querySelectorAll("img")].filter(i=>i.naturalWidth>300).map(i=>i.src))])')))
 r = osa('(function(){var inp=[...document.querySelectorAll("input[type=file]")].find(x=>/image/.test(x.accept||"")||!x.accept);if(!inp)return "no input";'
         'var dt=new DataTransfer();' + files_js + '.forEach(function(p){var bin=atob(p[0]);var a=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);'

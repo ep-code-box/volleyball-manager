@@ -108,6 +108,11 @@ highfive-check:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -o /tmp/spike_highfive_test $(filter-out gdext.c $(NDS)/view.c,$(SRC)) highfive_test.c -lm && /tmp/spike_highfive_test
 .PHONY: highfive-check
 
+# 코트 밖으로 튄 공이 화면을 덮지 않는지
+ball-near-check:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w $(X) -o /tmp/spike_ball_near $(filter-out gdext.c $(NDS)/view.c,$(SRC)) ball_near_test.c -lm && /tmp/spike_ball_near
+.PHONY: ball-near-check
+
 # 스토리 허브의 실제 조작과 상단 상태판을 공통 엔진으로 검사한다.
 story-hub-check:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -o /tmp/spike_story_hub_test $(filter-out gdext.c $(NDS)/story.c,$(SRC)) story_hub_test.c -lm && /tmp/spike_story_hub_test

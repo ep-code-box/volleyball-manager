@@ -5,6 +5,7 @@
 #include "ui.h"
 #include "view.h"
 #include "story.h"
+#include "portrait.h"
 
 uint32_t game_t_upd, game_t_draw, game_t_ui;
 static int loops;
@@ -46,6 +47,7 @@ GameFrame game_frame(Canvas *hud, Canvas *crowd, Canvas *sub, uint32_t down, uin
         if (in_match) ui_draw(sub); else story_draw_sub(sub);
         game_t_ui = cpuEndTiming();
     }
+    portrait_pal_commit();
     f.in_match = in_match;
     return f;
 }

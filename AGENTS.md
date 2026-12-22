@@ -25,6 +25,7 @@ PC 판: `native/`(libnds 대역 `shim/nds.h`, 소프트웨어 3D `r3d_host.c`, �
 | `docs/UI_DESIGN.md` | 화면 배치·UX 컴포넌트·**팔레트 칸 배정** |
 | `docs/ART_PIPELINE.md` | 그림 도구와 만드는 법 (생성 → 변환 명령), 지나온 방법 기록 |
 | `nds/art/model3d/README.md` | **3D 선수 모델 원본**과 다시 만드는 법. 모델은 이 폴더에서만 고치고 `python3 nds/tools/model3d.py check` 로 검사한다 |
+| `docs/MULTIPLAYER.md` | 멀티 대전 설계 (코드로 붙는 P2P, 아직 안 만듦) |
 | `docs/VOLLEYBALL_RESEARCH.md`·`IMPROVEMENTS.md` | 조사 메모·개선 후보 |
 | `README.md` / `nds/README.md` | 실행·빌드·조작·코드 구조 |
 - 이 파일(`AGENTS.md`)은 Codex 등 다른 에이전트도 읽는다. 규칙을 바꾸면 여기를 고친다

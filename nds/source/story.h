@@ -12,6 +12,7 @@ void story_init(void);                 // 타이틀 화면에서 시작
 bool story_match_mode(void);
 bool story_in_story_match(void);       // 스토리 경기 (끝나면 "계속" → 이야기로)
 void story_match_done(void);
+void story_free_again(void);          // 일반 대전이 끝났다: 팀 고르기로
 void story_update(uint32_t down, uint32_t held, int tx, int ty, bool touched, float dt);
 void story_draw_top(Canvas *hud);      // 무대 위에 얹는 글자 (제목 카드 등)
 void story_draw_sub(Canvas *c);        // 아래 화면

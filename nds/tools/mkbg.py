@@ -8,6 +8,7 @@
 이름 → 번호: BGI_GYM, BGI_OFFICE, BGI_LOCKER (view.h 의 BG_* 와 같은 순서가 아니어도 view.c 가 대응시킨다)
 """
 import os
+import lz10
 import numpy as np
 from PIL import Image, ImageFilter
 
@@ -65,14 +66,32 @@ ARENA_N = 192      # 경기 화면 관중석: 팔레트 64~255 (경기 중에는
 ARENA_WALL = 120   # 관중석 아랫단이 오는 캔버스 높이 = 코트 끝 벽 (view.c ARENA_OFF 와 맞물린다). 그 아래는 3D 바닥이 덮는다
 
 
-def arena_strip():
+# 경기장마다 관중석 그림 (view.h VENUE_* 순서). 그림이 없는 곳은 중립 경기장 그림을 색만 바꿔 쓴다 (view.c VENUE light)
+VENUES = ["arena3", "rbt", "pnk", "grn", "stw", "hge", "pn2", "hbu", "fin"]
+VENUE_DIR = os.environ.get("VENUE_DIR", SRC)   # 시안을 볼 때만 다른 폴더
+
+
+def venue_file(k):
+    return os.path.join(SRC, "bg_arena3.png") if k == 0 else os.path.join(VENUE_DIR, ("venue_" if VENUE_DIR == SRC else "") + VENUES[k] + ".png")
+
+
+def bench_bottom(im):
+    """관중석 아랫단: 맨 아래의 무늬 없는 벽이 시작되는 줄 (그림마다 몇 픽셀씩 다르다)"""
+    a = np.asarray(im.convert("L")).astype(float)
+    y = im.height - 8
+    while y > im.height * .8 and a[y].std() < 4:
+        y -= 1
+    return y + 1
+
+
+def arena_strip(k=0):
     """관중석 띠: 정면으로 그린 관중석(bg_arena3, 2026-12-22 사용자가 고른 시안 A). 그림 속 벽은 잘라 관중석이 3D 벽 바로 위에 오게 하고, 선수가 떠 보이게 조금만 누른다"""
-    im = Image.open(os.path.join(SRC, "bg_arena3.png")).convert("RGB")
-    return im.crop((0, 0, im.width, 928)).point(lambda v: int(v * .92))
+    im = Image.open(venue_file(k)).convert("RGB")
+    return im.crop((0, 0, im.width, 928 if k == 0 else bench_bottom(im))).point(lambda v: int(v * .92))
 
 
-def arena():
-    im = arena_strip()
+def arena(k=0):
+    im = arena_strip(k)
     h = im.height * W // im.width
     a = np.asarray(im.resize((W, h), Image.LANCZOS)).astype(float)
     a = a[-ARENA_WALL:]; h = len(a)                                   # 벽보다 높으면 위(천장)를 자른다
@@ -80,9 +99,9 @@ def arena():
     cv = np.zeros((H, W, 3))
     cv[:] = a[:3].mean((0, 1)) * .9                                   # 관중석 위: 어두운 천장
     cv[y0:ARENA_WALL] = a
-    k = np.linspace(0, 1, f)[:, None, None]
-    cv[y0:y0 + f] = cv[0, 0] * (1 - k) + cv[y0:y0 + f] * k
-    cv[ARENA_WALL:] = (28, 44, 88)
+    t = np.linspace(0, 1, f)[:, None, None]
+    cv[y0:y0 + f] = cv[0, 0] * (1 - t) + cv[y0:y0 + f] * t
+    cv[ARENA_WALL:] = (28, 44, 88) if k == 0 else a[-3:].mean((0, 1)) * .6   # 광고판 이음매로 비치는 색
     q = Image.fromarray(cv.astype("uint8")).quantize(colors=ARENA_N, method=Image.Quantize.MEDIANCUT, kmeans=4, dither=Image.Dither.NONE)
     pal = (q.getpalette() or [])[:ARENA_N * 3]
     pal += [0] * (ARENA_N * 3 - len(pal))
@@ -118,14 +137,27 @@ def main():
         for pal in pals:
             c.append("    {" + ",".join(str(v) for v in pal) + "},")
         c.append("};")
-    apix, apal, aprev = arena()
-    h += [f"#define ARENA_N {ARENA_N}", "extern const uint8_t ARENA_PIX[BGI_W * BGI_H];", "extern const uint16_t ARENA_PAL[ARENA_N];"]
-    c.append("const uint8_t ARENA_PIX[BGI_W * BGI_H] __attribute__((aligned(4))) = {")
-    for k in range(0, len(apix), 64):
-        c.append("    " + ",".join(str(v) for v in apix[k:k + 64]) + ",")
+    h += [f"#define ARENA_N {ARENA_N}", f"#define ARENA_COUNT {len(VENUES)}", "extern const uint8_t ARENA_LZ[];   // 경기장마다 LZ77 압축 (view.c 가 경기 시작 때 하나만 푼다)",
+          "extern const uint32_t ARENA_LZ_OFF[ARENA_COUNT];", "extern const uint16_t ARENA_PAL[ARENA_COUNT][ARENA_N];", "extern const uint8_t ARENA_OWN[ARENA_COUNT];   // 자기 그림이 있나"]
+    blob, off, pals, own, done = bytearray(), [], [], [], {}
+    for k, nm in enumerate(VENUES):
+        src = k if os.path.exists(venue_file(k)) else 0
+        if src not in done:
+            apix, apal, aprev = arena(src)
+            aprev.save(os.path.join(ROOT, "gfx/arena_preview.png" if src == 0 else f"gfx/venue_{nm}_preview.png"))
+            while len(blob) % 4:
+                blob.append(0)
+            done[src] = (len(blob), apal)
+            blob += lz10.compress(bytes(apix))
+        off.append(done[src][0]); pals.append(done[src][1]); own.append(int(src == k))
+    c.append(f"const uint8_t ARENA_LZ[{len(blob)}] __attribute__((aligned(4))) = {{")
+    for k in range(0, len(blob), 64):
+        c.append("    " + ",".join(str(v) for v in blob[k:k + 64]) + ",")
     c.append("};")
-    c.append("const uint16_t ARENA_PAL[ARENA_N] = {" + ",".join(str(v) for v in apal) + "};")
-    aprev.save(os.path.join(ROOT, "gfx/arena_preview.png"))
+    c.append("const uint32_t ARENA_LZ_OFF[ARENA_COUNT] = {" + ",".join(map(str, off)) + "};")
+    c.append("const uint8_t ARENA_OWN[ARENA_COUNT] = {" + ",".join(map(str, own)) + "};")
+    c.append("const uint16_t ARENA_PAL[ARENA_COUNT][ARENA_N] = {" + ",".join("{" + ",".join(map(str, p)) + "}" for p in pals) + "};")
+    print(f"경기장 그림 {len(done)}장, 압축 {len(blob)} 바이트")
     upix, usets, uprev = ui_bottom()
     h += [f"#define UIBG_N {NUI}", "extern const uint8_t UIBG_PIX[BGI_W * BGI_H];", "extern const uint16_t UIBG_PAL[3][UIBG_N];"]
     c.append("const uint8_t UIBG_PIX[BGI_W * BGI_H] __attribute__((aligned(4))) = {")

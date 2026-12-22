@@ -1,13 +1,25 @@
 #include <nds.h>
 #include "portrait.h"
 
+// 색은 모아 두었다가 프레임 끝에 한꺼번에 바꾼다: 먼저 바꾸면 새 얼굴을 푸는 동안 앞 얼굴이 새 색으로 번쩍인다
+static uint16_t pend[256 - PT_BASE0];
+static bool pend_on[2];
+void portrait_pal_commit(void) {
+    for (int k = 0; k < 2; k++) {
+        if (!pend_on[k]) continue;
+        pend_on[k] = false;
+        int b = k ? PT_BASE1 : PT_BASE0;
+        for (int i = 0; i < PT_NCOL; i++) BG_PALETTE[b + i] = pend[b - PT_BASE0 + i];
+    }
+}
 void portrait_pal(int id, int base, int dim) {
     if (id < 0 || id >= PT_COUNT) return;
     for (int i = 0; i < PT_NCOL; i++) {
         uint16_t c = PORTRAIT_PAL[id][i];
         int r = (c & 31) * dim / 100, g = ((c >> 5) & 31) * dim / 100, b = ((c >> 10) & 31) * dim / 100;
-        BG_PALETTE[base + i] = (uint16_t)(r | (g << 5) | (b << 10));
+        pend[base - PT_BASE0 + i] = (uint16_t)(r | (g << 5) | (b << 10));
     }
+    pend_on[base == PT_BASE1] = true;
 }
 
 void portrait_blit(Canvas *c, int id, int x, int y, int base, bool lit) {

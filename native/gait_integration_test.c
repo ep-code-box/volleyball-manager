@@ -8,7 +8,7 @@ int main(void) {
     V3 before[2][MAX_ROSTER];bool was_on[2][MAX_ROSTER];
     for(int f=0;f<12000;f++) {
         for(int t=0;t<2;t++)for(int p=0;p<MAX_ROSTER;p++){before[t][p]=ps[t][p].pos;was_on[t][p]=ps[t][p].on;}
-        unsigned down=f==10?128:(f==20?1:0);host_frame(down,down,-1,-1,0);
+        unsigned down=f==10?128:f==20?1:f==30?8:0;host_frame(down,down,-1,-1,0);
         if(replay_on)continue;
         for(int t=0;t<2;t++)for(int p=0;p<MAX_ROSTER;p++) {
             PState *st=&ps[t][p];if(!st->on || !was_on[t][p])continue;

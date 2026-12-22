@@ -17,7 +17,7 @@
 #include "ui.h"
 
 enum { MODE_TITLE, MODE_SCENE, MODE_HUB, MODE_TRAIN, MODE_TRESULT, MODE_TALKPICK, MODE_ANALYSIS, MODE_MATCH, MODE_FREE, MODE_PROFILE, MODE_INDIV_WHO, MODE_INDIV_WHAT, MODE_EVENT,
-       MODE_LINEUP, MODE_BRACKET, MODE_RESULT };
+       MODE_LINEUP, MODE_BRACKET, MODE_RESULT, MODE_TEAMS };
 enum { RE_PTS, RE_KILL, RE_ATT, RE_BLOCK, RE_ACE, RE_DIG, RE_RCV, RE_GOOD, RE_ERR, RE_COUNT };   // 경기 결과 화면의 기록 칸
 
 #define NTRAIN 7
@@ -90,6 +90,8 @@ static struct {
     int res_page, res_star;
     uint8_t rec[MAX_ROSTER][RE_COUNT], grow[MAX_ROSTER][A_COUNT];
     uint16_t rec_team[2][RE_COUNT];
+    // 일반 대전: 팀 고르기
+    int fr_pick[2], fr_step; bool fr_pal;                  // 고른 팀 [우리, 상대] / 0 우리 팀, 1 상대 팀, 2 시작
     // 타이틀
     int title_sel;
     char toast[64];
@@ -492,12 +494,20 @@ static void do_analysis(void) {
 }
 
 // ─────────────────────────────── 경기
+// 팀의 홈 경기장 (opp -1: 우리 리부트)
+static int home_venue(int opp) {
+    static const uint8_t V[OPP_COUNT] = {[OPP_HANBIT] = VENUE_HBU, [OPP_PRO] = VENUE_PNK, [OPP_HAEGANG] = VENUE_HGE, [OPP_PNK2] = VENUE_PN2,
+                                         [OPP_HANBIT2] = VENUE_HBU, [OPP_STEEL] = VENUE_STW, [OPP_GRN] = VENUE_GRN};
+    return opp < 0 ? VENUE_RBT : V[opp];
+}
 static void start_match(int opp) {
     if (opp != S.opp_id) load_opp(opp);
     static Team a;
     a = S.ours;
     for (int i = 0; i < a.n; i++) a.roster[i].energy = 100 - a.roster[i].fatigue;
     for (int i = 0; i < MAX_ROSTER; i++) a.coach.known[i] = KNOWN[i];
+    // 대본대로: 5화까지는 상대 팀 체육관으로 원정, 오픈컵은 중립 경기장, 결승은 결승 경기장
+    view_set_venue(opp == OPP_PRO ? VENUE_FINAL : opp == OPP_STEEL || opp == OPP_GRN ? VENUE_ARENA : home_venue(opp));
     view_init_teams(&a, &S.opp, randi_range(1, 1 << 30));
     pal_init(BG_PALETTE, a.rgb, S.opp.rgb);
     pal_init(BG_PALETTE_SUB, a.rgb, S.opp.rgb);
@@ -570,14 +580,78 @@ static void start_story(void) {
     scene_at(STORY_START);
 }
 
-static void start_free(void) {
-    if (save_info.champ && load_game()) {   // 우승하면 우리 팀으로 프로팀과 자유 경기
-        load_opp(randf() < 0.5f ? OPP_PRO : OPP_GRN);
-        for (int i = 0; i < S.ours.n; i++) S.ours.roster[i].energy = 100;
-        view_init_teams(&S.ours, &S.opp, randi_range(1, 1 << 30));
-    } else view_init(randi_range(1, 1 << 30));
-    pal_init(BG_PALETTE, M.teams[0].rgb, M.teams[1].rgb);
-    pal_init(BG_PALETTE_SUB, M.teams[0].rgb, M.teams[1].rgb);
+// ─────────────────────────────── 일반 대전: 팀 고르기
+#define FREE_N 7
+static const struct { int8_t opp; const char *note; } FREE_T[FREE_N] = {   // opp -1: 리부트
+    {-1, 0}, {OPP_PRO, "리그 최강"}, {OPP_GRN, "젊은 프로팀"}, {OPP_STEEL, "높은 블로킹"}, {OPP_HAEGANG, "노련한 실업팀"}, {OPP_PNK2, "내일의 프로"}, {OPP_HANBIT, "빠른 대학팀"}};
+static Team free_reboot;      // 우승한 저장이 있으면 그때의 명단
+static uint8_t free_ovr[FREE_N];
+static const char *free_name[FREE_N];
+static int8_t free_last[2] = {1, 2};   // 지난번에 고른 팀 (처음에는 핑크스톰 대 그린웨이브)
+
+static int team_ovr(const Team *t) {
+    int sum = player_ovr(&t->roster[t->libero]);
+    for (int i = 0; i < 6; i++) sum += player_ovr(&t->roster[t->starters[i]]);
+    return (sum + 3) / 7;
+}
+static void free_team(Team *t, int k) {
+    static Team other;
+    int o = FREE_T[k].opp;
+    if (o < 0) *t = free_reboot;
+    else if (o == OPP_PRO) build_teams(t, &other);   // 프로팀은 이야기 속보다 센 제 실력으로
+    else if (o == OPP_GRN) build_teams(&other, t);
+    else build_story_opp(t, o);
+}
+// 두 팀 유니폼 색이 비슷하면 상대가 흰 원정 유니폼을 입는다
+static void free_away_kit(const Team *a, Team *b) {
+    int d = 0;
+    for (int i = 0; i < 3; i++) d += (a->rgb[i] - b->rgb[i]) * (a->rgb[i] - b->rgb[i]);
+    if (d >= 90 * 90) return;
+    for (int i = 0; i < 3; i++) { b->rgb2[i] = b->lib_rgb[i] = b->rgb[i]; b->rgb[i] = 0xe6; }
+}
+static int team_star(const Team *t) {   // 화면에 세울 얼굴: 초상이 있는 선발 가운데 으뜸 (리베로 빼고)
+    int best = -1;
+    for (int i = 0; i < 6; i++) {
+        int pi = t->starters[i];
+        if (portrait_for_name(t->roster[pi].name) >= 0 && (best < 0 || player_ovr(&t->roster[pi]) > player_ovr(&t->roster[best]))) best = pi;
+    }
+    return best;
+}
+#define FR_PX(k) ((k) ? 170 : 6)
+static void free_stage(void) {
+    free_team(&S.ours, S.fr_pick[0]);
+    free_team(&S.opp, S.fr_pick[1]);
+    free_away_kit(&S.ours, &S.opp);
+    view_stage(&S.ours, &S.opp);
+    view_stage_bg(BG_GYM);
+    S.fr_pal = true;   // 팀 색은 그림을 다 그린 뒤에 바꾼다 (먼저 바꾸면 그리는 동안 앞 그림이 새 색으로 번쩍인다)
+    view_stage_hide(-1);
+    for (int k = 0; k < 2; k++) {
+        const Team *t = k ? &S.opp : &S.ours;
+        int st = team_star(t), pc = st >= 0 ? portrait_for_name(t->roster[st].name) : -1;
+        if (pc >= 0) view_stage_portrait_rect(k, PORTRAIT_OF[pc][PE_NEUTRAL], S.fr_step == 2 || S.fr_step == k, FR_PX(k), 27, 80, 97);
+    }
+    dirty = true;
+}
+static void free_open(void) {
+    if (!(save_info.champ && load_game())) build_story_team(&S.ours);
+    free_reboot = S.ours;
+    for (int i = 0; i < free_reboot.n; i++) { free_reboot.roster[i].energy = 100; free_reboot.roster[i].fatigue = 0; }
+    static Team t;
+    for (int k = 0; k < FREE_N; k++) { free_team(&t, k); free_ovr[k] = (uint8_t)team_ovr(&t); free_name[k] = t.name; }
+    S.fr_pick[0] = free_last[0]; S.fr_pick[1] = free_last[1];
+    S.fr_step = 0;
+    S.title_on = false;
+    S.mode = MODE_TEAMS;
+    free_stage();
+}
+void story_free_again(void) { free_open(); }
+static void free_start(void) {
+    free_last[0] = (int8_t)S.fr_pick[0]; free_last[1] = (int8_t)S.fr_pick[1];
+    view_set_venue(home_venue(FREE_T[S.fr_pick[0]].opp));   // 우리 팀 홈 경기
+    view_init_teams(&S.ours, &S.opp, randi_range(1, 1 << 30));
+    pal_init(BG_PALETTE, S.ours.rgb, S.opp.rgb);
+    pal_init(BG_PALETTE_SUB, S.ours.rgb, S.opp.rgb);
     S.mode = MODE_FREE;
 }
 
@@ -725,7 +799,7 @@ static void save_ending(int n) {
     save_write(&d);
 }
 
-// 타이틀 메뉴: 이어하기(저장이 있을 때만) / 처음부터 / 자유 경기
+// 타이틀 메뉴: 이어하기(저장이 있을 때만) / 처음부터 / 일반 대전
 static int title_n(void) { return save_info.ok ? 3 : 2; }
 #define TITLE_H(n) ((n) == 3 ? 36 : 40)
 static int title_y(int i, int n) { return n == 3 ? 44 + i * 41 : 70 + i * 48; }
@@ -749,6 +823,45 @@ static int hub_ux(int k) { return k == 6 || HUB_N == 6 ? 194 : 132; }
 #define OPT_Y(i) (20 + (i) * 30)
 #define TALK_Y(i) (18 + (i) * 27)
 
+#define FR_Y(i) (20 + (i) * 20)
+static void free_set(int k) {   // 지금 고르는 쪽의 팀을 바꾼다. 같은 팀끼리는 붙지 않는다: 우리가 상대 팀을 고르면 서로 맞바꾼다
+    int side = S.fr_step ? 1 : 0;
+    if (S.fr_pick[side] == k) return;
+    if (S.fr_pick[1 - side] == k) { if (side) return; S.fr_pick[1] = S.fr_pick[0]; }
+    S.fr_pick[side] = k;
+    free_stage();
+}
+static void free_goto(int step) { S.fr_step = step; free_stage(); }
+static void free_input(uint32_t down, int tx, int ty, bool touched) {
+    int side = S.fr_step ? 1 : 0, d = (down & KEY_DOWN) ? 1 : (down & KEY_UP) ? -1 : 0;
+    if (d && S.fr_step < 2) {
+        int k = S.fr_pick[side];
+        do k = (k + d + FREE_N) % FREE_N; while (side && k == S.fr_pick[0]);
+        free_set(k);
+    }
+    bool back = down & KEY_B, rnd = down & KEY_Y, go = down & KEY_START, next = down & KEY_A;
+    if (touched) {
+        for (int i = 0; i < FREE_N; i++) if (hit(tx, ty, 4, FR_Y(i), 248, 19)) {
+            if (S.fr_step == 2) S.fr_step = 1;
+            if (S.fr_step == 1 && i == S.fr_pick[0]) { toast("같은 팀끼리는 붙을 수 없다"); return; }
+            free_set(i);
+            free_goto(S.fr_step + 1);
+            return;
+        }
+        if (hit(tx, ty, bar_x(0, 3), BAR_Y, bar_w(3), BAR_H)) back = true;
+        else if (hit(tx, ty, bar_x(1, 3), BAR_Y, bar_w(3), BAR_H)) rnd = true;
+        else if (hit(tx, ty, bar_x(2, 3), BAR_Y, bar_w(3), BAR_H)) { if (S.fr_step == 2) go = true; else next = true; }
+    }
+    if (rnd) {
+        int k;
+        do k = randi_range(0, FREE_N - 1); while (k == S.fr_pick[0] || k == S.fr_pick[1]);
+        if (S.fr_step == 2) S.fr_step = 1;
+        free_set(k);
+    } else if (go || (next && S.fr_step == 2)) free_start();
+    else if (next) free_goto(S.fr_step + 1);
+    else if (back) { if (S.fr_step) free_goto(S.fr_step - 1); else go_title(); }
+}
+
 void story_update(uint32_t down, uint32_t held, int tx, int ty, bool touched, float dt) {
     if (S.toast_t > 0 && --S.toast_t == 0) dirty = true;
     if (S.fx_t > 0 && --S.fx_t == 0) { S.fx[0] = 0; dirty = true; }
@@ -760,7 +873,7 @@ void story_update(uint32_t down, uint32_t held, int tx, int ty, bool touched, fl
     }
     switch (S.mode) {
     case MODE_FREE:
-        if ((held & KEY_L) && (down & KEY_START)) go_title();   // 자유 경기에서 타이틀로
+        if ((held & KEY_L) && (down & KEY_START)) go_title();   // 일반 대전에서 타이틀로
         return;
     case MODE_MATCH:
         return;
@@ -775,7 +888,7 @@ void story_update(uint32_t down, uint32_t held, int tx, int ty, bool touched, fl
         if (n == 2) pick++;                       // 저장이 없으면 "이어하기" 가 없다
         if (pick == 0) continue_story();
         else if (pick == 1) start_story();
-        else start_free();
+        else free_open();
         return;
     }
     case MODE_SCENE:
@@ -912,6 +1025,7 @@ void story_update(uint32_t down, uint32_t held, int tx, int ty, bool touched, fl
     case MODE_ANALYSIS:
         if ((down & (KEY_A | KEY_B)) || touched) { S.mode = MODE_HUB; hub_stage(); }
         return;
+    case MODE_TEAMS: free_input(down, tx, ty, touched); return;
     case MODE_LINEUP: lineup_input(down, tx, ty, touched); return;
     case MODE_BRACKET:
         if ((down & (KEY_A | KEY_B)) || (touched && hit(tx, ty, bar_x(0, 1), BAR_Y, bar_w(1), BAR_H))) {
@@ -2023,13 +2137,62 @@ static void draw_talkpick(Canvas *c) {
     button(c, bar_x(0, 1), BAR_Y, bar_w(1), BAR_H, "돌아가기 (B)", false, false);
 }
 
+static const char *free_note(int k) { return FREE_T[k].note ? FREE_T[k].note : save_info.champ ? "우승한 그 팀" : "막 모인 언더독"; }
+static void draw_teams_top(Canvas *c) {
+    static const char *const ML[3] = {"공격", "리시브", "블로킹"};
+    const Team *t[2] = {&S.ours, &S.opp};
+    char b[64];
+    int lu[2][7];
+    cv_clear(c, C_HUD);
+    cv_title(c, &FONT_REG, 18, "일반 대전 — 팀 고르기", C_T0, cv_ink(S.ours.rgb), 250);
+    for (int k = 0; k < 2; k++) {
+        int x = FR_PX(k), st = team_star(t[k]);
+        for (int i = 0; i < 6; i++) lu[k][i] = t[k]->starters[i];
+        lu[k][6] = t[k]->libero;
+        if (st >= 0) cv_rect(c, x, 27, 80, 97, C_CLEAR);
+        cv_rect(c, x - 3, 130, 86, 16, k ? C_T1 : C_T0);
+        const Font *nf = text_w(&FONT_REG, t[k]->name) > 82 ? &FONT_COND : &FONT_REG;
+        cv_text_c(c, nf, x - 3, 86, nf == &FONT_REG ? 131 : 132, t[k]->name, cv_ink(t[k]->rgb));
+        if (st >= 0) { snprintf(b, sizeof(b), "%d %s", t[k]->roster[st].num, t[k]->roster[st].name); cv_text_c(c, &FONT_COND, x - 3, 86, 150, b, C_WHITE); }
+        cv_text_c(c, &FONT_COND, x - 3, 86, 164, k && S.opp.rgb[0] == 0xe6 && S.opp.rgb[1] == 0xe6 ? "흰 원정 유니폼" : free_note(S.fr_pick[k]), C_DIM);
+        snprintf(b, sizeof(b), "%s 감독", t[k]->coach.name);
+        cv_text_c(c, &FONT_COND, x - 3, 86, 177, k ? b : "내가 맡는 팀", k ? C_DIM : C_GOLD);
+    }
+    cv_text_big(c, &FONT_REG, 128 - text_w(&FONT_REG, "VS"), 26, "VS", C_GOLD, 0, 2);
+    for (int i = 0; i < 4; i++) {
+        int a = i ? lineup_metric(t[0], lu[0], i - 1) : free_ovr[S.fr_pick[0]], o = i ? lineup_metric(t[1], lu[1], i - 1) : free_ovr[S.fr_pick[1]], y = 62 + i * 23;
+        cv_text_c(c, &FONT_COND, 98, 60, y + 2, i ? ML[i - 1] : "종합", C_DIM);
+        cv_num(c, 92, y, a, a >= o ? C_WHITE : C_GRAY, 1);
+        cv_num(c, 164 - cv_num_w(o, 1), y, o, o >= a ? C_WHITE : C_GRAY, 1);
+    }
+}
+static void draw_teams(Canvas *c) {
+    static const char *const H[3] = {"내가 맡을 팀을 고른다", "상대 팀을 고른다", "이대로 붙을까?"};
+    header(c, H[S.fr_step]);
+    for (int i = 0; i < FREE_N; i++) {
+        int y = FR_Y(i), side = i == S.fr_pick[0] ? 0 : i == S.fr_pick[1] ? 1 : -1;
+        bool on = S.fr_step < 2 && i == S.fr_pick[S.fr_step];
+        glass(c, 4, y, 248, 19, 2);
+        if (on) cv_rect(c, 4, y, 248, 19, C_GOLD);
+        if (side >= 0) cv_sash(c, 4, y, 40, 19, side ? C_T1 : C_T0, 0);
+        if (side >= 0) cv_text(c, &FONT_COND, 9, y + 3, side ? "상대" : "우리", cv_ink(side ? S.opp.rgb : S.ours.rgb), 0);
+        cv_text(c, &FONT_REG, 48, y + 2, free_name[i], on ? C_BLACK : C_WHITE, 0);
+        cv_text(c, &FONT_COND, 142, y + 3, free_note(i), on ? C_BLACK : C_DIM, 0);
+        cv_num(c, 246 - cv_num_w(free_ovr[i], 1), y + 2, free_ovr[i], on ? C_BLACK : C_WHITE, 1);
+    }
+    button(c, bar_x(0, 3), BAR_Y, bar_w(3), BAR_H, "뒤로 (B)", false, false);
+    button(c, bar_x(1, 3), BAR_Y, bar_w(3), BAR_H, "무작위 (Y)", false, false);
+    button(c, bar_x(2, 3), BAR_Y, bar_w(3), BAR_H, S.fr_step == 2 ? "경기 시작" : "다음 (A)", S.fr_step == 2, false);
+    if (S.fr_pal) { S.fr_pal = false; pal_init(BG_PALETTE, S.ours.rgb, S.opp.rgb); pal_init(BG_PALETTE_SUB, S.ours.rgb, S.opp.rgb); }
+}
+
 static void draw_title_sub(Canvas *c) {
     header(c, "SPIKE MANAGER  ·  여자배구 감독 시뮬레이션");
     char cont[24];
     snprintf(cont, sizeof(cont), "%d화부터", save_info.ep);
-    const char *T[3] = {"이어하기", "스토리 모드", "자유 경기"};
+    const char *T[3] = {"이어하기", "스토리 모드", "일반 대전"};
     const char *D[3] = {cont, save_info.ok || save_info.endings ? "처음부터" : "1화 다시, 코트로",
-                        save_info.champ ? "리부트 vs 프로팀" : "핑크스톰 vs 그린웨이브"};
+                        "일곱 팀 가운데 골라 한 경기"};
     int n = title_n();
     for (int i = 0; i < n; i++) {
         int y = title_y(i, n), h = TITLE_H(n), k = i + 3 - n, in = (h - 36) / 2;
@@ -2041,7 +2204,7 @@ static void draw_title_sub(Canvas *c) {
         cv_text(c, &FONT_COND, 48, y + in + 23, D[k], on ? C_BLACK : C_DIM, 0);
     }
     cv_text_c(c, &FONT_COND, 0, 256, n == 3 ? 26 : 40, "▲▼ 고르기 · A 시작 · 터치", C_DIM);
-    cv_text_c(c, &FONT_COND, 0, 256, 172, "자유 경기 중 L+START: 타이틀로", C_DIM);
+    cv_text_c(c, &FONT_COND, 0, 256, 172, "대전 중 L+START: 타이틀로", C_DIM);
 }
 
 void story_draw_sub(Canvas *c) {
@@ -2055,6 +2218,7 @@ void story_draw_sub(Canvas *c) {
     case MODE_INDIV_WHAT: draw_indiv_what(c); break;
     case MODE_EVENT: draw_event(c); break;
     case MODE_TRAIN: draw_train(c); break;
+    case MODE_TEAMS: draw_teams(c); break;
     case MODE_LINEUP: draw_lineup(c); break;
     case MODE_BRACKET: draw_bracket(c); break;
     case MODE_RESULT: draw_result(c); break;
@@ -2158,6 +2322,7 @@ static void draw_management_top(Canvas *c) {
 
 void story_draw_top(Canvas *hud) {
     if (S.mode==MODE_HUB || S.mode==MODE_TRAIN || S.mode==MODE_ANALYSIS || S.mode==MODE_TALKPICK) { draw_management_top(hud); return; }
+    if (S.mode == MODE_TEAMS) { draw_teams_top(hud); return; }
     if (S.mode == MODE_LINEUP) { draw_lineup_top(hud); return; }
     if (S.mode == MODE_BRACKET) { draw_bracket_top(hud); return; }
     if (S.mode == MODE_RESULT) { draw_result_top(hud); return; }

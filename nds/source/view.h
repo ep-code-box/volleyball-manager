@@ -5,6 +5,8 @@
 
 extern Match M;
 
+enum { VENUE_ARENA, VENUE_RBT, VENUE_PNK, VENUE_GRN, VENUE_STW, VENUE_HGE, VENUE_PN2, VENUE_HBU, VENUE_FINAL, VENUE_N };   // 경기장: 중립(오픈컵), 팀마다 홈, 결승
+void view_set_venue(int k);
 void view_init(uint32_t seed);
 void view_update(float dt);
 void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty);

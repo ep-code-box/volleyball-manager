@@ -12,7 +12,7 @@ int main(void) {
     for(int seed=1;seed<=3;seed++) {
         host_init(1,777*seed);bool prev=false;V2 at={0,0},vel={0,0};float pz=0,peak=0;int dir=0;bool have_v=false;
         for(int f=0;f<16000;f++) {
-            unsigned down=f==10?128:(f==20?1:0);host_frame(down,down,-1,-1,0);
+            unsigned down=f==10?128:f==20?1:f==30?8:0;host_frame(down,down,-1,-1,0);
             bool on=phase==PH_PLAY && !replay_on && hitstop<=0;
             if(!on){if(phase!=PH_PLAY || replay_on)prev=false;continue;}
             V3 c=proj(v3(0,0,4.5f));V2 now=v2(c.x-shake_off.x,c.y-shake_off.y);

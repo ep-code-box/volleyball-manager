@@ -79,7 +79,7 @@ static void do_skip(void) {
     if (view_over()) {
         board_on = false; dec_on = false; card_team = -1;
         if (story_in_story_match()) story_match_done();   // 스토리 경기: 이야기로 돌아간다
-        else view_init(randi_range(1, 1 << 30));
+        else story_free_again();   // 일반 대전: 팀 고르기로
         return;
     }
     view_skip_set();
@@ -752,6 +752,6 @@ void ui_draw(Canvas *c) {
     snprintf(sp, sizeof(sp), "배속 %dx", (int)view_speed());
     btn_draw(c, 0, sp, view_speed() > 1);
     btn_draw(c, 1, "작전판", board_on);
-    btn_draw(c, 2, view_over() ? (story_in_story_match() ? "계속 ▶" : "새 경기") : "세트 스킵", view_over() && story_in_story_match());
+    btn_draw(c, 2, view_over() ? (story_in_story_match() ? "계속 ▶" : "다시 고르기") : "세트 스킵", view_over() && story_in_story_match());
     btn_draw(c, 3, view_cut_enabled() ? "컷신 ON" : "컷신 OFF", view_cut_enabled());
 }

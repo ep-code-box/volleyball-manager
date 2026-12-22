@@ -51,7 +51,7 @@ int main(void) {
     for (int f=0; f<8000 && presentations<2; f++) {
         int previous=phase, old_n=R.nbeats; bool was_replay=replay_on;
         V3 old_end=R.beats[R.nbeats-1].to;
-        unsigned down=f==10?128:(f==20?1:0);
+        unsigned down=f==10?128:f==20?1:f==30?8:0;   // 일반 대전 → 팀 고르기에서 START
         host_frame(down,down,-1,-1,0);
         if (phase==PH_AFTER && previous==PH_PLAY) {
             after_frames=0; points++; landing=ball;
