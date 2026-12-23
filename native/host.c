@@ -60,6 +60,7 @@ static const char *save_path(void) {
 #endif
     return p;
 }
+char save_why[16] = "";
 bool plat_save(const void *data, int size) {
     const char *p = save_path();
     if (!p) return true;

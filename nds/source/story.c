@@ -695,7 +695,7 @@ static bool save_read(SaveData *d) {
     memset((uint8_t *)d + SAVE_SIZE3, 0, sizeof(*d) - SAVE_SIZE3);
     return true;
 }
-static void save_write(SaveData *d) { d->magic = SAVE_MAGIC; d->sum = save_sum(d, sizeof(*d)); if (!plat_save(d, sizeof(*d))) fx_add("저장 실패: SD 카드를 찾지 못했다"); }
+static void save_write(SaveData *d) { d->magic = SAVE_MAGIC; d->sum = save_sum(d, sizeof(*d)); if (!plat_save(d, sizeof(*d))) { char b[64]; snprintf(b, sizeof(b), "저장 실패: 저장할 곳이 없다 (%s)", save_why); fx_add(b); } }
 static void save_peek(void) {
     static SaveData d;
     memset(&save_info, 0, sizeof(save_info));
@@ -2212,7 +2212,12 @@ static void draw_title_sub(Canvas *c) {
         cv_text_big(c, &FONT_REG, 48, y + in, T[k], on ? C_BLACK : C_WHITE, 0, 2);
         cv_text(c, &FONT_COND, 48, y + in + 23, D[k], on ? C_BLACK : C_DIM, 0);
     }
+#ifdef SAVETEST
+    extern char save_test[3][48];
+    for (int i = 0; i < 2; i++) cv_text(c, &FONT_COND, 6, 18 + i * 12, save_test[i], C_GOLD, 0);
+#else
     cv_text_c(c, &FONT_COND, 0, 256, n == 3 ? 26 : 40, "▲▼ 고르기 · A 시작 · 터치", C_DIM);
+#endif
     cv_text(c, &FONT_COND, 16, 172, "경기 중 L+X: 해설 끄기 · L+START: 타이틀", C_DIM, 0);
     cv_text_r(c, &FONT_COND, 252, 172, GAME_VERSION_TEXT, C_DIM);
 }

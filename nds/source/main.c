@@ -17,6 +17,7 @@
 #include "music.h"
 #include "version.h"
 #include <malloc.h>
+#include <errno.h>
 
 static uint8_t buf_hud[256 * 192], buf_crowd[256 * 192], buf_sub[256 * 192];
 volatile uint32_t vblanks;        // music.c 도 본다
@@ -51,6 +52,9 @@ int main(void) {
     plat_snd_init();
     plat_voice_init();
     plat_music_init();
+#ifdef SAVETEST
+    extern void save_diag(void); save_diag();
+#endif
     game_init((uint32_t)time(NULL) ^ 0x5EED);
 
     Canvas hud = {buf_hud, 256, 192}, crowd = {buf_crowd, 256, 192}, sub = {buf_sub, 256, 192};
@@ -150,6 +154,7 @@ int main(void) {
 #define SAVE_FILE "/spike_manager.sav"
 #define SAVE_SLOT 4096
 static int save_fat = -1, save_slot;
+char save_why[16] = "";          // 저장이 안 된 까닭: S 카드 파일, C 저장 칩 (뒤는 상태값과 단계). 안내문에 붙인다
 static bool fat_ok(void) { if (save_fat < 0) save_fat = fatInitDefault(); return save_fat; }
 
 // 저장 칩. libnds 의 함수는 "다 썼다"는 답을 끝없이 기다려서, 칩이 없는 기기·에뮬에서 게임이 멈췄다 (2026-12-22) → 기다림에 끝을 둔다.
@@ -157,6 +162,7 @@ static bool fat_ok(void) { if (save_fat < 0) save_fat = fatInitDefault(); return
 static bool spi_dead;            // 답이 없다: 이번 저장·읽기는 바로 그만둔다
 static uint16_t card_own;
 static int chip_al = 2;
+static uint8_t chip_wr = 0x02;     // 쓰기 명령: 0x02(EEPROM), 0x0A(플래시: 지우고 쓴다)
 static uint8_t spi(uint8_t v) {
     if (spi_dead) return 0xff;
     REG_AUXSPIDATA = v;
@@ -164,14 +170,17 @@ static uint8_t spi(uint8_t v) {
     while (REG_AUXSPICNT & CARD_SPI_BUSY) if (++i > 20000) { spi_dead = true; return 0xff; }
     return (uint8_t)REG_AUXSPIDATA;
 }
+static bool chip_sdk = true;      // 명령 끝내기: 참 = 마지막 바이트를 HOLD 없이 보낸다 (상용 게임 방식), 거짓 = HOLD 를 켠 채 연결만 끊는다 (libnds 방식)
+static uint8_t spi_z(uint8_t v) { if (chip_sdk) REG_AUXSPICNT = CARD_ENABLE | CARD_SPI_ENABLE; return spi(v); }      // 마지막 바이트
 static void spi_on(uint8_t cmd) { REG_AUXSPICNT = CARD_ENABLE | CARD_SPI_ENABLE | CARD_SPI_HOLD; spi(cmd); }
-static void spi_off(void) { REG_AUXSPICNT = CARD_SPI_HOLD; }   // libnds 와 같게: 칩 선택을 놓는다
+static void spi_off(void) { REG_AUXSPICNT = chip_sdk ? 0 : CARD_SPI_HOLD; }
+static void spi_cmd(uint8_t cmd) { REG_AUXSPICNT = CARD_ENABLE | CARD_SPI_ENABLE | (chip_sdk ? 0 : CARD_SPI_HOLD); spi(cmd); spi_off(); }      // 한 바이트짜리 명령
 static void spi_at(int at) { for (int k = chip_al - 1; k >= 0; k--) spi((uint8_t)(at >> (8 * k))); }
 static void card_take(void) { spi_dead = false; card_own = REG_EXMEMCNT; sysSetCardOwner(true); }   // 슬롯을 주 CPU 가 쓴다
 static void card_give(void) { REG_AUXSPICNT = 0; REG_EXMEMCNT = card_own; }
 static bool chip_wait(void) {
     for (int i = 0; i < 400; i++) {      // 한 번 쓰기는 길어야 10ms
-        spi_on(0x05); uint8_t st = spi(0); spi_off();
+        spi_on(0x05); uint8_t st = spi_z(0); spi_off();
         if (spi_dead) return false;
         if (!(st & 1)) return true;
         swiDelay(1000);
@@ -180,36 +189,36 @@ static bool chip_wait(void) {
 }
 static void chip_read(int at, uint8_t *d, int n) {
     spi_on(0x03); spi_at(at);
-    for (int i = 0; i < n; i++) d[i] = spi(0);
+    for (int i = 0; i < n; i++) d[i] = i == n - 1 ? spi_z(0) : spi(0);
     spi_off();
 }
 static bool chip_write(int at, const uint8_t *d, int n) {
     while (n > 0) {
-        int k = 128 - (at & 127);        // 한 쪽 128바이트를 넘지 않게
+        int k = 32 - (at & 31);          // 8KB 칩의 한 쪽 32바이트를 넘지 않게
         if (k > n) k = n;
-        spi_on(0x06); spi_off();
-        spi_on(0x02); spi_at(at);
-        for (int i = 0; i < k; i++) spi(d[i]);
+        spi_cmd(0x06);
+        spi_on(chip_wr); spi_at(at);
+        for (int i = 0; i < k; i++) (i == k - 1 ? spi_z : spi)(d[i]);
         spi_off();
         if (!chip_wait()) return false;
         at += k; d += k; n -= k;
     }
     return true;
 }
-static const uint8_t AL[3] = {2, 3, 1};
+static const uint8_t AL[3] = {2, 3, 3}, WR[3] = {0x02, 0x0A, 0x02};      // 저장 한 칸이 4KB 라 주소 1바이트(512B) 칩에는 못 넣는다
 static bool chip_find(uint32_t h[2][2]) {   // 저장이 있는 칸의 머리말을 읽는다. 어느 주소 길이로도 없으면 false
     for (int k = 0; k < 3; k++) {
-        chip_al = AL[k];
+        chip_al = AL[k]; chip_wr = WR[k];
         for (int s = 0; s < 2; s++) chip_read(s * SAVE_SLOT, (uint8_t *)h[s], 8);
         if (h[0][0] == 0x5350u || h[1][0] == 0x5350u) return !spi_dead;
     }
-    chip_al = 2;
+    chip_al = 2; chip_wr = 0x02;
     return false;
 }
 bool plat_save(const void *data, int size) {
     if (fat_ok()) {
         FILE *f = fopen(SAVE_FILE, "wb");
-        if (f) { bool ok = fwrite(data, 1, size, f) == (size_t)size; return fclose(f) == 0 && ok; }
+        if (f) { bool ok = fwrite(data, 1, size, f) == (size_t)size; ok = fclose(f) == 0 && ok; if (!ok) snprintf(save_why, sizeof(save_why), "S%d", errno); return ok; }
     }
     static uint8_t chk[SAVE_SLOT];
     if (size + 8 > SAVE_SLOT) return false;
@@ -223,15 +232,47 @@ bool plat_save(const void *data, int size) {
     }
     int to = save_slot ^ 1;
     for (int k = 0; k < 3 && !ok && !spi_dead; k++) {
-        if (!had) chip_al = AL[k]; else if (k) break;
+        if (!had) { chip_al = AL[k]; chip_wr = WR[k]; } else if (k) break;
         if (!chip_write(to * SAVE_SLOT + 8, data, size)) continue;
         chip_read(to * SAVE_SLOT + 8, chk, size);
         ok = !memcmp(chk, data, size) && chip_write(to * SAVE_SLOT, (uint8_t *)hd, 8);
     }
+    if (!ok) { spi_dead = false; spi_on(0x05); uint8_t st = spi_z(0); spi_off(); snprintf(save_why, sizeof(save_why), "C%02X-%d%d", st, had, spi_dead); }
     card_give();
     if (ok) save_slot = to;
     return ok;
 }
+#ifdef SAVETEST
+// 저장 진단 (make SAVETEST=1): 켤 때마다 방식마다 켠 횟수를 적어 두고 타이틀에 보여 준다. 껐다 켜서 숫자가 늘면 그 방식은 살아남는다
+char save_test[3][48];
+void save_diag(void) {
+    static const struct { char nm; uint8_t al, wr; uint16_t at; } W[4] = {{'2', 2, 0x02, 0x1E00}, {'A', 3, 0x0A, 0x1C00}, {'3', 3, 0x02, 0x1D00}, {'1', 1, 0x02, 0x40}};
+    bool f0 = fat_ok(); int fn = 0, fw = 0;
+    if (f0) {
+        FILE *f = fopen("/spike_test.bin", "rb"); if (f) { if (fread(&fn, 4, 1, f) != 1) fn = -1; fclose(f); }
+        int v = fn + 1; f = fopen("/spike_test.bin", "wb"); if (f) { fw = fwrite(&v, 4, 1, f) == 1; if (fclose(f)) fw = 0; }
+    }
+    card_take();
+    int m = snprintf(save_test[0], 48, "SD%d%d%d", f0, fn, fw), n = 0;
+    for (int z = 0; z < 2; z++) {      // z 0 = 상용 게임 방식, 1 = libnds 방식
+        chip_sdk = !z;
+        uint8_t id[3]; spi_on(0x9F); for (int i = 0; i < 3; i++) id[i] = i == 2 ? spi_z(0) : spi(0); spi_off();
+        spi_on(0x05); uint8_t st = spi_z(0); spi_off();
+        m += snprintf(save_test[0] + m, (size_t)(48 - m), " %02X/%02X%02X%02X", st, id[0], id[1], id[2]);
+        for (int i = 0; i < 4; i++) {
+            uint8_t d[4], e[4]; int at = W[i].at + z * 16; chip_al = W[i].al; chip_wr = W[i].wr; spi_dead = false;
+            chip_read(at, d, 4); int c = d[0] == 'S' && d[1] == 'P' ? d[2] : 0;
+            e[0] = 'S'; e[1] = 'P'; e[2] = (uint8_t)(c + 1); e[3] = (uint8_t)~e[2];
+            bool w = chip_write(at, e, 4); chip_read(at, d, 4);
+            n += snprintf(save_test[1] + n, (size_t)(48 - n), "%c%d%s ", W[i].nm, c, !memcmp(d, e, 4) ? "O" : spi_dead ? "D" : w ? "X" : "B");
+        }
+        n += snprintf(save_test[1] + n, (size_t)(48 - n), z ? "" : "/ ");
+    }
+    chip_sdk = true;
+    chip_al = 2; chip_wr = 0x02; card_give();
+    snprintf(save_test[2], 48, "%s", save_why);
+}
+#endif
 bool plat_load(void *data, int size) {
     if (fat_ok()) {
         FILE *f = fopen(SAVE_FILE, "rb");

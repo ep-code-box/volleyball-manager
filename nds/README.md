@@ -64,10 +64,10 @@ FPU가 없으므로 반복 계산은 표·캐시로 줄인다. 아래 화면은 
 - `source/story.c`: 대본 실행기(대사·선택지·효과·분기), 허브·훈련·분석·면담, 경기 연결
 - `view.c` 무대 모드: 배경(체육관·사무실·라커룸·경기장·밤) + 인물 스프라이트 크게(말하는 사람만 밝게)
 - `data.c`: `build_story_team` (리부트 배구단), `build_story_opp` (한빛대학교)
-- 저장: 자작 롬의 정식 방법대로 SD 카드(DLDI)의 `/spike_manager.sav` 파일에 쓴다. 카드가 없으면 카트리지 저장 칩을 써 본다 (`main.c` plat_save)
-  - 플래시카트·melonDS: 드라이버를 알아서 넣어 준다. melonDS 는 설정의 DLDI 탭에서 SD 카드를 켠다
-  - DeSmuME: 기본으로는 SD 카드가 없다. `make M3D=1 dldipatch` 로 R4 드라이버를 넣은 롬을 쓰고 Config → Slot 1 을 R4 로 바꿔 폴더를 고른다 (명령줄 `--slot1=R4 --slot1-fat-dir=폴더`)
-  - 출처: https://blocksds.skylyrac.net/docs/guides/filesystem/ (2026-12-23)
+- 저장: SD 카드(DLDI)가 있으면 `/spike_manager.sav` 파일에, 없으면 카트리지 저장 칩에 쓴다 (`main.c` plat_save)
+  - 저장 칩 명령은 **마지막 한 바이트를 HOLD 없이 보내** 끝낸다 (상용 게임 방식). libnds 처럼 HOLD 를 켠 채 끊으면 DeSmuME 는 명령이 끝난 줄 몰라 저장이 모두 실패했다 (2026-12-23). DeSmuME 에서 껐다 켜서 이어하기까지 확인
+  - 롬에 고유 코드 `SPKM` 을 단다. 코드가 `####`(자작 롬)이면 저장 칩을 안 붙이는 에뮬레이터가 있다: 휴대기에서 `####` 롬은 저장 실패, `SPKM` 롬은 저장 확인 (2026-12-23). 예전 표시가 필요하면 `make CART=0`
+  - 안 될 때는 `make M3D=1 SAVETEST=1`: 켤 때마다 방식별 결과를 타이틀에 찍는다
 
 ## 중계 상태·검증 문서
 

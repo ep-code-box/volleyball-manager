@@ -9,7 +9,7 @@ export WONDERFUL_TOOLCHAIN ?= /opt/wonderful
 
 NAME		:= spike_manager
 GAME_TITLE	:= Spike Manager
-GAME_SUBTITLE	:= Volleyball Manager v0.5.1
+GAME_SUBTITLE	:= Volleyball Manager v0.5.2
 GAME_AUTHOR	:= prototype
 GAME_ICON	:= art/icon/icon_B.png
 # 아이콘: 32x32 16색, tools/mkicon.py (컨셉아트의 뒤돌아보는 얼굴)
@@ -32,7 +32,18 @@ DEFINES		:= -DM3D
 NITROFSDIR	:= nitrofs nitrofs_3d
 endif
 
+ifeq ($(SAVETEST),1)
+DEFINES		+= -DSAVETEST
+endif
+
 include $(BLOCKSDS)/sys/default_makefiles/rom_arm9/Makefile
+
+# 정식 게임처럼 고유 코드를 단다. 실행기(휴대기의 에뮬레이터·melonDS)는 코드가 #### 이면 자작 롬으로 보고 저장 칩을 붙이지 않는다 (2026-12-23 휴대기 확인).
+# DSi 겸용 표시(unit code 2)도 끈다: 남아 있으면 melonDS 가 롬 파일 시스템 읽기를 막는다. 자작 롬 표시가 필요하면 make CART=0
+CART		?= 1
+ifeq ($(CART),1)
+NDSTOOL_ARGS	+= -g SPKM EP SPIKEMANAGER -uc 0
+endif
 
 $(ELF): $(FP_ITCM)
 $(FP_ITCM): tools/softfloat_itcm.sh
