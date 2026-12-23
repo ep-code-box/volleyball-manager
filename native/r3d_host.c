@@ -261,9 +261,11 @@ void r3_actor(const V2 q[4], bool flip, const R3Actor *a) {
     int k = nactors++, n0 = gv_n;
     actors[k] = *a;
     float u0 = (k % 4) / 4.0f, v0 = (k / 4) / 4.0f, u1 = u0 + 0.25f, v1 = v0 + 0.25f;   // 4x4 칸
+    bool hero = a->hero > 0;      // 주인공은 한 칸을 크게 따로 그린 그림에서 읽는다 (players3d.gd hero)
+    if (hero) { u0 = v0 = 0; u1 = v1 = 1; }
     if (flip) { float s = u0; u0 = u1; u1 = s; }
     r3_sprite(q, u0, v0, u1, v1, 0, 31);
-    for (int i = n0; i < gv_n; i++) gv_col[i][2] = 1;   // 셰이더가 모델 그림에서 읽게
+    for (int i = n0; i < gv_n; i++) gv_col[i][1] = hero, gv_col[i][2] = 1;   // 셰이더가 모델 그림에서 읽게
 }
 // 그림자: 선수와 같은 칸을 검게 바닥 네모에 붙인다. 선수보다 먼저 그려야 하므로 따로 모았다가 r3_end 에서 표시해 둔 자리에 끼운다
 static float sh_pos[96][2], sh_col[96][4], sh_uv[96][2];

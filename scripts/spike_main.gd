@@ -73,6 +73,7 @@ uniform sampler2D bank0 : filter_nearest;
 uniform sampler2D bank1 : filter_nearest;
 uniform sampler2D pal : filter_nearest;
 uniform sampler2D actors : filter_linear;
+uniform sampler2D hero : filter_linear_mipmap;      // 하이라이트 주인공 한 칸 (고해상도)
 uniform sampler2D cut0 : filter_linear;      // 3D 컷신 선수 (cut3d.gd)
 uniform sampler2D cut1 : filter_linear;
 uniform vec4 cut_fill[2];                    // 실루엣 색 (a = 켬)
@@ -120,7 +121,7 @@ void fragment() {
 			float s = 0.0;
 			for (int i = 0; i < 9; i++) s += texture(actors, UV + vec2(float(i % 3 - 1), float(i / 3 - 1)) * 0.0022).a;
 			COLOR = vec4(vec3(0.07, 0.03, 0.09) * s / 9.0, s / 9.0) * COLOR.a;
-		} else COLOR = texture(actors, UV) * COLOR.a;   // 3D 모델 한 칸 (이미 미리 곱한 알파)
+		} else COLOR = (COLOR.g > 0.5 ? texture(hero, UV) : texture(actors, UV)) * COLOR.a;   // 3D 모델 한 칸 (이미 미리 곱한 알파)
 	} else {
 		int row = int(round(COLOR.r * 255.0));
 		int b = COLOR.g > 0.5 ? 1 : 0;
@@ -234,6 +235,7 @@ func _setup_gpu() -> void:
 	mat.set_shader_parameter("pal", pal_tex)
 	if actors:
 		mat.set_shader_parameter("actors", actors.get_texture())
+		mat.set_shader_parameter("hero", actors.hero.get_texture())
 	if cut:
 		mat.set_shader_parameter("cut0", cut.vp[0].get_texture())
 		mat.set_shader_parameter("cut1", cut.vp[1].get_texture())

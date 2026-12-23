@@ -45,7 +45,7 @@ void r3_sprite_bank(void);                          // 다음 r3_sprite 가 이�
 #define R3_CELL_W 4.0f      // 한 칸의 크기(m)와 바닥점의 자리: scripts/players3d.gd 와 같아야 한다
 #define R3_CELL_H 3.0f
 #define R3_CELL_UNDER 0.5f
-typedef struct { float id, clip, t, skin, jersey[3], hair[3], style, turn, num, pitch, kit, expr; } R3Actor;   // 누가(팀*12+번호) 어떤 동작의 몇 초째인가, 피부·상의·머리색·머리 모양(0~4), 화면 안쪽으로 돌아선 각도(라디안), 등번호(좌우로 뒤집어 붙일 때는 음수), 팀 옷(r3_kit, 리베로는 +8), 표정(face_of)
+typedef struct { float id, clip, t, skin, jersey[3], hair[3], style, turn, num, pitch, kit, expr, hero; } R3Actor;   // 누가(팀*12+번호) 어떤 동작의 몇 초째인가, 피부·상의·머리색·머리 모양(0~4), 화면 안쪽으로 돌아선 각도(라디안), 등번호(좌우로 뒤집어 붙일 때는 음수), 팀 옷(r3_kit, 리베로는 +8), 표정(face_of), 하이라이트 주인공인가 (좋은 모델·큰 해상도로 그린다)
 #if defined(SPIKE_HOST) || defined(M3D)
 extern int r3_models;       // 1 이면 모델로 그린다
 #else
@@ -64,6 +64,7 @@ void r3_live_vram(void);                           // 그림을 텍스처 뱅크
 void r3_live_drop(void);                           // 뱅크를 그림 선수(이야기 화면)에게 돌려준다
 bool r3_live_on(void);
 void r3_live_begin(void);
+void r3_hero_load(int id, int style, int kit);      // 하이라이트 주인공 한 사람을 좋은 모델로
 void r3_live_depth(int *zi);
 void r3_live_draw(const V2 q[4], bool flip, const R3Actor *a);
 extern uint32_t r3_live_us[2];

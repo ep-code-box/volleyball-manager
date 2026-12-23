@@ -2659,6 +2659,9 @@ static void replay_start(void) {
     replay_wipe=WIPE_T;
     if(r3_models && replay_team>=0) replay_time=maxf(0, replay_hit+shot_now()->from-replay_frames[replay_first].time);
     replay_live_focus=focus; replay_live_zoom=zoom; replay_live_cam=cam_x; replay_on=true;
+#if defined(M3D) && !defined(SPIKE_HOST)
+    if(replay_team>=0) { const Player *p=&M.teams[replay_team].roster[replay_player]; r3_hero_load(replay_team*12+replay_player, p->hair_style%HAIR_STYLES, r3_kit(M.teams[replay_team].short_name)); }
+#endif
 }
 
 // 프레임 풀기: 롬에는 LZ 압축. 푼 그림은 실제 크기만큼만 차례로 쌓아 두고(고리 모양 저장소), 꽉 차면 가장 오래된 것부터 덮는다.
@@ -2794,7 +2797,7 @@ static void draw_player(int t, int pi) {
             }
             st->turn += (want - st->turn) * 0.16f;
         }
-        R3Actor a = {t * 12 + pi, c, now - 10, d->skin, {jc[0], jc[1], jc[2]}, {d->hair_rgb[0], d->hair_rgb[1], d->hair_rgb[2]}, (float)(d->hair_style % HAIR_STYLES), (replay_on ? replay_frames[(replay_first + replay_index) % REPLAY_N].players[t][pi].turn : st->turn) + (rc.on ? flip ? -rc.yaw : rc.yaw : 0), flip ? -(float)d->num : (float)d->num, rc.on ? (rc.deg - CAM_DEG) * 0.01745329f : 0, (float)(r3_kit(M.teams[t].short_name) + (d->pos == POS_L ? 8 : 0)), (float)face_of(c, now - 10)};
+        R3Actor a = {t * 12 + pi, c, now - 10, d->skin, {jc[0], jc[1], jc[2]}, {d->hair_rgb[0], d->hair_rgb[1], d->hair_rgb[2]}, (float)(d->hair_style % HAIR_STYLES), (replay_on ? replay_frames[(replay_first + replay_index) % REPLAY_N].players[t][pi].turn : st->turn) + (rc.on ? flip ? -rc.yaw : rc.yaw : 0), flip ? -(float)d->num : (float)d->num, rc.on ? (rc.deg - CAM_DEG) * 0.01745329f : 0, (float)(r3_kit(M.teams[t].short_name) + (d->pos == POS_L ? 8 : 0)), (float)face_of(c, now - 10), rc.on && t == replay_team && pi == replay_player ? replay_pass + 1 : 0};
 #ifndef SPIKE_HOST
         r3_live_expr((int)a.id, face_of(c, a.t));
         r3_live_near(!(c >= M3_WALK && c <= M3_HUDDLE));

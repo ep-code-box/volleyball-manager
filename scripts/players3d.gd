@@ -9,6 +9,7 @@ const YAW := 15.0                 # 카메라가 앞쪽으로 돈 각도·내려
 const PITCH := 8.0
 const BLEND := 0.10               # 동작이 바뀔 때 앞 자세에서 이어지는 시간(초)
 const LINE := 0.0042              # 외곽선 굵기(m)
+const HERO := 4.0                 # 하이라이트 주인공은 이만큼 크게 따로 그린다
 const KITS := 7.0                 # 팀 옷 수 (nds/tools/mkkit_pc.py)
 
 const SHADER := """
@@ -105,8 +106,11 @@ class Body:
 var bodies := {}
 var scene: PackedScene
 var scenes: Array[PackedScene] = []   # 머리 모양별 모델 (model_0.bin … 없으면 기본 model.bin)
-const STRIDE := 16                    # 선수 한 명이 넘어오는 수 (r3d.h R3Actor)
+const STRIDE := 17                    # 선수 한 명이 넘어오는 수 (r3d.h R3Actor)
 var digits: ImageTexture
+var hero: SubViewport                 # 주인공 한 칸: 같은 세상을 가까이 비추는 둘째 카메라
+var hero_cam: Camera3D
+var look_dir: Vector3
 var kits := []                        # 팀마다 옷 색 (kits.bin)
 var art := {}                         # 무늬·표정 그림
 var clips: Array[Animation] = []
@@ -154,6 +158,22 @@ func setup(px_per_m: float) -> bool:
 	add_child(cam)
 	cam.look_at_from_position(-look * 30.0, Vector3.ZERO, Vector3.UP)
 	cam.current = true
+	look_dir = look
+	hero = SubViewport.new()
+	hero.size = Vector2i(int(CELL.x * px_per_m * HERO), int(CELL.y * px_per_m * HERO))
+	hero.world_3d = find_world_3d()
+	hero.transparent_bg = true
+	hero.msaa_3d = Viewport.MSAA_4X
+	hero.positional_shadow_atlas_size = 0
+	hero.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(hero)
+	hero_cam = Camera3D.new()
+	hero_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	hero_cam.size = CELL.y
+	hero_cam.near = 1.0
+	hero_cam.far = 60.0
+	hero.add_child(hero_cam)
+	hero_cam.current = true
 	for k in ["cull_back", "cull_disabled"]:
 		var s := Shader.new()
 		s.code = (SHADER % k).replace("KITS_N", "%.1f" % KITS)
@@ -286,6 +306,7 @@ func update_actors(core, dt: float) -> void:
 	tick += 1
 	var n: int = core.read_actors(buf)
 	var a := buf.to_float32_array()
+	var star := -1
 	for i in n:
 		var o := i * STRIDE
 		var id := int(a[o])
@@ -324,6 +345,10 @@ func update_actors(core, dt: float) -> void:
 		b.root.basis = Basis(right, a[o + 13]) * Basis(Vector3.UP, a[o + 11])   # 움직이는 쪽으로 돌아서고, 하이라이트 카메라가 높거나 낮으면 그만큼 기울여 보인다
 		b.root.position = right * cx + up * cy
 		b.root.visible = true
+		if a[o + 16] > 0.5:
+			star = i
+			hero_cam.look_at_from_position(right * cx + up * (cy - UNDER + CELL.y * 0.5) - look_dir * 30.0, right * cx + up * (cy - UNDER + CELL.y * 0.5), Vector3.UP)
+	hero.render_target_update_mode = SubViewport.UPDATE_ALWAYS if star >= 0 else SubViewport.UPDATE_DISABLED
 	for id in bodies:
 		if bodies[id].seen != tick:
 			bodies[id].root.visible = false

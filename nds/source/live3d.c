@@ -10,8 +10,9 @@ int r3_models;
 #include <string.h>
 #include <math.h>
 #include "live3d_data.h"
+#include "hero3d_data.h"
 #define NIDS 26
-#define L3_HI_MAX 0      // 경기에서 고급 모델로 그릴 수. 2026-12-23 사용자 결정: 좋은 모델은 컷신에서만, 경기는 모두 같은 보통 모델
+#define L3_HI_MAX 0      // 경기에서 고급 모델로 그릴 수. 2026-12-23 사용자 결정: 좋은 모델은 컷신에서만, 경기는 모두 같은 보통 모델 (2026-12-24: 하이라이트 주인공은 좋은 모델, 아래 r3_hero_load)
 typedef struct { uint16_t first, n; uint32_t loop; } L3Clip;
 typedef struct { int16_t t, p[3], q[L3_BONES][4]; } L3Key;      // 시각(되풀이 1/16384 바퀴, 아니면 1/4096초), 골반 자리(1/4096m), 뼈마다 선 자세에서 돈 만큼(1/16384)
 typedef struct { int16_t q[L3_BONES][4], p[3]; int16_t clip; uint8_t w, expr; uint32_t seen; } L3Body;
@@ -26,7 +27,8 @@ static int kit_of[2];
 static uint16_t pal[NIDS * 64];      // 선수마다 몸 32색 + 머리 32색
 #define NTEX (2 * L3_LODS + L3_LODS * L3_STYLES * L3_EXPR)
 static uint32_t texaddr[NTEX];
-static int on_now, act_now, act_last, hi_now;      // 이번·지난 화면에 보인 선수, 그중 공을 다루는 선수, 고급 모델로 그린 수
+static int hero_id = -1, hero_now;      // 이번 화면에 주인공을 좋은 모델로 그렸나
+static int on_last, on_now, act_now, act_last, hi_now;      // 이번·지난 화면에 보인 선수, 그중 공을 다루는 선수, 고급 모델로 그린 수
 static bool want_hi;
 int r3_scene_vtx;      // 선수 말고 다른 것들이 쓴 꼭짓점 (r3d.c)
 static int scene_last;
@@ -56,6 +58,7 @@ bool r3_live_load(void) {
 // 그림을 뱅크 두 장에 올린다 (경기 동안 바뀌지 않는다). 컷신·이야기 화면이 뱅크를 쓰고 나면 다시 부른다
 void r3_live_vram(void) {
     if (!r3_models) return;
+    hero_id = -1;
     FILE *f = fopen("nitro:/live3d.bin", "rb"); uint8_t *tmp = memalign(32, 8192);
     if (!f || !tmp) { if (f) fclose(f); free(tmp); return; }
     setvbuf(f, NULL, _IONBF, 0);
@@ -63,6 +66,7 @@ void r3_live_vram(void) {
     uint32_t at = 0;
     for (int i = 0; i < NTEX; i++) {
         int j = i - 2 * L3_LODS, half = L3_STYLES * L3_EXPR;      // 몸: 단계 × 팀, 머리: 단계 × 머리 모양 × 표정
+        if (L3_HI_MAX == 0 && (j < 0 ? i >= 2 : j >= half)) { texaddr[i] = 0; continue; }      // 안 쓰는 고급 그림은 올리지 않는다: 그 자리에 하이라이트 주인공이 들어간다
         uint32_t n = j < 0 ? L3_BODY_BYTES : j < half ? L3_HEAD_BYTES0 : L3_HEAD_BYTES1;
         uint32_t off = j < 0 ? sec[L3_SEC_TEX][0] + (uint32_t)(i / 2 * L3_KITS + kit_of[i & 1]) * n : sec[L3_SEC_TEX + 1][0] + (j < half ? (uint32_t)j * n : (uint32_t)half * L3_HEAD_BYTES0 + (uint32_t)(j - half) * n);
         texaddr[i] = at;
@@ -74,7 +78,34 @@ void r3_live_vram(void) {
     vramSetBankB(VRAM_B_TEXTURE_SLOT0); vramSetBankD(VRAM_D_TEXTURE_SLOT1);
     free(tmp); fclose(f); tex_in = true;
 }
-void r3_live_drop(void) { tex_in = false; }
+// 하이라이트 주인공 (tools/mkhero.py): 장면이 시작될 때 한 사람만 좋은 모델로 올린다. 몸·손 그림은 뱅크 D, 얼굴 그림과 색표는 경기용 것을 그대로 쓴다
+static uint8_t *hero_buf; static uint32_t hero_l[3];      // 명령 묶음: 머리, 몸, 손
+void r3_hero_load(int id, int style, int kit) {
+    hero_id = -1;
+    if (!tex_in) return;
+    FILE *f = fopen("nitro:/hero3d.bin", "rb");
+    if (!f) return;
+    setvbuf(f, NULL, _IONBF, 0);
+    uint32_t h[1 + HERO_N], len[3], sum = 0;
+    bool ok = fread(h, 4, 1 + HERO_N, f) == 1 + HERO_N && h[0] == 0x4F524548;
+    const uint32_t *t = h + 1, L[3] = {t[style], t[HERO_BODY], t[HERO_HAND]};
+    for (int i = 0; ok && i < 3; i++) { fseek(f, (long)L[i], SEEK_SET); ok = fread(&len[i], 4, 1, f) == 1; hero_l[i] = sum; sum += (len[i] + 1) * 4; }
+    r3_live_wait(); free(hero_buf); hero_buf = ok ? memalign(32, sum) : NULL;
+    uint8_t *tmp = hero_buf ? memalign(32, 8192) : NULL;
+    if (!tmp) { fclose(f); return; }
+    for (int i = 0; ok && i < 3; i++) { fseek(f, (long)L[i], SEEK_SET); ok = fread(hero_buf + hero_l[i], 4, len[i] + 1, f) == len[i] + 1; }
+    DC_FlushRange(hero_buf, sum);
+    const uint32_t src[2] = {t[HERO_KIT] + (uint32_t)(kit & 7) * HERO_KIT_BYTES, t[HERO_HTEX]}, n[2] = {HERO_KIT_BYTES, HERO_HTEX_BYTES};
+    vramSetBankD(VRAM_D_LCD);      // 경기용 그림은 뱅크 B 안에 다 들어가므로(r3_live_vram) 화면은 깨지지 않는다
+    for (int i = 0; ok && i < 2; i++) {
+        fseek(f, (long)src[i], SEEK_SET);
+        for (uint32_t o = 0; o < n[i] && ok; o += 8192) { ok = fread(tmp, 1, 8192, f) == 8192; DC_FlushRange(tmp, 8192); dmaCopyWords(3, tmp, (uint8_t *)VRAM_D + i * 0x10000 + o, 8192); }
+    }
+    vramSetBankD(VRAM_D_TEXTURE_SLOT1);
+    free(tmp); fclose(f);
+    if (ok) hero_id = id;
+}
+void r3_live_drop(void) { tex_in = false; hero_id = -1; }
 bool r3_live_on(void) { return tex_in; }
 int r3_kit(const char *sn) { for (int i = 0; i < L3_KITS; i++) if (!strncmp(sn, L3_KIT[i].sn, 3)) return i; return 0; }
 void r3_live_team(int team, const char *sn) { kit_of[team] = r3_kit(sn); }
@@ -103,7 +134,8 @@ void r3_live_begin(void) {
     if (!tex_in) return;
     frame_no++;
     act_last = act_now; scene_last = r3_scene_vtx > 900 ? r3_scene_vtx : 900;      // 컷신에서 돌아온 첫 화면은 지난 값이 0 이다: 코트·네트 몫을 늘 남겨 둔다
-    on_now = act_now = hi_now = r3_scene_vtx = 0;
+    on_last = on_now;
+    on_now = act_now = hi_now = hero_now = r3_scene_vtx = 0;
     static const int T[2] = {RGB15(28, 25, 26), RGB15(31, 31, 31)};
     for (int i = 0; i < 32; i++) GFX_TOON_TABLE[i] = (uint16_t)T[i >= 5];
     glLight(0, RGB15(31, 31, 31), floattov10(L3_LX), floattov10(L3_LY), floattov10(L3_LZ));
@@ -148,8 +180,8 @@ uint32_t r3_live_us[2];
 static int expect = 12;
 void r3_live_expect(int n) { expect = n; }
 void r3_live_near(bool on) { want_hi = on; }
-int r3_live_polys(void) { return on_now * L3_FRONT0 + hi_now * (L3_FRONT1 - L3_FRONT0) + r3_scene_vtx / 4; }
-int r3_live_verts(void) { return on_now * L3_VERT0 + hi_now * (L3_VERT1 - L3_VERT0) + r3_scene_vtx; }
+int r3_live_polys(void) { return hero_now * (HERO_FRONT - L3_FRONT0) + on_now * L3_FRONT0 + hi_now * (L3_FRONT1 - L3_FRONT0) + r3_scene_vtx / 4; }
+int r3_live_verts(void) { return hero_now * (HERO_VERT - L3_VERT0) + on_now * L3_VERT0 + hi_now * (L3_VERT1 - L3_VERT0) + r3_scene_vtx; }
 // 뼈 자세 → 위치 행렬 (행 벡터 순서 4x3). 앞 선수의 묶음이 3D 칩에서 그려지는 동안 CPU 는 여기까지 미리 계산한다
 HOT __attribute__((noinline)) static void skeleton(const L3Body *b, int32_t T[L3_BONES][12]) {
     int P[L3_BONES][3], M[L3_BONES][9];
@@ -164,8 +196,8 @@ HOT __attribute__((noinline)) static void skeleton(const L3Body *b, int32_t T[L3
         for (int i = 0; i < 3; i++) { t[i] = m[i * 3]; t[3 + i] = m[i * 3 + 1]; t[6 + i] = m[i * 3 + 2]; t[9 + i] = p[i] - ((m[i * 3] * r[0] + m[i * 3 + 1] * r[1] + m[i * 3 + 2] * r[2]) >> 12); }
     }
 }
-HOT __attribute__((noinline)) static void load_bones(const int32_t T[L3_BONES][12]) {
-    for (int j = 0; j < L3_BONES; j++) {
+HOT __attribute__((noinline)) static void load_bones(const int32_t T[][12], int n) {
+    for (int j = 0; j < n; j++) {
         const int32_t *t = T[j];
         MATRIX_RESTORE = 30;
         for (int i = 0; i < 12; i += 4) { MATRIX_MULT4x3 = t[i]; MATRIX_MULT4x3 = t[i + 1]; MATRIX_MULT4x3 = t[i + 2]; MATRIX_MULT4x3 = t[i + 3]; }
@@ -189,9 +221,21 @@ void r3_live_draw(const V2 q[4], bool flip, const R3Actor *a) {
     if (on_now > expect) room--;      // 어림보다 많이 나오면 그만큼 고급 모델을 줄인다
     bool hi = hi_now < room && (want_hi || expect - on_now < room - act_last);
     hi_now += hi;
-    int32_t T[L3_BONES][12];
+    int32_t T[L3_BONES + HERO_PAIRS][12];
     pose(b, &from[id], c, a->t);
     skeleton(b, T);
+    // 하이라이트 주인공: 면 한도에 들어갈 때만. 한 장면 안에서 좋은 모델과 보통 모델을 오가지 않게, 한 번 못 들어가면 그 장면 끝까지 보통 모델
+    bool hero = a->hero > 0 && id == hero_id;
+    if (hero) {
+        static int shot, age, deny;
+        if (shot != (int)a->hero) { shot = (int)a->hero; age = 0; deny = 0; }
+        int rest = (age >= 2 && on_last < expect ? on_last : expect) - 1;      // 함께 그릴 선수: 어림(expect)은 넉넉하므로 지난 화면에 실제로 그린 수로. 장면이 막 바뀐 두 화면은 앞 장면의 수라서 어림을 쓴다
+        bool fit = 1960 - scene_last / 4 - rest * L3_FRONT0 >= HERO_FRONT && 6000 - scene_last - rest * L3_VERT0 >= HERO_VERT;
+        if (++age > 4 && !fit) deny = 1;
+        hero = fit && !deny;
+    }
+    if (hero) for (int i = 0; i < HERO_PAIRS; i++) for (int k = 0; k < 12; k++) T[L3_BONES + i][k] = (T[HERO_PAIR[i][0]][k] + T[HERO_PAIR[i][1]][k]) >> 1;
+    hero_now += hero;
     // 투영: 선수 칸 네 모서리(기울임·눌림 포함) 그대로의 아핀 변환. 깊이는 이 선수 몫의 얇은 층 안에서만 쓴다
     float ex = (q[1].x - q[0].x) * (1 / R3_CELL_W), ey = (q[1].y - q[0].y) * (1 / R3_CELL_W), gx = (q[0].x - q[3].x) * (1 / R3_CELL_H), gy = (q[0].y - q[3].y) * (1 / R3_CELL_H);
     float ox = (q[2].x + q[3].x) * .5f + gx * R3_CELL_UNDER, oy = (q[2].y + q[3].y) * .5f + gy * R3_CELL_UNDER;
@@ -221,8 +265,16 @@ void r3_live_draw(const V2 q[4], bool flip, const R3Actor *a) {
     for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) MATRIX_LOAD4x3 = R[i][j];
     MATRIX_LOAD4x3 = 0; MATRIX_LOAD4x3 = 0; MATRIX_LOAD4x3 = 0;
     MATRIX_STORE = 30;
-    load_bones(T);
+    load_bones(T, hero ? L3_BONES + HERO_PAIRS : L3_BONES);
     glPolyFmt(POLY_ALPHA(31) | (flip ? POLY_CULL_FRONT : POLY_CULL_BACK) | POLY_ID(8 + id % 32) | POLY_TOON_HIGHLIGHT | POLY_FORMAT_LIGHT0);
+    if (hero) {
+        GFX_TEX_FORMAT = L3_HEAD0_FMT | (texaddr[2 * L3_LODS + st * L3_EXPR + b->expr] >> 3); GFX_PAL_FORMAT = (PAL0 + id * 128 + 64) >> 4;
+        list((const uint32_t *)(hero_buf + hero_l[0])); r3_live_wait();
+        GFX_PAL_FORMAT = (PAL0 + id * 128) >> 4;      // 몸·손의 그림 자리는 묶음 안에 들어 있다
+        list((const uint32_t *)(hero_buf + hero_l[1])); list((const uint32_t *)(hero_buf + hero_l[2]));
+        r3_live_us[1] += cpuGetTiming() - t1;
+        return;
+    }
     // 짧은 머리를 먼저 보내고 기다린 다음, 긴 몸은 보내 놓고 돌아간다. 몸 묶음 끝에 행렬을 되돌리는 명령까지 들어 있다
     GFX_TEX_FORMAT = (hi ? L3_HEAD1_FMT : L3_HEAD0_FMT) | (texaddr[2 * L3_LODS + (hi * L3_STYLES + st) * L3_EXPR + b->expr] >> 3); GFX_PAL_FORMAT = (PAL0 + id * 128 + 64) >> 4;
     list(S(L3_SEC_HEAD + st * L3_LODS + hi));
