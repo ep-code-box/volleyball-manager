@@ -198,4 +198,5 @@ extern const int16_t PORTRAIT_OF[PTC_COUNT][PE_COUNT];   // 인물·표정 → �
 extern const uint8_t PORTRAIT_LZ[];          // 이미지마다 LZ77 압축 (portrait_blit 이 풀어 쓴다)
 extern const uint32_t PORTRAIT_OFF[PT_COUNT];
 extern const uint16_t PORTRAIT_PAL[PT_COUNT][PT_NCOL];
+#define PORTRAIT_LZ_MAX 10040
 int portrait_for_name(const char *name);   // 선수 이름 → 인물 번호 (PTC_*), 없으면 -1

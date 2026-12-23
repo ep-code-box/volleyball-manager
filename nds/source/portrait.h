@@ -11,5 +11,5 @@ void portrait_pal(int id, int base, int dim);
 void portrait_pal_commit(void);   // 프레임 끝에서 한 번 (game.c)
 void portrait_blit(Canvas *c, int id, int x, int y, int base, bool lit);
 
-// 기존 초상을 균등 비율의 지정 영역에 표시한다.
+// 초상을 w×h 로 잘라 원래 점 크기 그대로 넣는다 (줄이거나 늘이지 않는다. w ≤ PT_W, h ≤ PT_H)
 void portrait_blit_rect(Canvas *c, int id, int x, int y, int w, int h, int base, bool lit);

@@ -103,7 +103,7 @@ def build(part, ntri, size, vox):
     bad = []
     print(part, "접힌 면", len(bad)); bm.to_mesh(o.data); bm.free()
     for p in o.data.polygons: p.use_smooth = True
-    act(o); bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.smart_project(angle_limit=math.radians(74), island_margin=.006); bpy.ops.object.mode_set(mode="OBJECT")
+    act(o); bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.smart_project(angle_limit=math.radians(cfg.get("uvang", 74)), island_margin=cfg.get("margin", .006)); bpy.ops.object.mode_set(mode="OBJECT")
     if part == "head":      # 얼굴은 정면에서 비춘 그림 한 장으로 크게 (왼쪽 5/8), 나머지는 오른쪽에
         me = o.data; uvl = me.uv_layers.active.data; FX, FZ0, FZ1 = .083, 1.475, 1.665
         for p_ in me.polygons:
@@ -114,10 +114,11 @@ def build(part, ntri, size, vox):
                 else: u = uvl[li].uv; uvl[li].uv = (.635 + u.x * .36, u.y)
     out_size = size; size *= 2      # 두 배로 구워 반으로 줄인다 (경계가 부드럽게)
     # 굽기: 새 표면의 점마다 가장 가까운 원래 그림을 찾는다 (투명한 곳은 지나쳐 아래 그림)
-    AV = [p for s in S for p in s[0]]; bvh = BVHTree.FromPolygons(AV, [(i * 3, i * 3 + 1, i * 3 + 2) for i in range(len(S))]); acc = np.zeros((size, size, 3)); hit = np.zeros((size, size), bool)
+    AV = [p for s in S for p in s[0]]; bvh = BVHTree.FromPolygons(AV, [(i * 3, i * 3 + 1, i * 3 + 2) for i in range(len(S))]); acc = np.zeros((size, size, 3)); src = np.zeros((size, size, 3), np.float32) - 1; MATS = sorted({s[2] for s in S}); hit = np.zeros((size, size), bool)
+    LAST = [0, 0, 0]
     def col(i, p):
         q, u, nm, _, _ = S[i]; a, b, c = q; v0, v1, v2 = b - a, c - a, p - a; d00, d01, d11, d20, d21 = v0.dot(v0), v0.dot(v1), v1.dot(v1), v2.dot(v0), v2.dot(v1); D = d00 * d11 - d01 * d01 or 1e-12
-        v = (d11 * d20 - d01 * d21) / D; w = (d00 * d21 - d01 * d20) / D; t = u[0] * (1 - v - w) + u[1] * v + u[2] * w; im = IMG[nm]; h, wd = im.shape[:2]; return im[int(t.y % 1 * h) % h, int(t.x % 1 * wd) % wd]
+        v = (d11 * d20 - d01 * d21) / D; w = (d00 * d21 - d01 * d20) / D; t = u[0] * (1 - v - w) + u[1] * v + u[2] * w; im = IMG[nm]; h, wd = im.shape[:2]; LAST[:] = [MATS.index(nm), t.x % 1, t.y % 1]; return im[int(t.y % 1 * h) % h, int(t.x % 1 * wd) % wd]
     me = o.data; me.calc_loop_triangles(); uvl = me.uv_layers.active.data; nv = [v.normal.copy() for v in me.vertices]; REACH = {"body": .03, "head": .035, "tail": .03, "hand": .004}[part]
     for t in me.loop_triangles:
         A = [Vector((uvl[l].uv.x * size, uvl[l].uv.y * size)) for l in t.loops]; pos = [me.vertices[v].co for v in t.vertices]; no = [nv[v] for v in t.vertices]
@@ -138,7 +139,8 @@ def build(part, ntri, size, vox):
                 if c is None:
                     h, hn, hi, hd = bvh.find_nearest(p); c = col(hi, h)
                 nm_ = S[hi][2]; k_ = (.99, .945, .93) if "Body_00_SKIN" in nm_ else (.90, .90, .91) if "Shoes" in nm_ else (1, 1, 1)      # 원래 모델의 만화풍 그늘만큼
-                acc[y, x] = [c[q_] * k_[q_] for q_ in range(3)]; hit[y, x] = True
+                acc[y, x] = [c[q_] * k_[q_] for q_ in range(3)]; src[y, x] = LAST; hit[y, x] = True
+    if cfg.get("src"): np.savez_compressed(out.replace(".blend", f"_{part}.npz"), src=src, mats=MATS)      # 점마다 원래 그림의 어느 자리인가 (경기용 모델의 팀 무늬: mkds3d.py)
     for _ in range(6):      # 이음매 번짐 막기
         e = np.zeros_like(acc); k = np.zeros((size, size))
         for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)): s = np.roll(hit, (dy, dx), (0, 1)); e += np.roll(acc, (dy, dx), (0, 1)) * s[..., None]; k += s

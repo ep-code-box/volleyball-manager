@@ -91,6 +91,11 @@ typedef struct {
 enum { DEF_PERIMETER, DEF_ROTATION, DEF_MIDUP, DEF_COUNT };
 enum { RCV_3, RCV_4, RCV_5, RCV_COUNT };
 enum { ROUTE_AUTO, ROUTE_WING, ROUTE_MIDDLE, ROUTE_BACK, ROUTE_COUNT };
+// 공격 코스 지시 (2026-12-23 사용자 "공격 작전에도 목적타나 길게 보내기 페인트 금지 그런 옵션"). 0 은 모두 선수에게 맡김
+enum { CRS_AUTO, CRS_CROSS, CRS_LINE, CRS_DEEP, CRS_COUNT };      // 크로스 / 직선 / 길게(엔드라인 앞)
+enum { TIP_AUTO, TIP_BAN, TIP_MORE, TIP_COUNT };                    // 연타·페인트: 금지 / 자주
+enum { BVS_AUTO, BVS_THROUGH, BVS_TOOL, BVS_COUNT };                // 블로커 앞에서: 뚫기 / 손에 맞혀 내보내기
+enum { ROUGH_AUTO, ROUGH_SAFE, ROUGH_HARD, ROUGH_COUNT };           // 나쁜 토스: 안전하게 넘기기 / 그래도 강타
 enum { COVER_32, COVER_23, COVER_MIN, COVER_COUNT };
 
 typedef struct {
@@ -104,6 +109,8 @@ typedef struct {
     uint8_t receive;           // 서브 리시브 인원: RCV_3(리베로+아웃사이드) / RCV_4 / RCV_5(세터 빼고 전원, W)
     uint8_t route;             // 공격 루트: ROUTE_AUTO / ROUTE_WING(측면) / ROUTE_MIDDLE(중앙 속공·시간차) / ROUTE_BACK(파이프·백어택)
     uint8_t cover;             // 공격 커버: COVER_32 / COVER_23 / COVER_MIN — 블로킹에 막힌 공을 받아 내는 대형
+    uint8_t course, tips, versus, rough;   // CRS_* / TIP_* / BVS_* / ROUGH_*
+    uint8_t aim;               // 공격 목적타: 노릴 상대 수비수의 명단 번호 + 1 (0 = 없음). 경기마다 새로 정한다
     int timeout_run;
     float sub_energy;
     // 경기 중 분석

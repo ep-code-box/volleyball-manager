@@ -35,6 +35,11 @@ void plat_snd(int id, float vol, float pan) { int n = (int)snd_out.n; if (n < 24
 bool plat_voice_ready(int clip) { (void)clip; return true; }
 void plat_voice(int clip, float rate) { plat_snd(1000 + clip, rate, 0); if (getenv("SPIKE_VOLOG")) { fprintf(stderr, "VO %d\n", clip); } }      // 1000 부터는 해설 음성
 void plat_snd_crowd(float level) { snd_out.crowd = level; }
+// 음악: 바뀐 것만 알린다 (2000 + 칸 번호, 1999 는 멈춤), 크기는 3000
+void plat_music_init(void) {}
+void plat_music(int slot) { plat_snd(slot < 0 ? 1999 : 2000 + slot, 1, 0); }
+void plat_music_vol(float v) { plat_snd(3000, v, 0); }
+void plat_music_tick(void) {}
 int host_sounds(uint8_t *out) { memcpy(out, &snd_out, sizeof(snd_out)); snd_out.n = 0; return (int)(sizeof(snd_out) / 4); }
 
 // 저장 파일: 맥 ~/Library/Application Support/SpikeManager, 윈도우 %APPDATA%\\SpikeManager. SPIKE_SAVE 로 바꿀 수 있다 (검사용, "-" 이면 저장 안 함)

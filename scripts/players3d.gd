@@ -84,7 +84,7 @@ class Body:
 var bodies := {}
 var scene: PackedScene
 var scenes: Array[PackedScene] = []   # 머리 모양별 모델 (model_0.bin … 없으면 기본 model.bin)
-const STRIDE := 13                    # 선수 한 명이 넘어오는 수 (r3d.h R3Actor)
+const STRIDE := 14                    # 선수 한 명이 넘어오는 수 (r3d.h R3Actor)
 var digits: ImageTexture
 var clips: Array[Animation] = []
 var looped: Array[bool] = []
@@ -280,7 +280,7 @@ func update_actors(core, dt: float) -> void:
 		b.sk.set_bone_pose_position(hips, b.pos)
 		var cx := (i % 4 - 1.5) * CELL.x
 		var cy := (1.5 - i / 4) * CELL.y - CELL.y * 0.5 + UNDER
-		b.root.rotation.y = a[o + 11]   # 위아래로 움직이면 그쪽으로 돌아선다
+		b.root.basis = Basis(right, a[o + 13]) * Basis(Vector3.UP, a[o + 11])   # 움직이는 쪽으로 돌아서고, 하이라이트 카메라가 높거나 낮으면 그만큼 기울여 보인다
 		b.root.position = right * cx + up * cy
 		b.root.visible = true
 	for id in bodies:

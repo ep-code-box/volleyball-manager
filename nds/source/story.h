@@ -10,6 +10,7 @@ bool plat_load(void *data, int size);
 void story_init(void);                 // 타이틀 화면에서 시작
 // 경기 화면(중계 + 감독 태블릿)이 돌아가는 중인가: 이때는 main 이 view/ui 를 그대로 돌린다
 bool story_match_mode(void);
+int story_music(void);                   // 경기 밖에서 어울리는 음악
 bool story_talking(void);               // 대사가 나오는 장면인가
 bool story_in_story_match(void);       // 스토리 경기 (끝나면 "계속" → 이야기로)
 void story_match_done(void);

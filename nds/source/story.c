@@ -7,11 +7,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "version.h"
 #include "story.h"
 #include "logo_data.h"
 #include "story_data.h"
 #include "sprite_data.h"
 #include "portrait_data.h"
+#include "music.h"
 #include "sound.h"
 #include "bg_data.h"
 #include "view.h"
@@ -135,6 +137,7 @@ bool story_take_dirty(void) {
     return d;
 }
 bool story_match_mode(void) { return S.mode == MODE_MATCH || S.mode == MODE_FREE; }
+int story_music(void) { return S.mode == MODE_TITLE || S.mode == MODE_TEAMS ? MU_TITLE : MU_STORY; }
 bool story_talking(void) { return S.mode == MODE_SCENE && !S.choice_on; }
 bool story_in_story_match(void) { return S.mode == MODE_MATCH; }
 
@@ -672,7 +675,7 @@ typedef struct {
     uint16_t flag[64], talk[24]; uint8_t talk_n[24];
     // 4판(2026-12-22)에 더한 것. 새 칸은 늘 끝에 더하고 옛 크기를 save_read 에 남긴다
     int8_t lineup[7]; uint8_t lineup_fixed;  // 선발 여섯·리베로의 명단 번호 + 1 (0 = 정한 적 없음)
-    uint8_t cup[3], pad;
+    uint8_t cup[3], atk;                     // atk: 공격 코스 지시 넷 (두 비트씩). 예전 저장은 0 = 모두 맡김
 } SaveData;
 #define SAVE_MAGIC 0x53504B34u   // "SPK4"
 #define SAVE_MAGIC3 0x53504B33u  // "SPK3": 선발·대진표 칸이 없던 저장
@@ -720,6 +723,7 @@ static void save_game(int op) {
     for (int i = op; i >= 0 && STORY_OPS[i].op != SO_EPISODE; i--) d.ord += STORY_OPS[i].op == SO_HUB;
     const Coach *c = &S.ours.coach;
     d.tac[0] = c->defense; d.tac[1] = c->receive; d.tac[2] = c->route; d.tac[3] = c->cover | c->block_commit << 4;
+    d.atk = c->course | c->tips << 2 | c->versus << 4 | c->rough << 6;
     d.tf[0] = c->serve_risk; d.tf[1] = c->tempo; d.tf[2] = c->ace_reliance;
     memcpy(d.recruit, S.recruit, sizeof(d.recruit));
     for (int i = 0; i < MAX_ROSTER; i++) {
@@ -768,6 +772,7 @@ static bool load_game(void) {
     memcpy(S.cup, d.cup, sizeof(S.cup));
     Coach *c = &S.ours.coach;
     c->defense = d.tac[0]; c->receive = d.tac[1]; c->route = d.tac[2]; c->cover = d.tac[3] & 15; c->block_commit = d.tac[3] >> 4;
+    c->course = d.atk & 3; c->tips = d.atk >> 2 & 3; c->versus = d.atk >> 4 & 3; c->rough = d.atk >> 6 & 3;
     c->serve_risk = d.tf[0]; c->tempo = d.tf[1]; c->ace_reliance = d.tf[2];
     memcpy(S.book, d.book, sizeof(S.book));
     for (int i = 0; i < STORY_NFLAGS; i++) { uint16_t h = hash16(STORY_FLAGS[i]); for (int k = 0; k < 64; k++) if (d.flag[k] == h) flag_set(i); }
@@ -2208,7 +2213,8 @@ static void draw_title_sub(Canvas *c) {
         cv_text(c, &FONT_COND, 48, y + in + 23, D[k], on ? C_BLACK : C_DIM, 0);
     }
     cv_text_c(c, &FONT_COND, 0, 256, n == 3 ? 26 : 40, "▲▼ 고르기 · A 시작 · 터치", C_DIM);
-    cv_text_c(c, &FONT_COND, 0, 256, 172, "대전 중 L+START: 타이틀로", C_DIM);
+    cv_text(c, &FONT_COND, 16, 172, "대전 중 L+START: 타이틀로", C_DIM, 0);
+    cv_text_r(c, &FONT_COND, 252, 172, GAME_VERSION_TEXT, C_DIM);
 }
 
 void story_draw_sub(Canvas *c) {

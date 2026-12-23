@@ -1,11 +1,12 @@
-"""뽑아 둔 해설 음성(synth.py 결과)을 게임 파일로 묶는다: python3 nds/tools/voice/pack.py work/voice_build
+"""뽑아 둔 해설 음성(synth.py 결과)을 게임 파일로 묶는다: python3 nds/tools/voice/pack.py  (기본: nds/art/soundlab/voice)
 → assets/sound/voice.bin (PC 32kHz), nds/nitrofs/snd/voice.bin (DS 16kHz, 둘 다 IMA ADPCM), nds/source/voice_data.h"""
 import sys, json, struct, subprocess
 from pathlib import Path
 import numpy as np
 from scipy.signal import resample_poly
 H = Path(__file__).resolve().parent; ROOT = H.parents[1]; sys.path.insert(0, str(H)); import lines as LN
-src = Path(sys.argv[1]); L = json.load(open(src / "list.json"))
+src = Path(sys.argv[1]) if len(sys.argv) > 1 else H.parents[1] / "art/soundlab/voice"; EDIT = json.load(open(src / "edit.json")) if (src / "edit.json").exists() else {}      # 소리 작업실에서 고치고 고른 것
+L = json.load(open(src / "list.json"))
 STEP = [7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,157,173,190,209,230,253,279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767]
 IDX = [-1, -1, -1, -1, 2, 4, 6, 8]
 def adpcm(x, head):
@@ -26,9 +27,12 @@ HZ = {"C": (225, 345, 385, 410), "A": (235, 280)}; LV = {a: (w, lv) for a, w, lv
 def load(k):
     if not (src / "raw" / (k + ".hz")).exists(): print("아직 없음:", k); return np.zeros(441), SR
     w, lv = LV[k]; p = float((src / "raw" / (k + ".hz")).read_text()); v = min(max((TOP[lv] / max(p, 60)), .88), 1) if w == "C" else 1      # 랠리 대사가 득점 외침만큼 높으면 살짝 낮춰 올라갈 자리를 남긴다
-    f = f"aresample=48000,asetrate={int(48000 * v)},aresample=48000,atempo={(1.08 if w == 'C' else 1.05) / v:.4f},"
-    b = subprocess.run(["ffmpeg", "-v", "error", "-i", str(src / "raw" / (k + ".wav")), "-af", f + FX, "-ar", str(SR), "-ac", "1", "-f", "f32le", "-"], capture_output=True, check=True).stdout; x = np.frombuffer(b, "<f4").astype(float)
-    n = int(.006 * SR); x[:n] *= np.linspace(0, 1, n); x[-3 * n:] *= np.linspace(1, 0, 3 * n); return x / np.abs(x).max() * LOUD[k], SR
+    e = EDIT.get(k, {}); wav = src / "cand" / k / e["src"] if e.get("src") else src / "raw" / (k + ".wav")
+    if e.get("src"): v = 1      # 직접 고른 후보는 높이를 건드리지 않는다
+    v *= 2 ** (e.get("pitch", 0) / 12); sp = (1.08 if w == "C" else 1.05) * e.get("speed", 1); cut = f"atrim={e.get('start', 0):.4f}:{e['end']:.4f},asetpts=PTS-STARTPTS," if e.get("end") else ""
+    f = cut + f"aresample=48000,asetrate={int(48000 * v)},aresample=48000,atempo={sp / v:.4f},"
+    b = subprocess.run(["ffmpeg", "-v", "error", "-i", str(wav), "-af", f + FX, "-ar", str(SR), "-ac", "1", "-f", "f32le", "-"], capture_output=True, check=True).stdout; x = np.frombuffer(b, "<f4").astype(float)
+    n = int(.006 * SR); x[:n] *= np.linspace(0, 1, n); x[-3 * n:] *= np.linspace(1, 0, 3 * n); return x / (np.abs(x).max() + 1e-9) * min(LOUD[k] * 10 ** (e.get("gain", 0) / 20), .98), SR
 LOUD = {a: (.74, .84, .9, .95)[lv] if w == "C" else .95 for a, w, lv, _, _ in LN.table()}
 X = [load(k) for k, _, _ in L]; MS = [int(len(x) / fs * 1000) for x, fs in X]
 def pack(rate, head):

@@ -73,10 +73,14 @@ def main():
         previews.append(prev)
         offs.append(len(blob))
         blob += lz10.compress(bytes(pix))
+    # DS 는 실행 메모리가 모자라 롬 파일(nitrofs/portrait.bin)에서 한 장씩 읽는다. PC 판과 SPR_IN_RAM 롬만 배열을 쓴다
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../nitrofs/portrait.bin"), "wb") as f: f.write(blob)
+    big = max(b - a for a, b in zip(offs, offs[1:] + [len(blob)])); h.append(f"#define PORTRAIT_LZ_MAX {big + 8}")
+    c.append("#if defined(SPIKE_HOST) || defined(SPR_IN_RAM)")
     c.append(f"const uint8_t PORTRAIT_LZ[{len(blob)}] __attribute__((aligned(4))) = {{")
     for k in range(0, len(blob), 64):
         c.append("    " + ",".join(str(v) for v in blob[k:k + 64]) + ",")
-    c.append("};")
+    c.append("};\n#endif")
     c.append("const uint32_t PORTRAIT_OFF[PT_COUNT] = {" + ",".join(map(str, offs)) + "};")
     c.append("const uint16_t PORTRAIT_PAL[PT_COUNT][PT_NCOL] = {")
     for pal in pals:

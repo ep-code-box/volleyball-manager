@@ -159,6 +159,7 @@ void plat_voice_init(void) {
     for (int i = 0; i < 2; i++) vbuf[i] = memalign(32, VO_MAX_BYTES + 32);
     if (!dir || !vbuf[0] || !vbuf[1] || fread(dir, 8, VO_CLIPS, vf) != VO_CLIPS) { fclose(vf); vf = NULL; }
 }
+int plat_voice_state(void) { return vf != NULL; }
 bool plat_voice_ready(int clip) {
     if (!vf) return true;
     uint32_t n = dir[clip][1];

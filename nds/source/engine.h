@@ -54,7 +54,7 @@ typedef struct {
 enum { EV_TIMEOUT, EV_SUB, EV_SCOUT, EV_ORDER };
 typedef struct { uint8_t type; int8_t team; int8_t p_out, p_in; char text[80]; } Event;
 
-enum { O_FEED, O_TEMPO, O_SERVE_TARGET, O_SERVE_SAFE, O_SERVE_HARD, O_COUNTER, O_FOCUS, O_DIG_UP, O_MOOD, O_FAKE, O_COUNT };
+enum { O_FEED, O_TEMPO, O_SERVE_TARGET, O_SERVE_SAFE, O_SERVE_HARD, O_COUNTER, O_FOCUS, O_DIG_UP, O_MOOD, O_FAKE, O_AIM, O_DEEP, O_NOTIP, O_TOOL, O_COUNT };
 typedef struct {
     uint8_t id;
     int8_t pi, habit;
@@ -109,6 +109,7 @@ typedef struct {
     SubPlan sub_plan[2][SK_COUNT];
     float seen[2][3];                // 이 팀의 요즘 토스 버릇 (0 왼쪽 1 가운데 2 오른쪽, 합 1): 상대 블로커가 이걸 보고 찍는다
     float shot_seen[2][MAX_ROSTER][3];   // 선수마다 요즘 때린 코스 (크로스·직선·앞): 상대 수비가 이걸 보고 기운다
+    float aim_seen[2];               // 공격 목적타를 요즘 얼마나 몰아 썼나 (0~1): 상대가 알아채고 그쪽을 도와준다
     bool sub_manual;                 // 내 팀의 자동 교체(체력·부진)를 끈다
 } Match;
 

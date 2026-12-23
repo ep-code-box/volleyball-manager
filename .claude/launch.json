@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {"name": "soundlab", "runtimeExecutable": "/bin/zsh", "runtimeArgs": ["-c", "exec ~/Code/tts_qwen/venv/bin/python nds/tools/soundlab/server.py"], "port": 8765}
+  ]
+}

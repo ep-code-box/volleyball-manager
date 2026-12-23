@@ -132,3 +132,13 @@ sub-check:
 story-run-check:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -o /tmp/spike_story_run $(filter-out gdext.c $(NDS)/story.c,$(SRC)) story_run_test.c -lm && /tmp/spike_story_run
 .PHONY: story-run-check
+
+# 랠리 전 제자리로 걸을 때 서로 겹치지 않는지
+walk-check:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w $(X) -o /tmp/spike_walk $(filter-out gdext.c $(NDS)/view.c,$(SRC)) walk_test.c -lm && /tmp/spike_walk
+.PHONY: walk-check
+
+# 공격 코스 지시(작전판 코스 탭)의 효과와 균형
+tactic-check:
+	cc -O2 -I$(NDS) -include string.h tactic_test.c $(NDS)/engine.c $(NDS)/data.c -lm -o /tmp/spike_tactic && /tmp/spike_tactic
+.PHONY: tactic-check

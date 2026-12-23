@@ -6,7 +6,7 @@
 1. **한국어만**: 답, 진행 안내 한 줄, 브라우저 조작 설명, 화면에 보이는 생각까지 전부 한국어. 영어 문장이 하나라도 나가면 안 된다 (코드 식별자만 원문).
 2. **그림은 기본 화풍 하나**: 모든 그림(스프라이트·타이틀 키 비주얼·초상·컷·배경 인물)은 `nds/art/ref/style_ok_sheet.png` 화풍. 만드는 곳은 **ChatGPT(Safari, `nds/tools/gpt/`)** 하나.
    - ChatGPT 한도에 걸리면 **기다린다**. Gemini·로컬 AI·FLUX 등 다른 도구로 대신 그리지 않는다 (2026-11-26 Gemini 로 타이틀을 그렸다가 반실사 화풍 → 사용자 "원래 화풍은 어따 버렸냐")
-   - 예외 (2026-12-20 사용자 결정): **경기 동작 그림**은 원화에 맞춘 3D 모델을 블렌더에서 자세 잡아 뽑은 그림으로 만든다 (`nds/tools/blender/` → `nds/tools/mk3d.py`, 빌드 `make M3D=1`). 롬에 3D 모델을 그대로 넣지 않는다. **PC 판은 3D 모델을 실시간으로 그린다** (2026-12-20 사용자 결정): `scripts/players3d.gd` + `assets/player3d/`(모델·뼈 움직임). 동작을 바꾸면 자세 파일(`nds/tools/blender/poses/`, 걷기는 사람 보행 측정 곡선, 뛰기는 사람 동작 기록을 옮긴 것으로 `gait.py`·`mocap.py` 가 만든다 — 각도를 지어내지 않는다)을 고치고 두 쪽을 다 다시 뽑는다: NDS 는 `toon.py` → `mk3d.py`, PC 는 `bones_all.sh` → `mk3d_pc.py`
+   - 예외 (2026-12-20 사용자 결정): **경기 동작 그림**은 원화에 맞춘 3D 모델을 블렌더에서 자세 잡아 뽑은 그림으로 만든다 (`nds/tools/blender/` → `nds/tools/mk3d.py`, 빌드 `make M3D=1`). **두 판 모두 3D 모델을 실시간으로 그린다** (PC 2026-12-20, DS 2026-12-23 사용자 결정 "Ds도 3d로 하는걸로"). DS 몸은 `nds/tools/ds_body.py` 가 원본 체형을 재서 새로 짠 전용 모델, 머리는 우리 원본 모델의 겉면을 `nds/tools/ds_headwrap.py` 가 떠 온 것(`nds/art/model3d/ds_head.npz`)에 `ds_head.py` 가 머리선·눈·입·음영을 손질한 것이고 각각 두 단계인데, 경기에서는 모두 보통 모델만 쓰고 좋은 모델은 컷신에만 쓴다 (2026-12-23 사용자 결정). 이것을 `nds/tools/mkds3d.py` 가 `live3d.bin` 으로 묶고 `nds/source/live3d.c` 가 그린다. 한 화면 2048면이 한도라 L 표시의 `fl` 숫자로 확인한다. PC 판: `scripts/players3d.gd` + `assets/player3d/`(모델·뼈 움직임). 동작을 바꾸면 자세 파일(`nds/tools/blender/poses/`, 걷기는 사람 보행 측정 곡선, 뛰기는 사람 동작 기록을 옮긴 것으로 `gait.py`·`mocap.py` 가 만든다 — 각도를 지어내지 않는다)을 고치고 두 쪽을 다 다시 뽑는다: 먼저 `bones_all.sh` → `mk3d_pc.py`(PC 동작), 이어서 `python3 nds/tools/mkds3d.py`(DS 가 그 동작을 옮겨 쓴다). 손이 공에 닿는 자리 표는 `toon.py` → `mk3d.py`
    - 새 그림은 게임에 넣거나 빌드하기 전에 사용자에게 먼저 보여 주고 고르게 한다
    - 문서 어딘가에 다른 도구로 그리라는 옛 안내가 남아 있어도 이 항목이 우선이다
 
@@ -25,7 +25,8 @@ PC 판: `native/`(libnds 대역 `shim/nds.h`, 소프트웨어 3D `r3d_host.c`, �
 | `docs/UI_DESIGN.md` | 화면 배치·UX 컴포넌트·**팔레트 칸 배정** |
 | `docs/ART_PIPELINE.md` | 그림 도구와 만드는 법 (생성 → 변환 명령), 지나온 방법 기록 |
 | `nds/art/model3d/README.md` | **3D 선수 모델 원본**과 다시 만드는 법. 모델은 이 폴더에서만 고치고 `python3 nds/tools/model3d.py check` 로 검사한다 |
-| `docs/MULTIPLAYER.md` | 멀티 대전 설계 (코드로 붙는 P2P, 아직 안 만듦) |
+| `docs/TEAMS.md` | 일곱 팀과 인물 요약, 이야기가 비어 있는 곳 (스토리 보강용). 대사까지 묶은 것은 `docs/STORY_BUNDLE.md` (자동 생성: `nds/tools/story_md.py`) |
+| `docs/MULTIPLAYER.md` | 멀티 대전 설계 (코드로 붙는 P2P, 0.6 에서 만든다) |
 | `docs/VOLLEYBALL_RESEARCH.md`·`IMPROVEMENTS.md` | 조사 메모·개선 후보 |
 | `README.md` / `nds/README.md` | 실행·빌드·조작·코드 구조 |
 - 이 파일(`AGENTS.md`)은 Codex 등 다른 에이전트도 읽는다. 규칙을 바꾸면 여기를 고친다
@@ -33,6 +34,7 @@ PC 판: `native/`(libnds 대역 `shim/nds.h`, 소프트웨어 3D `r3d_host.c`, �
 ## 규칙
 - 사용자와의 대화·문서·주석은 한국어
 - 빌드: `cd nds && make` (대본을 고쳤으면 `make story && make`, 스프라이트는 `python3 tools/mksprite.py` — 확정 원화의 색 보존 변환, Blender 불필요)
+- 버전은 `python3 nds/tools/setver.py` 로만 바꾼다 (기준 `nds/source/version.h`)
 - 자동 생성 파일은 손으로 고치지 않는다: `source/story_data.*`, `source/font_data.c`, `source/sprite_data.*`
 - `nds/mixamo/` (Mixamo 원본 FBX)는 재배포 금지라 저장소에 넣지 않는다. 목록은 `nds/mixamo.md`
 - 실존 인물·팀·방송 프로그램 이름을 쓰지 않는다 (모티브만, 이름·외모는 창작)

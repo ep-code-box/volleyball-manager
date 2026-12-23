@@ -23,7 +23,8 @@ static float dec_t;
 static int card_team = -1, card_pi = -1;
 static bool board_on;
 static int board_sel;   // 작전판 십자키 커서 (regs 인덱스)
-static int board_tab;   // 작전판 탭: 0 서브, 1 공격, 2 수비, 3 교체
+enum { TAB_SERVE, TAB_ATTACK, TAB_COURSE, TAB_DEFENSE, TAB_SUB, TAB_COUNT };
+static int board_tab;   // 작전판 탭
 static int sub_out = -1, sub_in = -1, sub_kind = SK_NOW, sub_from;   // 교체 탭에서 고르는 중인 것 (sub_from: 0 바로, 1 15점, 2 20점)
 static char toast[80];
 static int toast_t;
@@ -107,7 +108,7 @@ static int nregs;
 static void reg(int x, int y, int w, int h, int kind, int val) {
     if (nregs < 40) regs[nregs++] = (Region){x, y, w, h, kind, val};
 }
-enum { RG_ZONE, RG_PLAYER, RG_RISK, RG_TEMPO, RG_ACE, RG_BLOCK, RG_MARK, RG_AUTO, RG_DEF, RG_RCV, RG_TAB, RG_ROUTE, RG_COVER, RG_SOUT, RG_SIN, RG_SKIND, RG_SFROM, RG_SOK, RG_SDEL, RG_SAUTO, RG_SGO };
+enum { RG_ZONE, RG_PLAYER, RG_RISK, RG_TEMPO, RG_ACE, RG_BLOCK, RG_MARK, RG_AUTO, RG_DEF, RG_RCV, RG_TAB, RG_ROUTE, RG_COVER, RG_SOUT, RG_SIN, RG_SKIND, RG_SFROM, RG_SOK, RG_SDEL, RG_SAUTO, RG_SGO, RG_COURSE, RG_TIPS, RG_VERSUS, RG_ROUGH, RG_AIM };
 
 // 선택 줄: 이름 + 같은 너비 버튼 n개 (w: 줄 전체 너비)
 static void seg(Canvas *c, int x, int y, int w, const char *label, const char *const *opts, int n, int cur, int kind) {
@@ -134,16 +135,16 @@ static void mini_court(Canvas *c, int x0, int y0, int s) {
 }
 
 static void board_tabs(Canvas *c) {
-    static const char *TB[4] = {"서브", "공격", "수비", "교체"};
+    static const char *TB[TAB_COUNT] = {"서브", "공격", "코스", "수비", "교체"};
     uint8_t tc = M.human == 0 ? C_T0 : C_T1, ink = cv_ink(M.teams[M.human].rgb);
     cv_rect(c, 0, 0, 256, 18, C_PANEL);
     cv_text(c, &FONT_REG, 6, 2, "작전판", C_WHITE, 0);
-    for (int i = 0; i < 4; i++) {
-        int x = 60 + i * 49;
+    for (int i = 0; i < TAB_COUNT; i++) {
+        int x = 58 + i * 40;
         bool on = board_tab == i;
-        cv_rect(c, x, 1, 46, 15, on ? tc : C_BTN);       // 고른 탭은 아래 팀 색 선과 이어진다
-        cv_text_c(c, &FONT_COND, x, 46, 3, TB[i], on ? ink : C_DIM);
-        reg(x, 1, 46, 16, RG_TAB, i);
+        cv_rect(c, x, 1, 37, 15, on ? tc : C_BTN);       // 고른 탭은 아래 팀 색 선과 이어진다
+        cv_text_c(c, &FONT_COND, x, 37, 3, TB[i], on ? ink : C_DIM);
+        reg(x, 1, 37, 16, RG_TAB, i);
     }
     cv_rect(c, 0, 16, 256, 2, tc);
 }
@@ -237,6 +238,46 @@ static void board_attack(Canvas *c) {
     const char *d = k == RG_ACE ? AD[a] : (k == RG_ROUTE ? (rt == ROUTE_AUTO ? seen : RD[rt]) : (k == RG_COVER ? CD[cv] : TD[t]));
     if (k != RG_ROUTE) d = k == RG_TEMPO ? seen : d;
     if (toast_t <= 0) cv_text(c, &FONT_COND, 10, 151, d, C_WHITE, 236);   // 바꾼 직후엔 알림이 같은 자리에 뜬다
+}
+
+// ── 코스 탭: 때리는 사람에게 하는 지시. 0 은 모두 선수에게 맡긴다
+static const char *const CRS_D[CRS_COUNT] = {"선수가 수비를 보고 고른다", "크로스 위주: 코트를 길게 쓴다 · 몰수록 읽힌다", "직선 위주: 블로커 옆을 뚫는다 · 몰수록 읽힌다", "길게: 블로커 손 위로 엔드라인 앞까지 · 범실 늘어남"};
+static const char *const TIP_D[TIP_COUNT] = {"선수에게 맡긴다", "금지: 끝까지 강타 · 수비가 뒤에서 기다린다", "자주: 앞을 비운 수비에 강함 · 읽히면 쉬운 공"};
+static const char *const BVS_D[BVS_COUNT] = {"선수에게 맡긴다", "뚫기: 손을 피하지 않고 강하게", "손 노리기: 맞혀서 밖으로 · 빗맞으면 범실"};
+static const char *const RGH_D[ROUGH_COUNT] = {"선수에게 맡긴다", "안전: 넘기고 수비로 버틴다", "강타: 득점을 노린다 · 범실 늘어남"};
+static void board_course(Canvas *c) {
+    int h = M.human, o = 1 - h;
+    Coach *co = &M.teams[h].coach;
+    static const char *A4[] = {"맡김", "크로스", "직선", "길게"}, *T3[] = {"맡김", "금지", "자주"}, *V3b[] = {"맡김", "뚫기", "손노리기"}, *R3b[] = {"맡김", "안전", "강타"};
+    int crs = co->course % CRS_COUNT, tp = co->tips % TIP_COUNT, vs = co->versus % BVS_COUNT, rg = co->rough % ROUGH_COUNT;
+    seg(c, 10, 22, 236, "강타 코스", A4, 4, crs, RG_COURSE);
+    seg(c, 10, 54, 116, "연타·페인트", T3, 3, tp, RG_TIPS);
+    seg(c, 130, 54, 116, "블로커 앞에서", V3b, 3, vs, RG_VERSUS);
+    seg(c, 10, 86, 116, "토스가 나쁠 때", R3b, 3, rg, RG_ROUGH);
+    cv_text(c, &FONT_COND, 130, 86, "공격 목적타", C_DIM, 0);
+    char buf[96], aimd[96];
+    const Player *ap = co->aim ? &M.teams[o].roster[co->aim - 1] : NULL;
+    if (ap) snprintf(buf, sizeof(buf), "%d %s · 디그 %d", ap->num, ap->name, ap->a[A_DIG]); else snprintf(buf, sizeof(buf), "없음");
+    cv_button(c, 130, 98, 113, 16, ap ? (h == 0 ? C_T0 : C_T1) : C_BTN);
+    cv_text_c(c, &FONT_COND, 130, 113, 100, buf, ap ? cv_ink(M.teams[h].rgb) : C_WHITE);
+    reg(130, 98, 113, 16, RG_AIM, 0);
+    // 상대가 보는 우리 코스 버릇 (지금 코트에 선 공격수 평균)
+    int c7[7], n = 0; float s[3] = {0};
+    match_court_of(&M, h, c7);
+    for (int pos = 1; pos <= 6; pos++) { int p = M.teams[h].roster[c7[pos]].pos; if (p == POS_S || p == POS_L) continue; for (int k = 0; k < 3; k++) s[k] += M.shot_seen[h][c7[pos]][k]; n++; }
+    float sum = maxf(s[0] + s[1] + s[2], 0.01f);
+    cv_text(c, &FONT_COND, 10, 121, "상대가 보는 우리 코스", C_DIM, 0);
+    static const char *LB[3] = {"크로스", "직선", "앞"};
+    for (int k = 0; k < 3; k++) {
+        int x = 10 + k * 79, v = (int)(s[k] / sum * 100 + .5f);
+        cv_text(c, &FONT_COND, x, 134, LB[k], C_WHITE, 0);
+        cv_gauge(c, x + 32, 138, 24, 5, 24 * v / 100, v >= 60 ? C_RED : v >= 45 ? C_GOLD : C_GREEN, C_BTN);
+        snprintf(buf, sizeof(buf), "%d", v); cv_text(c, &FONT_COND, x + 59, 134, buf, C_WHITE, 0);
+    }
+    snprintf(aimd, sizeof(aimd), ap ? "%s 옆으로 때린다 · 몰아 쓰면 옆에서 도와준다" : "누를 때마다 디그가 약한 상대부터 고른다", ap ? ap->name : "");
+    int k = board_sel < nregs ? regs[board_sel].kind : RG_COURSE;
+    const char *d = k == RG_TIPS ? TIP_D[tp] : k == RG_VERSUS ? BVS_D[vs] : k == RG_ROUGH ? RGH_D[rg] : k == RG_AIM ? aimd : CRS_D[crs];
+    if (toast_t <= 0) cv_text(c, &FONT_COND, 10, 151, d, C_WHITE, 236);
 }
 
 // ── 수비 탭: 우리 수비 대형 그림 + 대형·리시브·블로킹·마크
@@ -368,9 +409,10 @@ static void draw_board(Canvas *c) {
     nregs = 0;
     cv_rect(c, 0, 0, 256, 166, C_HUD);
     board_tabs(c);
-    if (board_tab == 0) board_serve(c);
-    else if (board_tab == 1) board_attack(c);
-    else if (board_tab == 2) board_defense(c);
+    if (board_tab == TAB_SERVE) board_serve(c);
+    else if (board_tab == TAB_ATTACK) board_attack(c);
+    else if (board_tab == TAB_COURSE) board_course(c);
+    else if (board_tab == TAB_DEFENSE) board_defense(c);
     else board_sub(c);
     // 십자키 커서
     if (board_sel >= nregs) board_sel = 0;
@@ -417,7 +459,7 @@ static void board_click(int kind, int val) {
     case RG_TAB: board_tab = val; dirty = true; return;
     case RG_SGO: {
         const SubPlan *p = &M.sub_plan[h][SK_SERVE];
-        board_tab = 3; sub_kind = SK_SERVE; sub_from = 0; sub_out = sub_in = -1;
+        board_tab = TAB_SUB; sub_kind = SK_SERVE; sub_from = 0; sub_out = sub_in = -1;
         // 서브가 가장 많이 좋아지는 짝을 골라 둔다
         for (int i = 0, best = -999; !p->on && i < 6; i++)
             for (int pi = 0; pi < M.teams[h].n; pi++) {
@@ -457,6 +499,20 @@ static void board_click(int kind, int val) {
     }
     case RG_ROUTE: co->route = val; { static const char *m2[] = {"공격 루트: 자동", "공격 루트: 측면", "공격 루트: 중앙", "공격 루트: 후위"}; set_toast(m2[val]); } break;
     case RG_COVER: co->cover = val; { static const char *m2[] = {"공격 커버: 3-2", "공격 커버: 2-3", "공격 커버: 최소"}; set_toast(m2[val]); } break;
+    case RG_COURSE: co->course = val; { static const char *m2[] = {"강타 코스: 맡김", "강타 코스: 크로스", "강타 코스: 직선", "강타 코스: 길게"}; set_toast(m2[val]); } break;
+    case RG_TIPS: co->tips = val; { static const char *m2[] = {"연타·페인트: 맡김", "연타·페인트 금지", "연타·페인트 자주"}; set_toast(m2[val]); } break;
+    case RG_VERSUS: co->versus = val; { static const char *m2[] = {"블로커 앞에서: 맡김", "블로커 앞에서: 뚫기", "블로커 앞에서: 손 노리기"}; set_toast(m2[val]); } break;
+    case RG_ROUGH: co->rough = val; { static const char *m2[] = {"나쁜 토스: 맡김", "나쁜 토스: 안전하게", "나쁜 토스: 강타"}; set_toast(m2[val]); } break;
+    case RG_AIM: {      // 누를 때마다 디그가 약한 순서로 다음 선수. 끝까지 가면 없음
+        int c7[7], list[7], n = 0, cur = -1;
+        match_court_of(&M, o, c7);
+        for (int pos = 1; pos <= 6; pos++) list[n++] = c7[pos];
+        for (int i = 1; i < n; i++) for (int j = i; j > 0 && M.teams[o].roster[list[j]].a[A_DIG] < M.teams[o].roster[list[j - 1]].a[A_DIG]; j--) { int t = list[j]; list[j] = list[j - 1]; list[j - 1] = t; }
+        for (int i = 0; i < n; i++) if (co->aim == list[i] + 1) cur = i;
+        if (cur + 1 >= n) { co->aim = 0; set_toast("공격 목적타: 없음"); }
+        else { co->aim = (uint8_t)(list[cur + 1] + 1); snprintf(buf, sizeof(buf), "공격 목적타: %s", M.teams[o].roster[list[cur + 1]].name); set_toast(buf); }
+        break;
+    }
     case RG_RISK: co->serve_risk = RISK[val]; set_toast("서브 세기 변경"); break;
     case RG_TEMPO: co->tempo = TEMPO[val]; set_toast("템포 변경"); break;
     case RG_ACE: co->ace_reliance = ACE[val]; set_toast("공격 배분 변경"); break;
@@ -635,7 +691,7 @@ static void draw_log(Canvas *c) {
     cv_text(c, &FONT_COND, 6, 42, "문자중계", C_DIM, 0);
     // 진행 중인 지시
     int x = 50;
-    static const char *ON[] = {"맡겨라", "빠른배구", "목적타", "넣는서브", "강서브", "습관대비", "집중마크", "수비집중", "멘탈", "속임수"};
+    static const char *ON[] = {"맡겨라", "빠른배구", "목적타", "넣는서브", "강서브", "습관대비", "집중마크", "수비집중", "멘탈", "속임수", "공격목적타", "길게", "연타금지", "손노리기"};
     for (int k = 0; k < O_COUNT; k++) {
         const Order *o = &M.orders[M.human][k];
         if (!o->active) continue;

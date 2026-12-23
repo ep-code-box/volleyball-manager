@@ -41,14 +41,40 @@ void r3_tex_init(const uint8_t *hair64x16);
 int r3_tex_place(int frame, int w, int h, int *u, int *v);   // 이번 화면에서 이 그림이 놓일 자리. 1이면 r3_tex_put 으로 올린다
 void r3_tex_put(const uint8_t *px, int w, int h, int u, int v);
 void r3_sprite_bank(void);                          // 다음 r3_sprite 가 이번 화면의 뱅크를 쓰게
-#ifdef SPIKE_HOST
-// PC 판: 선수를 그림 대신 살아 있는 3D 모델로 그린다 (Godot 이 모델을 움직여 한 칸씩 그려 두고, 게임은 그 칸을 화면에 붙인다)
+// 선수를 그림 대신 살아 있는 3D 모델로 그린다. DS 는 가벼운 모델을 바로 그리고(live3d.c), PC 는 (Godot 이 모델을 움직여 한 칸씩 그려 두고, 게임은 그 칸을 화면에 붙인다)
 #define R3_CELL_W 4.0f      // 한 칸의 크기(m)와 바닥점의 자리: scripts/players3d.gd 와 같아야 한다
 #define R3_CELL_H 3.0f
 #define R3_CELL_UNDER 0.5f
-typedef struct { float id, clip, t, skin, jersey[3], hair[3], style, turn, num; } R3Actor;   // 누가(팀*12+번호) 어떤 동작의 몇 초째인가, 피부·상의·머리색·머리 모양(0~4), 화면 안쪽으로 돌아선 각도(라디안), 등번호(좌우로 뒤집어 붙일 때는 음수)
+typedef struct { float id, clip, t, skin, jersey[3], hair[3], style, turn, num, pitch; } R3Actor;   // 누가(팀*12+번호) 어떤 동작의 몇 초째인가, 피부·상의·머리색·머리 모양(0~4), 화면 안쪽으로 돌아선 각도(라디안), 등번호(좌우로 뒤집어 붙일 때는 음수)
+#if defined(SPIKE_HOST) || defined(M3D)
 extern int r3_models;       // 1 이면 모델로 그린다
+#else
+#define r3_models 0          // 예전 그림 판에는 모델이 없다
+#endif
 void r3_actor(const V2 q[4], bool flip, const R3Actor *a);
+#ifndef SPIKE_HOST
+#include <nds.h>
+bool r3_live_load(void);                           // 모델·동작을 읽는다 (한 번). 실패하면 예전 그림으로 그린다
+void r3_live_team(int team, const char *short_name); // 이번 경기 팀 옷을 올린다
+void r3_live_player(int id, int team, bool libero, int skin, const uint8_t hair[3]);
+void r3_live_pal(void);
+void r3_live_expr(int id, int expr);               // 표정: 0 집중 1 기합 2 이 악물기 3 놀람 4 웃음 5 아쉬움
+void r3_live_vram(void);                           // 그림을 텍스처 뱅크에 올린다
+void r3_live_drop(void);                           // 뱅크를 그림 선수(이야기 화면)에게 돌려준다
+bool r3_live_on(void);
+void r3_live_begin(void);
+void r3_live_depth(int *zi);
+void r3_live_draw(const V2 q[4], bool flip, const R3Actor *a);
+extern uint32_t r3_live_us[2];
+void r3_live_near(bool on);                         // 다음 선수가 공을 다루는 중 (고급 모델 먼저)
+void r3_live_expect(int n);                         // 이번 화면에 보일 선수 수 (고급 모델 몫을 정한다)
+int r3_live_polys(void);
+int r3_live_verts(void);
+extern int r3_hw[3];
+// 선수 묶음은 뒤에서 DMA 가 보낸다. 3D 명령을 쓰는 함수는 먼저 이것부터 부른다
+static inline void r3_live_wait(void) { while (DMA_CR(0) & DMA_BUSY) ; }
+extern int r3_scene_vtx;
+#else
 void r3_shadow_mark(void);                          // 선수 그림자가 들어갈 차례 (바닥 다음, 선수 앞)
 void r3_actor_shadow(const V2 q[4], bool flip, float alpha);   // 방금 r3_actor 로 그린 선수의 모습을 바닥에 눕힌 그림자
 #endif

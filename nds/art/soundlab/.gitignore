@@ -1,0 +1,4 @@
+# 소리 작업실이 쓰는 뽑은 후보·음악 원본. 고른 결과(json)만 저장소에 둔다
+voice/cand/
+voice/raw/
+music/*.wav

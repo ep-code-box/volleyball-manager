@@ -23,7 +23,9 @@ static uint8_t *bank_;
 static uint32_t rate;
 static int crowd_id = -1;
 typedef struct { uint32_t off, len, loop; } SndEnt;
-void plat_snd_init(void) {         // 한 번에 메모리로 (227KB). 파일이 없으면 소리 없이 돌아간다
+int plat_snd_state(void) { return bank_ != NULL; }      // L 표시용
+void plat_snd_init(void) {         // 한 번에 메모리로 (227KB). 파일이 없으면 효과음 없이 돌아간다
+    soundEnable();                 // 효과음을 못 읽어도 음악과 중계는 나오게 먼저 켠다
     FILE *f = fopen("nitro:/snd/snd.bin", "rb");
     if (!f) return;
     fseek(f, 0, SEEK_END);
@@ -35,7 +37,6 @@ void plat_snd_init(void) {         // 한 번에 메모리로 (227KB). 파일이
     if (!bank_) return;
     rate = ((uint32_t *)bank_)[1];
     DC_FlushRange(bank_, (uint32_t)n);
-    soundEnable();
 }
 static const SndEnt *ent(int id) { return (const SndEnt *)(bank_ + 8) + id; }
 void plat_snd(int id, float vol, float pan) {

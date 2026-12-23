@@ -5,6 +5,9 @@
 #include "sprite_data.h"
 #include "texpack.h"
 
+#ifdef M3D
+static bool cut_on;
+#endif
 static int zi;   // 그린 순서 → 깊이 (나중에 그린 것이 앞)
 static int cur_alpha = -1, trans_id = 1;
 static bool tex_on;
@@ -15,6 +18,8 @@ static inline void tex_off(void) {
 static int back;            // 이번 화면 그림을 채우는 뱅크 (0 = VRAM B, 1 = VRAM D)
 static bool back_open, scene_ready;
 static int cut_wait;        // 3D 컷신 첫 장면까지 3D 화면을 꺼 둔다
+int r3_hw[3];               // 칩이 직접 센 면·꼭짓점의 최대, 그리기가 화면을 못 따라간 횟수 (에뮬레이터는 0)
+uint32_t r3_peak;           // L 표시: 켠 뒤로 한 화면에 가장 많이 쓴 면 (어림)
 uint32_t r3_flush_dbg[2];   // L 표시: 한 화면에 올린 시간 최대(µs), 올린 장수
 static uint32_t up_us;
 static int spr_id;
@@ -42,21 +47,54 @@ HOT void r3_begin(void) {
     cur_alpha = -1;
     trans_id = spr_id = 0;   // 반투명 번호를 화면마다 처음부터: 이어서 세면 테두리·그림자가 우연히 같은 번호가 되는 화면만 빠져 떨렸다
     back = tp_begin();
+#ifdef M3D
+    r3_live_begin();
+    if (cut_on) glClearPolyID(63);      // 득점 컷신은 제 윤곽선 설정을 쓴다
+    else if (r3_live_on()) { glEnable(GL_OUTLINE); glClearPolyID(0); for (int i = 1; i < 8; i++) glSetOutlineColor(i, RGB15(7, 5, 8)); glSetOutlineColor(0, RGB15(12, 14, 24)); }
+    else { glDisable(GL_OUTLINE); glClearPolyID(63); }
+#endif
 }
+#ifdef M3D
+void r3_actor(const V2 q[4], bool flip, const R3Actor *a) {
+    if (!r3_live_on()) return;
+    r3_live_depth(&zi); r3_live_draw(q, flip, a);
+    tex_on = true; cur_alpha = -1;
+}
+#endif
 
-void r3_end(void) { tex_off(); scene_ready = true; }
+void r3_end(void) {
+#ifdef M3D
+    r3_live_wait();
+#endif
+    tex_off(); scene_ready = true;
+#ifdef M3D
+    // L 표시: 이번 화면이 쓴 면 과 꼭짓점의 어림 (한도 2048·6144). 실제 기기에서는 아래 r3_present 가 칩이 센 값으로 바꾼다. 넘치면 나중에 그린 것부터 사라진다
+    if (r3_live_on()) { uint32_t n = (uint32_t)r3_live_polys(), v = (uint32_t)r3_live_verts(); if (n > r3_flush_dbg[0]) r3_flush_dbg[0] = n; if (n > r3_peak) r3_peak = n; if (v > r3_flush_dbg[1]) r3_flush_dbg[1] = v; }
+#endif
+}
 // 그림을 채운 뱅크를 텍스처로 되돌리고 화면 바꾸기를 신청한다. 다음 수직 귀선에 자리·그림이 함께 바뀐다
 HOT void r3_present(void) {
     if (back_open) { if (back) vramSetBankD(VRAM_D_TEXTURE_SLOT1); else vramSetBankB(VRAM_B_TEXTURE_SLOT0); back_open = false; }
+#ifndef M3D
     if (up_us > r3_flush_dbg[0]) r3_flush_dbg[0] = up_us;
+#endif
     up_us = 0;
     if (!scene_ready) return;   // 이번에 그린 게 없으면 지금 화면을 그대로 둔다
     scene_ready = false;
     if (cut_wait && !--cut_wait) setBrightness(1, 0);
+#ifdef M3D
+    if (r3_live_on() && !(GFX_STATUS & (1 << 27)) && GFX_POLYGON_RAM_USAGE) { r3_hw[0] = maxi(r3_hw[0], GFX_POLYGON_RAM_USAGE); r3_hw[1] = maxi(r3_hw[1], GFX_VERTEX_RAM_USAGE); if (GFX_CONTROL & (1 << 12)) { r3_hw[2]++; GFX_CONTROL |= 1 << 12; } }
+#endif
     glFlush(GL_TRANS_MANUALSORT);   // 반투명(스프라이트 테두리)도 그린 순서대로
 }
 
+#ifdef M3D
+#define GX_WAIT r3_live_wait()
+#else
+#define GX_WAIT ((void)0)
+#endif
 HOT static void fmt(int alpha) {
+    GX_WAIT;
     tex_off();
     if (alpha >= 31) {
         if (cur_alpha != 31) glPolyFmt(POLY_ALPHA(31) | POLY_CULL_NONE | POLY_ID(0));
@@ -74,8 +112,13 @@ static inline v16 cx16(float x) {
     return v > 32000 ? 32000 : (v < -32000 ? -32000 : v);
 }
 
-static inline void vtx(V2 p, v16 z) { glVertex3v16(cx16(p.x), cx16(p.y), z); }
-static inline void vtxi(v16 x, v16 y, v16 z) { glVertex3v16(x, y, z); }
+#ifdef M3D
+#define NV r3_scene_vtx++;
+#else
+#define NV
+#endif
+static inline void vtx(V2 p, v16 z) { NV glVertex3v16(cx16(p.x), cx16(p.y), z); }
+static inline void vtxi(v16 x, v16 y, v16 z) { NV glVertex3v16(x, y, z); }
 
 HOT static v16 nextz(void) {
     zi += 9;   // 약 0.0022
@@ -279,9 +322,17 @@ void r3_tex_init(const uint8_t *hair) {
     vramSetBankD(VRAM_D_TEXTURE_SLOT1);   // 텍스처 주소 0x20000
     back_open = false;
     tp_reset();
+#ifdef M3D
+    if (r3_live_on()) r3_live_vram();
+#endif
 }
 
-int r3_tex_place(int frame, int w, int h, int *u, int *v) { return tp_place(frame, w, h, u, v); }
+int r3_tex_place(int frame, int w, int h, int *u, int *v) {
+#ifdef M3D
+    if (r3_live_on()) return -1;      // 뱅크는 3D 선수 그림이 쓰고 있다
+#endif
+    return tp_place(frame, w, h, u, v);
+}
 
 // 쉬는 뱅크에 바로 올린다. 화면에 나가는 뱅크와 달라서 수직 귀선을 기다릴 필요가 없다
 HOT void r3_tex_put(const uint8_t *px, int w, int h, int u, int v) {
@@ -308,6 +359,7 @@ static uint32_t tex_base;   // 텍스처 뱅크 시작 주소 (8바이트 단위
 void r3_sprite_bank(void) { tex_base = back ? (0x20000u >> 3) : 0; }
 
 HOT void r3_sprite(const V2 q[4], float u0, float v0, float u1, float v1, int pal, int alpha) {
+    GX_WAIT;
     glPolyFmt(POLY_ALPHA(alpha) | POLY_CULL_NONE | POLY_ID(1 + (spr_id++ % 24)));   // 반투명 테두리끼리 겹쳐도 그려지게 스프라이트마다 다른 ID
     cur_alpha = -1;
     GFX_TEX_FORMAT = TEX_FMT | tex_base;

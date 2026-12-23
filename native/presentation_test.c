@@ -19,7 +19,9 @@ static V3 server_path(bool obstacle) {
 int main(void) {
     host_init(1,777);view_init(777);bool flip;
     V3 clear=server_path(false),blocked=server_path(true);
-    assert(absf(clear.x-blocked.x)<0.00001f && absf(clear.z-blocked.z)<0.00001f);
+    // 서버는 막는 동료를 비켜 가되(2026-12-23) 걸음이 크게 늦어지지 않는다: 1초 뒤 목표까지 남은 거리 차이
+    float left0=sqrtf((clear.x+9)*(clear.x+9)+(clear.z+1)*(clear.z+1)),left1=sqrtf((blocked.x+9)*(blocked.x+9)+(blocked.z+1)*(blocked.z+1));
+    assert(absf(left0-left1)<0.6f);
     phase=PH_PLAY;R.nbeats=1;bi=0;R.beats[0].team=1;R.beats[0].kind=BK_ATTACK;
     PState receiver={.an=AN_PASS,.at=-0.18f,.vx=1.5f,.pos={-4,0,3},.to={-3,0,3},.run=true,.jt=-1};
     assert(pick_frame(0,0,&receiver,&flip)!=FR_DIG_MID1);

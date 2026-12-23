@@ -1,12 +1,14 @@
 extends Node
 ## PC 판 소리: 게임 코드(nds/source/sound.h)가 부른 효과음을 낸다. 음원은 assets/sound/snd.bin (nds/tools/mksound.py)
-## M 키: 소리 끄기·켜기, N 키: 해설만 끄기·켜기
+## M 키: 소리 끄기·켜기, N 키: 해설만, B 키: 음악만 끄기·켜기
 
 var streams: Array[AudioStreamWAV] = []
 var pool: Array[AudioStreamPlayer] = []
 var crowd := AudioStreamPlayer.new()
 var voices: Array[AudioStreamWAV] = []      # 해설 (assets/sound/voice.bin, nds/tools/voice/pack.py)
 var voice := AudioStreamPlayer.new()
+var songs: Array[AudioStreamWAV] = []       # 배경 음악 (assets/sound/music.bin, nds/tools/mkmusic.py)
+var music := AudioStreamPlayer.new()
 var buf := PackedByteArray()
 var next := 0
 var muted := false
@@ -45,6 +47,7 @@ func _ready() -> void:
 	lim.ceiling_db = -1.0
 	AudioServer.add_bus_effect(0, lim)
 	_load_voice()
+	_load_music()
 	for i in 20:
 		var a := AudioStreamPlayer.new()
 		add_child(a)
@@ -88,12 +91,45 @@ func _load_voice() -> void:
 		AudioServer.add_bus_effect(AudioServer.get_bus_index("pan%d" % k), c)
 
 
+func _load_music() -> void:
+	var f := FileAccess.open("res://assets/sound/music.bin", FileAccess.READ)
+	if f == null:
+		return
+	var n := f.get_32()
+	var rate := f.get_32()
+	var ent := []
+	for i in n:
+		var e := [f.get_32(), f.get_32(), f.get_32(), f.get_32()]
+		f.get_64()
+		ent.append(e)
+	for e in ent:
+		f.seek(e[0])
+		var s := AudioStreamWAV.new()
+		s.format = AudioStreamWAV.FORMAT_IMA_ADPCM
+		s.stereo = true
+		s.mix_rate = rate
+		s.data = f.get_buffer(e[1])
+		if e[3] < 0x80000000:
+			s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			s.loop_begin = e[3]
+			s.loop_end = e[2]
+		songs.append(s)
+	var b := AudioServer.bus_count
+	AudioServer.add_bus()
+	AudioServer.set_bus_name(b, "music")
+	music.bus = "music"
+	add_child(music)
+
+
 func _unhandled_key_input(e: InputEvent) -> void:
 	if e.pressed and not e.echo and e.physical_keycode == KEY_M:
 		muted = not muted
 		AudioServer.set_bus_mute(0, muted)
 	if e.pressed and not e.echo and e.physical_keycode == KEY_N and not voices.is_empty():
 		var b := AudioServer.get_bus_index("voice")
+		AudioServer.set_bus_mute(b, not AudioServer.is_bus_mute(b))
+	if e.pressed and not e.echo and e.physical_keycode == KEY_B and not songs.is_empty():
+		var b := AudioServer.get_bus_index("music")
 		AudioServer.set_bus_mute(b, not AudioServer.is_bus_mute(b))
 
 
@@ -105,6 +141,17 @@ func update(core) -> void:
 	crowd.volume_db = linear_to_db(maxf(a[0], 0.0001))
 	for i in int(a[1]):
 		var id := int(a[2 + i * 3])
+		if id >= 3000:
+			music.volume_db = linear_to_db(maxf(a[3 + i * 3], 0.0001))
+			continue
+		if id >= 1999:
+			if id == 1999 or id - 2000 >= songs.size():
+				music.stop()
+			else:
+				music.stream = songs[id - 2000]
+				music.volume_db = -80
+				music.play()
+			continue
 		if id < 0 or (id >= streams.size() and id < 1000):
 			continue
 		if id >= 1000:

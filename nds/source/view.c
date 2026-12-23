@@ -13,6 +13,7 @@
 #include "cut3d.h"
 #include "sound.h"
 #include "voice.h"
+#include "music.h"
 #include "view.h"
 #include "portrait.h"
 #include "bg_data.h"
@@ -30,6 +31,8 @@
 #define CAM_COS __builtin_cosf(CAM_DEG * 0.01745329252f)
 #define CAM_Z (4.5f - 19.3f * CAM_COS)
 #define CAM_H (19.3f * CAM_SIN)
+#define CAM_Z0 (4.5f - 19.3f * 0.93969262f)      // 처음 값 (CAM_DEG 20). view_begin 이 다시 채운다
+#define CAM_H0 (19.3f * 0.34202014f)
 // 높이 과장: 선수를 실제의 약 1.43배(BODY_SCALE×텍셀 기준)로 그리므로 높이(네트·공·점프)도 화면에서 1.35배로 키운다.
 // 2026-12-06 사용자 "점프를 좀 더 시원하게, 블록 위치 고려해서 네트 높이": 높이가 실제 그대로면 블로킹 때 엉덩이까지
 // 네트 위로 올라가고 스파이크 타점에 거의 서서 손이 닿았다. 엔진(2.24m 네트·타점)은 실제 값 그대로, 화면 투영만 세로로 늘린다
@@ -199,23 +202,17 @@ static const int8_t M3_OF[AN_COUNT] = {[0 ... AN_COUNT - 1] = -1,
     [AN_DUMP_TIP] = M3_TIP, [AN_DUMP_PUSH] = M3_TIP, [AN_BLOCK] = M3_BLOCK, [AN_SOFTBLOCK] = M3_BLOCK,
     [AN_SERVE_SPIKE] = M3_SRV_SPIKE, [AN_SERVE_JF] = M3_SRV_JF, [AN_SERVE_FLOAT] = M3_SRV_STAND, [AN_SERVE_UNDER] = M3_SRV_UNDER,
     [AN_CHEER] = M3_CHEER, [AN_CHEER2] = M3_CHEER2, [AN_SAD] = M3_SAD, [AN_HUDDLE] = M3_HUDDLE, [AN_HIFIVE] = M3_HIFIVE};
-#ifdef SPIKE_HOST
-static float m3_now = -1;   // PC 판 3D 모델용: 방금 고른 장면의 정확한 시각 (되풀이 동작은 0~1 바퀴), 모르면 -1
-#endif
+static float m3_now = -1;   // 3D 모델용: 방금 고른 장면의 정확한 시각 (되풀이 동작은 0~1 바퀴), 모르면 -1
 static int m3_at(int c, float at) {   // 시각(초, 0 = 공에 닿는 순간)에 나올 장면
     const M3Clip *m = &M3D_CLIP[c];
-#ifdef SPIKE_HOST
     m3_now = at + 10;
-#endif
     int ms = (int)floorf(at * 1000.0f + 0.5f), k = 0;
     while (k + 1 < m->n && M3D_T[m->first + k + 1] <= ms) k++;
     return M3_BASE + m->first + k;
 }
 static int m3_loop(int c, float u) {   // 되풀이 동작: u 바퀴째의 장면
     const M3Clip *m = &M3D_CLIP[c];
-#ifdef SPIKE_HOST
     m3_now = u - floorf(u) + 10;
-#endif
     int k = (int)((u - floorf(u)) * m->n);
     return M3_BASE + m->first + (k < m->n ? k : m->n - 1);
 }
@@ -335,12 +332,21 @@ static float cam_anchor;   // 1 이면 코트 앞줄이 화면 아래(CAM_FLOOR_
 #define SCR_CX 128.0f
 #define SCR_CY 112.0f
 
+// 하이라이트 카메라: 경기 카메라는 한 방향이지만, 선수가 진짜 3D 라서 재생할 때는 사건 자리 둘레를 돌며 찍는다.
+// 세상을 (fx, fz) 둘레로 yaw 만큼 돌려 경기 카메라의 식에 그대로 넣는다. yaw 0 = 평소, +90 = 왼쪽 엔드라인에서 오른쪽을 본다
+#define WIPE_T 0.16f      // 장면을 넘기는 띠가 화면을 덮는 데 걸리는 시간
+static struct { bool on, bg; float yaw, c, s, fx, fz, deg, dist, near_, bz, bx, by; } rc;
+static float vz_ = CAM_Z0, vh_ = CAM_H0;      // 지금 카메라의 앞뒤 자리와 높이
+HOT static V3 to_view(V3 p) {      // 화면 가로, 화면 세로, 깊이
+    if (rc.on) { float dx = p.x - rc.fx, dz = p.z - rc.fz; p.x = dx * rc.c - dz * rc.s; p.z = 4.5f + dx * rc.s + dz * rc.c; }
+    float dz = p.z - vz_, dy = p.y * H_K - vh_;
+    return v3(p.x - cam_x, dz * sin_t + dy * cos_t, dz * cos_t - dy * sin_t);
+}
 HOT static V3 proj_base(V3 p) {
-    float dz = p.z - CAM_Z, dy = p.y * H_K - CAM_H;
-    float depth = maxf(dz * cos_t - dy * sin_t, 0.5f);
-    float vert = dz * sin_t + dy * cos_t;
+    V3 w = to_view(p);
+    float depth = maxf(w.z, 0.5f), vert = w.y;
     float k = FOCAL / depth;
-    return v3(CX + (p.x - cam_x) * k, CY - vert * k, k);
+    return v3(CX + w.x * k, CY - vert * k, k);
 }
 
 HOT static V3 proj(V3 p) {
@@ -412,7 +418,7 @@ static void camera_keep_ball(void) {
 // 실제 화면 동작 기록. 경기 계산은 재실행하지 않고 위치·자세·공만 재생한다.
 #define REPLAY_N 96
 typedef struct { V3 pos; float jump; int16_t frame; uint8_t on, flip;
-#ifdef SPIKE_HOST
+#if defined(SPIKE_HOST) || defined(M3D)
     float now, turn;
 #endif
 } ReplayPlayer;
@@ -421,14 +427,30 @@ static ReplayFrame *replay_frames;
 static int replay_write, replay_count, replay_first, replay_length, replay_index, replay_points;
 static float replay_clock, replay_time, replay_live_zoom, replay_live_cam;
 static V3 replay_live_focus;
-static int replay_team, replay_player;
+static int replay_team, replay_player, replay_kind, replay_pass, replay_no; static float replay_hit, replay_wipe;      // 누가 무엇을 했나, 몇 번째로 다시 보나, 공에 닿은 시각
 static void replay_record(float dt);
 static void replay_start(void);
+// 하이라이트 편집: 실제 중계를 보고 잰 순서다 (docs/VOLLEYBALL_RESEARCH.md 5-2).
+// ② 엔드라인 위에서 코스를 보여 주고 → ③ 무릎 높이에서 멀리 당겨 느리게 (또는 ④ 네트 밑에서 올려다보기) → ⑤ 얼굴.
+// 각은 왼쪽 팀이 오른쪽으로 공격할 때 기준이고, 오른쪽 팀이면 좌우를 뒤집는다
+typedef struct { float yaw, deg, dist, ppm, drift, eye, lead, near_, speed, from, to; } Shot;      // 도는 각, 내려다보는 각, 거리(m), 1m 의 크기(점), 더 도는 각, 보는 높이, 공이 갈 쪽을 비우는 폭(점), 이보다 가까운 선수는 뺀다(m), 빠르기, 공에 닿은 순간부터 잰 시작과 끝(초)
+static const Shot SHOTS[] = {
+    {  76, 36, 24.0f, 24,  8, 0.9f, 26, 13.0f, 0.70f, -1.30f, 0.90f},      // 0 엔드라인 위: 코스와 빈 곳
+    {  14,  4, 24.0f, 54,  7, 1.45f, 34, 5.0f, 0.27f, -0.48f, 0.42f},      // 1 코트 옆 낮은 망원
+    { -66, -7,  7.5f, 44, 10, 1.75f, 10, 3.0f, 0.27f, -0.45f, 0.40f},      // 2 상대 코트 네트 밑에서 올려다보기
+    { -46,  5, 26.0f, 106, 10, 1.50f,  0, 0.7f, 0.40f, 0.05f, 0.60f},      // 3 얼굴·상반신
+    { 166,  5, 24.0f, 54, -7, 1.45f, 34, 5.0f, 0.27f, -0.48f, 0.42f},      // 4 맞은편 낮은 망원
+};
+static const Shot *shot_now(void) {
+    static const uint8_t MID[3][3] = {{1, 2, 4}, {2, 1, 2}, {1, 4, 1}};      // 가운데 컷: 공격·블로킹·디그마다 번갈아
+    int kind = replay_kind == BK_BLOCK ? 1 : replay_kind == BK_DIG ? 2 : 0;
+    return &SHOTS[replay_pass == 0 ? 0 : replay_pass == 1 ? MID[kind][replay_no % 3] : 3];
+}
 bool view_replay_active(void) { return replay_on; }
 void view_replay_skip(void) {
     if (!replay_on) return;
     replay_on = false; focus = replay_live_focus; zoom = replay_live_zoom; cam_x = replay_live_cam;
-    replay_count = 0; ntrail = 0;
+    replay_count = 0; ntrail = 0; rc.bg = false;
 }
 
 // 하이라이트 컷신 영상 (mkcut 스토리보드): 스파이크·블로킹·디그
@@ -447,12 +469,13 @@ void view_cam(float *z, float *px, float *py) {
         *z = zz; *px = cx - 128.0f / zz; *py = cy - 96.0f / zz;
         return;
     }
+    if (replay_on && rc.bg) { *z = rc.bz; *px = rc.bx; *py = rc.by; return; }
     *z = zoom;
     *px = clampf(pf.x - (SCR_CX + shake_off.x) / zoom, 0, maxf(0, 256.0f - 256.0f / zoom));   // 관중석 그림 밖으로 나가면 구석이 검게 비었다 (서브 때)
     *py = pf.y - (SCR_CY + shake_off.y) / zoom + ARENA_OFF;   // 경기 배경은 60픽셀 내려 그린다 (관중석이 캔버스 위로 잘리지 않게)
 }
 static V2 p2(V3 p) { V3 v = proj(p); return v2(v.x, v.y); }
-static float depth_of(V3 p) { return (p.z - CAM_Z) * cos_t - (p.y * H_K - CAM_H) * sin_t; }
+static float depth_of(V3 p) { return to_view(p).z; }
 
 static V3 arc(V3 a, V3 c, float peak, float t) {
     V3 p = v3_lerp(a, c, t);
@@ -845,6 +868,12 @@ static void build_palettes(void) {
 #endif
     }
     r3_pal_upload(pals, 32);
+#if defined(M3D) && !defined(SPIKE_HOST)
+    if (r3_models) {
+        for (int t = 0; t < 2; t++) for (int i = 0; i < M.teams[t].n && i < 12; i++) { const Player *p = &M.teams[t].roster[i]; r3_live_player(t * 12 + i, t, p->pos == POS_L, p->skin, p->hair_rgb); }
+        r3_live_pal();
+    }
+#endif
 }
 
 static void view_begin(void);
@@ -863,7 +892,7 @@ static void view_begin(void) {
     crowd_force = true;   // 앞 화면(타이틀·이야기)이 관중석 자리에 그림을 남겼다: 경기마다 새로 그린다
     crowd_cache();
     float th = CAM_DEG * 3.14159265f / 180.0f;
-    cos_t = cosf(th); sin_t = sinf(th);
+    cos_t = cosf(th); sin_t = sinf(th); vz_ = CAM_Z; vh_ = CAM_H; rc.on = false;
     stage_on = false;
     zoom = 1.0f; camera_guard_x=camera_guard_y=0;
     if (!replay_frames) replay_frames = calloc(REPLAY_N, sizeof(*replay_frames));
@@ -874,6 +903,9 @@ static void view_begin(void) {
     memset(ps, 0, sizeof(ps));
     static bool tex_loaded;
     if (!tex_loaded) { r3_tex_init(SPR_HAIR); tex_loaded = true; }
+#if defined(M3D) && !defined(SPIKE_HOST)
+    if (r3_live_load()) { for (int t = 0; t < 2; t++) r3_live_team(t, M.teams[t].short_name); r3_live_vram(); }
+#endif
     build_palettes();
     since_hl = 99;
     nbanner = 0;
@@ -909,6 +941,11 @@ void view_toggle_cut(void) { cut_on = !cut_on; if (!cut_on) cut_queued = replay_
 bool view_cut_enabled(void) { return cut_on; }
 bool view_deciding(void) { return phase == PH_DECIDE; }
 bool view_over(void) { return phase == PH_END; }
+int view_music(void) {      // 끝나면 승패 음악, 세트·매치 포인트부터는 막판 음악
+    if (phase == PH_END) return M.winner == M.human ? MU_WIN : MU_LOSE;
+    int a = M.score[0], b = M.score[1], hi = a > b ? a : b, goal = M.set_no >= 5 ? 14 : 24;
+    return hi >= goal && phase != PH_SETBREAK ? MU_TENSE : MU_MATCH;
+}
 
 static bool hl_ok(const Beat *b) {
     float prio = b->hlp;
@@ -1323,12 +1360,16 @@ static void finish_rally(float dt) {
     after_ball_vel = ball_vraw;
     int w = R.winner;
     replay_queued = false;
-    if (cut_on && !cut_queued && replay_frames && replay_count >= 24 && (replay_points++ % 4 == 0)) {
+    bool again = replay_points++ % 4 == 0;
+#ifdef SPIKE_HOST
+    if (getenv("SPIKE_REPLAY")) { again = true; cut_queued = false; }      // 시험: 랠리마다 하이라이트
+#endif
+    if (cut_on && !cut_queued && replay_frames && replay_count >= 24 && again) {
         replay_team = -1; replay_player = -1;
         for (int i=R.nbeats-1;i>=0;i--) {
             Beat *b=&R.beats[i];
-            if(b->team>=0 && b->team<2 && b->pi>=0 && b->pi<MAX_ROSTER && (b->kind==BK_ATTACK || b->kind==BK_BLOCK || b->kind==BK_DIG)) {
-                replay_team=b->team; replay_player=b->pi; break;
+            if(b->team>=0 && b->team<2 && b->pi>=0 && b->pi<MAX_ROSTER && (b->kind==BK_ATTACK || b->kind==BK_BLOCK || b->kind==BK_DIG || b->kind==BK_SERVE)) {
+                replay_team=b->team; replay_player=b->pi; replay_kind=b->kind; break;
             }
         }
         replay_record(dt);   // 공이 실제로 도착한 마지막 장면까지 남긴다
@@ -1447,6 +1488,41 @@ void view_skip_set(void) {
     else { phase = PH_SETBREAK; phase_t = 0; make_banner_set(); }
 }
 
+// 걸어서 자리로 갈 때 서로 비켜 간다 (2026-12-23 사용자 "서브하러 갈때 애들끼리 걸리적 대는거 알아서 잘 피해주거나 피해가게").
+// 걷는 사람: 앞길 1.9m 안에 사람이 있으면 빈 쪽으로 비스듬히 돌아간다. 정면이면 둘 다 자기 오른쪽으로 비켜 엇갈린다
+#define AVOID_LOOK 1.9f
+#define AVOID_R 0.80f
+static void __attribute__((noinline)) avoid_dir(int t, int pi, float dist, float *ux, float *uz) {
+    const PState *st = &ps[t][pi]; float side_sum = 0, bx = 0, bz = 0;
+    for (int o = 0; o < MAX_ROSTER; o++) {
+        const PState *ot = &ps[t][o];
+        if (o == pi || !ot->on) continue;
+        float rx = ot->pos.x + ot->vx * 0.30f - st->pos.x, rz = ot->pos.z + ot->vz * 0.30f - st->pos.z;
+        if (rx > 2.2f || rx < -2.2f || rz > 2.2f || rz < -2.2f) continue;
+        float qx = st->pos.x - ot->pos.x, qz = st->pos.z - ot->pos.z, q2 = qx * qx + qz * qz;
+        if (q2 < 0.65f * 0.65f && q2 > 0.0001f) { float q = sqrtf(q2), k = (0.65f - q) / 0.65f * 2.2f / q; bx += qx * k; bz += qz * k; }      // 어깨가 닿을 만큼 가까우면 벌어진다
+        float f = rx * *ux + rz * *uz, l = rz * *ux - rx * *uz;      // 앞으로 얼마, 옆으로 얼마
+        if (f < -0.15f || f > AVOID_LOOK || f > dist + 0.5f || l > AVOID_R || l < -AVOID_R) continue;
+        float w = (1 - maxf(f, 0) / AVOID_LOOK) * (1 - absf(l) / AVOID_R * 0.7f);
+        side_sum += (l > 0.10f ? -1.0f : l < -0.10f ? 1.0f : -1.0f) * w;
+    }
+    if (side_sum == 0 && bx == 0 && bz == 0) return;
+    side_sum = clampf(side_sum * 1.9f, -1.5f, 1.5f);
+    float x = *ux - *uz * side_sum + bx, z = *uz + *ux * side_sum + bz, k = 1 / sqrtf(maxf(x * x + z * z, 0.01f));
+    *ux = x * k; *uz = z * k;
+}
+// 서 있는 사람: 공을 든 서버가 자기 쪽으로 걸어오면 길을 한 걸음 내준다 (지나가면 제자리로 돌아온다)
+static bool __attribute__((noinline)) give_way(int t, int pi, V3 *target) {
+    const PState *sv = &ps[t][R.server], *st = &ps[t][pi];
+    float gx = R.serve_pos.x - sv->pos.x, gz = R.serve_pos.z - sv->pos.z, g = sqrtf(gx * gx + gz * gz);
+    if (g < 0.4f) return false;
+    gx /= g; gz /= g;
+    float rx = target->x - sv->pos.x, rz = target->z - sv->pos.z, f = rx * gx + rz * gz, l = rz * gx - rx * gz;
+    if (f < -0.5f || f > minf(3.2f, g + 0.4f) || l > 1.0f || l < -1.0f) return false;
+    float d = rz * gx - rx * gz + (st->pos.z - target->z) * gx * 0.5f >= 0 ? 1.0f : -1.0f, m = 1.05f - absf(l);
+    target->x -= gz * d * m; target->z = clampf(target->z + gx * d * m, 0.3f, 8.7f);
+    return true;
+}
 HOT static void update_players(float dt) {
     for (int t = 0; t < 2; t++)
         for (int pi = 0; pi < MAX_ROSTER; pi++) {
@@ -1462,6 +1538,11 @@ HOT static void update_players(float dt) {
             }
             if (st->back_t > 0) { st->back_t -= dt; if (st->back_t <= 0) block_back(t, pi); }
             V3 target = phase == PH_AFTER ? st->ap : st->run ? st->to : st->home;
+            bool walk_in = phase == PH_SETUP && !st->run && st->an == AN_NONE && st->jt < 0 && !(t == R.serving && pi == R.server && toss_t >= 0);      // 랠리 전 제자리로 걷는 중
+#ifdef NO_AVOID
+            walk_in = false;
+#endif
+            if (walk_in && t == R.serving && pi != R.server && toss_t < 0 && !st->leaving) give_way(t, pi, &target);
             float dx = target.x - st->pos.x, dz = target.z - st->pos.z, dist = sqrtf(dx * dx + dz * dz);
             // 공을 만진 뒤(접촉 0.12초 후) 다음 자리가 멀면 동작 자세를 풀고 걷기·달리기로 (리시브 자세로 미끄러지지 않게)
             // 다이빙·구르기·환호 같은 몸 전체 동작과 점프 중은 끝까지
@@ -1501,7 +1582,11 @@ HOT static void update_players(float dt) {
                 // 공을 기다리는 동안(접촉 전 동작)은 자리를 지킨다: 일찍 도착해 0.7초 뒤 run 이 풀리면 목표가 원래 자리(home)로
                 // 바뀌어 공이 오기 전에 걸어 나갔다 (2026-11-26: 토스·리시브 때 공이 손에서 18~52cm 어긋난 원인)
                 if (st->run && !(st->an && st->at < 0)) { st->hold -= dt; if (st->hold <= 0) st->run = false; }
-            } else { st->pos.x += dx / dist * step; st->pos.z += dz / dist * step; }
+            } else {
+                float ux = dx / dist, uz = dz / dist;
+                if (walk_in && dist > 0.25f) avoid_dir(t, pi, dist, &ux, &uz);
+                st->pos.x += ux * step; st->pos.z += uz * step;
+            }
             // 같은 팀 선수끼리 화면에서 겹치면 밀어낸다. 카메라가 옆에서 보므로 앞뒤(z)로 1.8m 떨어져도 그림은 겹친다:
             // z를 줄인 거리로 재고, 밀 때는 화면 가로(x)로 주로 비켜 선다. 동작 중인 선수는 그대로, 비키는 쪽은 한가한 선수
             if (st->an == AN_NONE && st->jt < 0 && !stay && !carry_server && !(phase == PH_AFTER && t == after_w))
@@ -1872,14 +1957,27 @@ static void update_play(float dt) {
 void view_update(float rdt) {
     camera_frame_dt=clampf(rdt,0.001f,0.05f);
     if (replay_on) {
-        replay_time += rdt * 0.5f;
-        float time = replay_frames[replay_first].time + replay_time;
+        const float t0 = replay_frames[replay_first].time, last = replay_frames[(replay_first + replay_length - 1) % REPLAY_N].time;
+        if (!r3_models) {
+            replay_time += rdt * 0.5f;
+            if (t0 + replay_time > last + 0.18f) { view_replay_skip(); return; }
+        } else {
+            const Shot *s = shot_now();
+            replay_time += rdt * s->speed;
+            if (replay_wipe <= 0 && t0 + replay_time >= minf(last, replay_hit + s->to)) replay_wipe = WIPE_T * 2;      // 장면이 끝나면 팀 색 띠가 화면을 덮는 사이에 다음 각도로
+            float w0 = replay_wipe; replay_wipe = maxf(0, replay_wipe - rdt);
+            if (w0 > WIPE_T && replay_wipe <= WIPE_T) {
+                if (replay_pass == 2 || replay_team < 0) { view_replay_skip(); return; }
+                replay_pass++; s = shot_now(); replay_index = 0; replay_time = clampf(replay_hit + s->from - t0, 0, last - t0);
+            }
+        }
+        float time = t0 + replay_time;
         while (replay_index + 1 < replay_length && replay_frames[(replay_first + replay_index + 1) % REPLAY_N].time <= time) replay_index++;
-        if (time > replay_frames[(replay_first + replay_length - 1) % REPLAY_N].time + 0.18f) view_replay_skip();
         return;
     }
     tm_ += rdt;
     caption_t += rdt;
+    replay_wipe = maxf(0, replay_wipe - rdt);
     cheer = maxf(0, cheer - rdt * 0.6f);
     if (phase == PH_CUT) {
         cut_t += rdt;
@@ -2010,8 +2108,86 @@ void view_update(float rdt) {
 
 static Col team_col(int t) { return col_rgb(M.teams[t].rgb); }
 
-static void quad3(V3 a, V3 b, V3 c, V3 d, Col col, int alpha) { r3_quad(p2(a), p2(b), p2(c), p2(d), col, alpha); }
-static void line3(V3 a, V3 b, float w, Col col, int alpha) { V2 p = p2(a), q = p2(b); r3_line(p.x, p.y, q.x, q.y, w, col, alpha); }
+// 하이라이트 카메라용 다각형: 카메라 뒤와 화면 밖을 잘라 내고 그린다 (경기 카메라에서는 그럴 일이 없다)
+typedef struct { float x, y, z, r, g, b; } CVx;
+static int rc_clip(CVx *v, int n) {
+    CVx o[12]; const float f = FOCAL * zoom, ox = SCR_CX + (CX - pf.x) * zoom, oy = SCR_CY + (CY - pf.y) * zoom;
+    const float P[5][4] = {{0, 0, 1, -1.2f}, {f, 0, ox + 16, 0}, {-f, 0, 272 - ox, 0}, {0, -f, oy + 16, 0}, {0, f, 208 - oy, 0}};
+    for (int k = 0; k < 5 && n > 0; k++) {
+        float d[12]; bool cut = false;
+        for (int i = 0; i < n; i++) { d[i] = P[k][0] * v[i].x + P[k][1] * v[i].y + P[k][2] * v[i].z + P[k][3]; cut |= d[i] < 0; }
+        if (!cut) continue;
+        int m = 0;
+        for (int i = 0; i < n; i++) {
+            int j = i + 1 < n ? i + 1 : 0;
+            if (d[i] >= 0) o[m++] = v[i];
+            if ((d[i] < 0) != (d[j] < 0) && m < 11) {
+                float t = d[i] / (d[i] - d[j]); const CVx *a = &v[i], *b = &v[j];
+                o[m++] = (CVx){lerpf(a->x, b->x, t), lerpf(a->y, b->y, t), lerpf(a->z, b->z, t), lerpf(a->r, b->r, t), lerpf(a->g, b->g, t), lerpf(a->b, b->b, t)};
+            }
+        }
+        n = m > 9 ? 9 : m; memcpy(v, o, (size_t)n * sizeof(CVx));
+    }
+    return n;
+}
+static void rc_quad(const V3 p[4], const Col c[4], int alpha) {
+    CVx v[12];
+    for (int i = 0; i < 4; i++) { V3 w = to_view(p[i]); v[i] = (CVx){w.x, w.y, w.z, c[i].r, c[i].g, c[i].b}; }
+    int n = rc_clip(v, 4);
+    if (n < 3) return;
+    V2 s[12]; Col k[12];
+    for (int i = 0; i < n; i++) { float f = FOCAL / v[i].z; s[i] = v2(SCR_CX + (CX + v[i].x * f - pf.x) * zoom, SCR_CY + (CY - v[i].y * f - pf.y) * zoom); k[i] = (Col){(uint8_t)v[i].r, (uint8_t)v[i].g, (uint8_t)v[i].b}; }
+    for (int i = 1; i + 1 < n; i += 2) {
+        if (i + 2 >= n) r3_tri(s[0], s[i], s[i + 1], k[i], alpha);
+        else if (alpha < 31) r3_quad(s[0], s[i], s[i + 1], s[i + 2], k[0], alpha);
+        else r3_quad_g(s[0], s[i], s[i + 1], s[i + 2], k[0], k[i], k[i + 1], k[i + 2]);
+    }
+}
+// 꼭짓점을 이웃 면끼리 나눠 쓴다 (FPU 가 없어 투영이 비싸다). near_: 화면 근처라 자르지 않고 그대로 보내도 된다 (칩이 화면 밖을 버린다)
+typedef struct { V3 w; V2 s; Col c; bool near_; } RP;
+HOT static RP rc_point(V3 p, Col c) {
+    RP o = {p, {0, 0}, c, false}; V3 v = to_view(p);
+    if (v.z > 1.2f) {
+        float k = FOCAL * zoom / v.z; o.s = v2(SCR_CX + (CX - pf.x) * zoom + v.x * k, SCR_CY + (CY - pf.y) * zoom - v.y * k);
+        o.near_ = o.s.x > -900 && o.s.x < 900 && o.s.y > -900 && o.s.y < 900;
+    }
+    return o;
+}
+HOT static void rc_face(const RP *a, const RP *b, const RP *c, const RP *d) {
+    if (a->near_ && b->near_ && c->near_ && d->near_) {
+        if ((a->s.x < 0 && b->s.x < 0 && c->s.x < 0 && d->s.x < 0) || (a->s.x > 256 && b->s.x > 256 && c->s.x > 256 && d->s.x > 256) || (a->s.y < 0 && b->s.y < 0 && c->s.y < 0 && d->s.y < 0) || (a->s.y > 192 && b->s.y > 192 && c->s.y > 192 && d->s.y > 192)) return;
+        r3_quad_g(a->s, b->s, c->s, d->s, a->c, b->c, c->c, d->c); return;
+    }
+    V3 p[4] = {a->w, b->w, c->w, d->w}; Col k[4] = {a->c, b->c, c->c, d->c}; rc_quad(p, k, 31);
+}
+static bool rc_seg(V3 a, V3 b, V2 *p, V2 *q) {      // 선분을 화면 안으로 자른다
+    V3 u = to_view(a), w = to_view(b); CVx v[12] = {{u.x, u.y, u.z}, {w.x, w.y, w.z}}; float t0 = 0, t1 = 1;
+    const float f = FOCAL * zoom, ox = SCR_CX + (CX - pf.x) * zoom, oy = SCR_CY + (CY - pf.y) * zoom, P[5][4] = {{0, 0, 1, -1.2f}, {f, 0, ox + 16, 0}, {-f, 0, 272 - ox, 0}, {0, -f, oy + 16, 0}, {0, f, 208 - oy, 0}};
+    for (int k = 0; k < 5; k++) {
+        float d0 = P[k][0] * v[0].x + P[k][1] * v[0].y + P[k][2] * v[0].z + P[k][3], d1 = P[k][0] * v[1].x + P[k][1] * v[1].y + P[k][2] * v[1].z + P[k][3];
+        if (d0 < 0 && d1 < 0) return false;
+        if (d0 < 0) t0 = maxf(t0, d0 / (d0 - d1)); else if (d1 < 0) t1 = minf(t1, d0 / (d0 - d1));
+    }
+    if (t0 >= t1) return false;
+    *p = p2(v3_lerp(a, b, t0)); *q = p2(v3_lerp(a, b, t1));
+    return true;
+}
+static bool rc_line(V3 a, V3 b, V2 *p, V2 *q) {
+    RP s = rc_point(a, (Col){0}), t = rc_point(b, (Col){0});
+    if (!s.near_ || !t.near_) return rc_seg(a, b, p, q);
+    *p = s.s; *q = t.s;
+    return !((p->x < 0 && q->x < 0) || (p->x > 256 && q->x > 256) || (p->y < 0 && q->y < 0) || (p->y > 192 && q->y > 192));
+}
+static void quad3(V3 a, V3 b, V3 c, V3 d, Col col, int alpha) {
+    if (rc.on && alpha >= 31) { RP p[4] = {rc_point(a, col), rc_point(b, col), rc_point(c, col), rc_point(d, col)}; rc_face(&p[0], &p[1], &p[2], &p[3]); return; }
+    if (rc.on) { V3 p[4] = {a, b, c, d}; Col k[4] = {col, col, col, col}; rc_quad(p, k, alpha); return; }
+    r3_quad(p2(a), p2(b), p2(c), p2(d), col, alpha);
+}
+static void line3(V3 a, V3 b, float w, Col col, int alpha) {
+    V2 p, q;
+    if (rc.on) { if (!rc_line(a, b, &p, &q)) return; } else { p = p2(a); q = p2(b); }
+    r3_line(p.x, p.y, q.x, q.y, w, col, alpha);
+}
 // 바닥: 격자 꼭짓점을 한 번만 투영해서 사각형·코트 라인이 같이 쓴다 (FPU가 없어 투영이 비싸다: 약 230회 → 64회)
 // 경기장 조명: 코트 가운데가 가장 밝고 바깥으로 갈수록 어두워진다. 네트 쪽에 반사광 띠
 static Col lit(Col base, float x, float z, float amb) {
@@ -2155,12 +2331,74 @@ HOT static void draw_floor(void) {
     for (int j = 0; j < 5; j++) r3_line_aa(FC[LX_[j]][0].x, FC[LX_[j]][0].y, FC[LX_[j]][3].x, FC[LX_[j]][3].y, LW_[j], L);
 }
 
+// 하이라이트 카메라의 바닥: 체육관을 상자로 보고, 카메라 쪽 벽은 없는 셈 친다. 관중석 그림은 벽 위에 맞춰 놓는다
+static void __attribute__((noinline)) draw_floor_rc(void) {
+    const float X0 = -15.5f, X1 = 15.5f, Z0 = -4.0f, Z1 = 13.0f;
+    const Col out = col_hex(VENUE[venue].out), court = col_hex(VENUE[venue].court), mid = col_hex(VENUE[venue].mid), L = col_hex(0xf4f4f4); const int pat = VENUE[venue].pat;
+    const float ex = rc.fx - rc.s * rc.dist, ez = rc.fz - rc.c * rc.dist;      // 카메라 자리
+    const bool wall[4] = {ez < Z1, ez > Z0, ex < X1, ex > X0};
+    const float x0 = wall[3] ? X0 : X0 - 12, x1 = wall[2] ? X1 : X1 + 12, z0 = wall[1] ? Z0 : Z0 - 12, z1 = wall[0] ? Z1 : Z1 + 12;
+    static Col OC[5][4], CC_[7][4], CM_[7][4], EC[4][2]; static int key = -1; int nk = venue * 16 + wall[0] + wall[1] * 2 + wall[2] * 4 + wall[3] * 8;      // 조명 색은 경기장과 보이는 벽이 바뀔 때만
+    if (key != nk) {
+        key = nk;
+        for (int i = 0; i < 5; i++) for (int j = 0; j < 4; j++) OC[i][j] = lit(out, lerpf(x0, x1, i / 4.0f), lerpf(z0, z1, j / 3.0f), 0.45f);
+        for (int i = 0; i < 7; i++) for (int j = 0; j < 4; j++) { CC_[i][j] = lit(court, -9.0f + 3 * i, 3.0f * j, 0.62f); CM_[i][j] = lit(mid, -9.0f + 3 * i, 3.0f * j, 0.62f); }
+        for (int i = 0; i < 4; i++) for (int j = 0; j < 2; j++) EC[i][j] = lit(col_hex(VENUE[venue].edge), -9.9f + 6.6f * i, j ? 9.9f : -0.9f, 0.62f);
+    }
+    {
+        RP g[5][4];
+        for (int i = 0; i < 5; i++) for (int j = 0; j < 4; j++) g[i][j] = rc_point(v3(lerpf(x0, x1, i / 4.0f), 0, lerpf(z0, z1, j / 3.0f)), OC[i][j]);
+        for (int i = 0; i < 4; i++) for (int j = 0; j < 3; j++) rc_face(&g[i][j], &g[i + 1][j], &g[i + 1][j + 1], &g[i][j + 1]);
+    }
+    float low = -30;      // 벽 윗선이 화면에서 가장 낮은 곳: 그 위로 관중석이 보인다
+    for (int w = 0; w < 4; w++) {
+        if (!wall[w]) continue;
+        int n = w < 2 ? 10 : 6; RP lo, hi; static const uint8_t ADC[6] = {0, 0, 1, 0, 0, 2};
+        for (int i = 0; i <= n; i++) {
+            float u = i / (float)n; V3 a = w < 2 ? v3(lerpf(X0, X1, u), 0, w ? Z0 : Z1) : v3(w == 2 ? X1 : X0, 0, lerpf(Z0, Z1, u));
+            RP l1 = rc_point(a, out), h1 = rc_point(v3(a.x, 0.9f, a.z), out);
+            if (i > 0) {
+                Col c = col_hex(VENUE[venue].ad[ADC[(i - 1) % 6]]), d = col_mul(c, 0.5f);
+                lo.c = l1.c = d; hi.c = h1.c = c; rc_face(&lo, &l1, &h1, &hi);
+                V2 s = hi.s, t = h1.s; bool on = hi.near_ && h1.near_ ? !((s.x < 0 && t.x < 0) || (s.x > 256 && t.x > 256)) : rc_seg(hi.w, h1.w, &s, &t);
+                if (on) {
+                    r3_line(s.x, s.y, t.x, t.y, 1, col_hex(VENUE[venue].ad_line), 31);
+                    float ax = clampf(s.x, 0, 256), bx = clampf(t.x, 0, 256), dx = t.x - s.x, m = absf(dx) > 0.5f ? (t.y - s.y) / dx : 0;      // 화면 안에 보이는 부분의 높이만 본다
+                    low = maxf(low, maxf(s.y + (ax - s.x) * m, s.y + (bx - s.x) * m));
+                }
+            }
+            lo = l1; hi = h1;
+        }
+    }
+    if (pat & CP_EDGE) {
+        RP g[4][2];
+        for (int i = 0; i < 4; i++) for (int j = 0; j < 2; j++) g[i][j] = rc_point(v3(-9.9f + 6.6f * i, 0, j ? 9.9f : -0.9f), EC[i][j]);
+        for (int i = 0; i < 3; i++) rc_face(&g[i][0], &g[i + 1][0], &g[i + 1][1], &g[i][1]);
+    }
+    {
+        RP g[7][4];
+        for (int i = 0; i < 7; i++) for (int j = 0; j < 4; j++) g[i][j] = rc_point(v3(-9.0f + 3 * i, 0, 3.0f * j), CC_[i][j]);
+        for (int i = 0; i < 6; i++) for (int j = 0; j < 3; j++) {
+            bool md = (pat & CP_TILE) ? (i + j) & 1 : (pat & CP_ZONE) && (i == 2 || i == 3); RP *q[4] = {&g[i][j], &g[i + 1][j], &g[i + 1][j + 1], &g[i][j + 1]}; static const uint8_t DI[4] = {0, 1, 1, 0}, DJ[4] = {0, 0, 1, 1};
+            for (int k = 0; k < 4; k++) q[k]->c = md ? CM_[i + DI[k]][j + DJ[k]] : CC_[i + DI[k]][j + DJ[k]];
+            rc_face(q[0], q[1], q[2], q[3]);
+        }
+    }
+    const float lw = 0.045f;
+    for (int k = 0; k < 2; k++) quad3(v3(-9, 0, 9.0f * k - lw), v3(9, 0, 9.0f * k - lw), v3(9, 0, 9.0f * k + lw), v3(-9, 0, 9.0f * k + lw), L, 31);
+    for (int k = -2; k <= 2; k++) { float x = k == 0 ? 0 : k == 1 ? 3 : k == -1 ? -3 : k * 4.5f; quad3(v3(x - lw, 0, 0), v3(x + lw, 0, 0), v3(x + lw, 0, 9), v3(x - lw, 0, 9), L, 31); }
+    rc.bz = maxf(1.35f, low / 114.0f); rc.by = 117.0f - low / rc.bz; rc.bx = (256 - 256 / rc.bz) * (0.5f + 0.5f * rc.s);
+}
 static V3 foot_p[2][MAX_ROSTER];   // 그림자에서 투영한 발 위치: 땅에 있는 선수는 draw_player가 다시 쓴다 (FPU가 없어 투영이 비싸다)
+static bool rc_near(V3 p) { return rc.on && depth_of(p) < rc.dist - rc.near_; }      // 카메라 바로 앞을 막는 선수는 그리지 않는다
 HOT static void draw_shadows(void) {
+    int seen = 0;
     for (int t = 0; t < 2; t++)
         for (int pi = 0; pi < MAX_ROSTER; pi++) {
             if (!ps[t][pi].on) continue;
             V3 f = foot_p[t][pi] = proj(v3(ps[t][pi].pos.x, 0, ps[t][pi].pos.z));
+            seen += f.x + 1.6f * f.z > 0 && f.x - 1.6f * f.z < 256;
+            if (rc.on && (f.x < -40 || f.x > 296 || f.y < -20 || f.y > 230 || rc_near(ps[t][pi].pos))) continue;
 #if defined(M3D) && defined(SPIKE_HOST)
             if (r3_models) continue;          // PC 판: draw_player 가 선수 모습 그대로의 그림자를 끼운다
 #endif
@@ -2173,7 +2411,10 @@ HOT static void draw_shadows(void) {
         }
 #if defined(M3D) && defined(SPIKE_HOST)
     if (r3_models) r3_shadow_mark();
+#elif defined(M3D)
+    r3_live_expect(seen);
 #endif
+    (void)seen;
     if (phase != PH_SETBREAK) {
         V3 g = proj(v3(ball.x, 0, ball.z));
         float hk = clampf(ball.y / 4, 0, 1);
@@ -2181,14 +2422,14 @@ HOT static void draw_shadows(void) {
     }
 }
 
-static void line3_aa(V3 a, V3 b, float w, Col col) { V2 p = p2(a), q = p2(b); r3_line_aa(p.x, p.y, q.x, q.y, w, col); }
+static void line3_aa(V3 a, V3 b, float w, Col col) { V2 p, q; if (rc.on) { if (!rc_line(a, b, &p, &q)) return; } else { p = p2(a); q = p2(b); } r3_line_aa(p.x, p.y, q.x, q.y, w, col); }
 
 HOT static void draw_net(void) {
     float nh = 2.24f;
     Col post = col_hex(0xc9ccd6);
     line3_aa(v3(0, 0, -0.7f), v3(0, nh + 0.2f, -0.7f), 1.6f, post);
     line3_aa(v3(0, 0, 9.7f), v3(0, nh + 0.2f, 9.7f), 1.6f, post);
-    quad3(v3(0, nh, 0), v3(0, nh, 9), v3(0, nh - 1, 9), v3(0, nh - 1, 0), col_hex(0x0a0c14), 15);
+    quad3(v3(0, nh, 0), v3(0, nh, 9), v3(0, nh - 1, 9), v3(0, nh - 1, 0), col_hex(0x0a0c14), rc.on ? 6 : 15);
     for (int i = 1; i < 6; i++) line3(v3(0, nh, i * 1.5f), v3(0, nh - 1, i * 1.5f), 0.5f, col_hex(0xffffff), 6);
     line3_aa(v3(0, nh, -0.7f), v3(0, nh, 9.7f), 1.7f, col_hex(0xffffff));
     line3_aa(v3(0, nh - 1, 0), v3(0, nh - 1, 9), 0.8f, col_hex(0xd8d8d8));
@@ -2239,9 +2480,7 @@ static int step14_at(float distance,float cycle,bool backward) {   // 14장 걷�
 #ifdef M3D_VERT
 // 위아래로 걷고 뛰는 그림 (DS). PC 는 모델을 돌리므로 0. 화면 세로로 1.6배 넘게 기울면 바꾸고 1배 밑이면 돌아온다
 static int gait_vert(PState *st) {
-#ifdef SPIKE_HOST
     if (r3_models) return st->gait_vert = 0;
-#endif
     float x = absf(st->vx), z = absf(st->vz);
     if (z > x * (st->gait_vert ? 1.0f : 1.6f) && z > 0.3f) st->gait_vert = st->vz > 0 ? 1 : 2;
     else if (z < x) st->gait_vert = 0;
@@ -2276,7 +2515,7 @@ static bool walking_frame(int f) {
 HOT static int pick_frame(int t, int pi, PState *st, bool *flip) {
     if (replay_on) {
         const ReplayPlayer *p = &replay_frames[(replay_first + replay_index) % REPLAY_N].players[t][pi];
-#if defined(M3D) && defined(SPIKE_HOST)
+#if defined(M3D)
         m3_now = p->now;
 #endif
         *flip = p->flip; return p->frame;
@@ -2367,6 +2606,15 @@ HOT static int pick_frame(int t, int pi, PState *st, bool *flip) {
             // 네트 앞: 상대가 공격하러 들어올 때만 손을 올리고, 그 전에는 팔을 늘어뜨린 채 공을 본다
             return phase==PH_PLAY && R.beats[bi].kind==BK_ATTACK ? m3_loop(M3_NETUP, beat) : m3_loop(M3_NETWAIT, beat/1.8f);
         }
+        // 랠리 중에는 공을 안 다루는 선수도 무릎을 굽히고 공을 좇는다 (공격하는 쪽 커버 포함). 편하게 서는 건 공이 죽었을 때만
+        if(phase==PH_PLAY) return m3_loop(M3_NETWAIT, beat/1.8f);
+#ifdef M3D_FOCUS
+        {   // 서브를 기다릴 때는 정면에 집중한다. 점수가 난 뒤에는 허리에 손 얹고 쉬는 선수와 허벅지를 짚고 숨 고르는 선수가 섞인다
+            int k=(pi*5+t*3)%3;
+            if(phase==PH_SETUP) return m3_loop(k==1 ? M3_FOCUS2 : M3_FOCUS, beat/3.6f);
+            if(k==1 && phase==PH_AFTER) return m3_loop(M3_FOCUS2, beat/3.6f);
+        }
+#endif
         return m3_loop(M3_IDLE, beat/3.6f);
     }
 #endif
@@ -2384,11 +2632,11 @@ static void replay_record(float dt) {
     for (int t=0;t<2;t++) for (int i=0;i<MAX_ROSTER;i++) {
         PState *p=&ps[t][i]; ReplayPlayer *r=&f->players[t][i]; bool flip;
         r->pos=p->pos; r->on=p->on; r->jump=p->jt>=0?jump_curve(p->jt/JUMP_DUR)*p->jh:0;
-#if defined(M3D) && defined(SPIKE_HOST)
+#ifdef M3D
         m3_now = -1;
 #endif
         r->frame=pick_frame(t,i,p,&flip); r->flip=flip;
-#if defined(M3D) && defined(SPIKE_HOST)
+#ifdef M3D
         r->now = m3_now; r->turn = p->turn;
 #endif
     }
@@ -2398,13 +2646,25 @@ static void replay_start(void) {
     replay_first=(replay_write-replay_count+REPLAY_N)%REPLAY_N;
     float end=replay_frames[(replay_write+REPLAY_N-1)%REPLAY_N].time;
     while(replay_count>1 && replay_frames[replay_first].time<end-2.2f) { replay_first=(replay_first+1)%REPLAY_N; replay_count--; }
-    replay_length=replay_count; replay_index=0; replay_time=0;
+    replay_length=replay_count; replay_index=0; replay_time=0; replay_pass=0; replay_no++; replay_hit=end-0.6f;
+    float best=1e9f;
+    for(int i=0;i<replay_length && replay_team>=0;i++) {      // 공이 그 선수에게 가장 가까웠던 때 = 닿은 순간
+        const ReplayFrame *f=&replay_frames[(replay_first+i)%REPLAY_N]; const ReplayPlayer *r=&f->players[replay_team][replay_player];
+        float dx=f->ball.x-r->pos.x, dy=f->ball.y-r->jump-(replay_kind==BK_DIG?0.8f:2.2f), dz=f->ball.z-r->pos.z, d=dx*dx+dy*dy+dz*dz;
+        if(d<best) { best=d; replay_hit=f->time; }
+    }
+    replay_wipe=WIPE_T;
+    if(r3_models && replay_team>=0) replay_time=maxf(0, replay_hit+shot_now()->from-replay_frames[replay_first].time);
     replay_live_focus=focus; replay_live_zoom=zoom; replay_live_cam=cam_x; replay_on=true;
 }
 
 // 프레임 풀기: 롬에는 LZ 압축. 푼 그림은 실제 크기만큼만 차례로 쌓아 두고(고리 모양 저장소), 꽉 차면 가장 오래된 것부터 덮는다.
 // 예전엔 한 장에 최대 크기(20KB)를 잡아 24장뿐이었다 → 같은 메모리로 70장쯤. 걷기·대기처럼 되풀이하는 그림을 매번 다시 읽고 풀지 않는다
+#if defined(M3D) && !defined(SPIKE_HOST)
+#define SPR_POOL (8 * SPR_BYTES)       // 경기 선수는 실시간 3D 라, 이야기 화면 인물만 여기에 푼다
+#else
 #define SPR_POOL (24 * SPR_BYTES)
+#endif
 #define SPR_MEM 128
 static uint8_t spr_pool[SPR_POOL] __attribute__((aligned(32)));
 static struct { int16_t fi; int32_t at, n; } spr_mem[SPR_MEM] = {[0 ... SPR_MEM - 1] = {-1, 0, 0}};
@@ -2435,17 +2695,36 @@ HOT static bool spr_place(int fi, int w, int h, int *u, int *v) {
     return true;
 }
 
-HOT static void draw_player(int t, int pi) {
+#ifdef M3D
+// 동작과 시각(초, 0 = 공에 닿는 순간)에 맞는 표정: 0 집중 1 기합 2 이 악물기 3 놀람 4 웃음 5 아쉬움
+static int face_of(int c, float t) {
+    switch (c) {
+    case M3_SPIKE: case M3_BACKATK: case M3_QUICK: case M3_SRV_SPIKE: case M3_SRV_JF: return t > -0.30f && t < 0.35f ? 1 : 0;
+    case M3_BLOCK: return t > -0.25f && t < 0.45f ? 1 : 0;
+    case M3_DIVE: case M3_DIVE_NE: case M3_DIVE_SE: case M3_RUNBACK: return t < -0.25f ? 3 : 2;
+    case M3_PASSLOW: case M3_PASSCHEST: return t > -0.20f && t < 0.30f ? 2 : 0;
+    case M3_CHEER: case M3_CHEER2: case M3_HIFIVE: case M3_HUDDLE: return 4;
+    case M3_SAD: case M3_SAD2: return 5;
+    default: return 0;
+    }
+}
+#endif
+#ifndef M3D
+HOT      // 3D 선수는 계산 대부분이 live3d.c 에 있어 빠른 메모리(ITCM)를 비워 준다
+#else
+__attribute__((noinline))
+#endif
+static void draw_player(int t, int pi) {
     PState *st = &ps[t][pi];
     const Player *d = &M.teams[t].roster[pi];
     float jy = st->jt >= 0 ? jump_curve(st->jt / JUMP_DUR) * st->jh : 0;
     V3 f = jy > 0 ? proj(v3(st->pos.x, jy, st->pos.z)) : foot_p[t][pi];
     bool flip;
-#if defined(M3D) && defined(SPIKE_HOST)
+#ifdef M3D
     m3_now = -1;
 #endif
     int fi = pick_frame(t, pi, st, &flip);
-#if defined(M3D) && defined(SPIKE_HOST)
+#ifdef M3D
     float now = m3_now;
     bool model = r3_models && fi >= M3_BASE;
 #endif
@@ -2467,7 +2746,7 @@ HOT static void draw_player(int t, int pi) {
     if (fi == FR_READY0 || fi == FR_IDLE0) { Quirk qk = quirk_of(d); top += sinf(tm_ * qk.bob_hz + pi * 1.7f + qk.sway) * qk.bob_amp * (s > 0.5f ? 1.0f : 0.5f); }   // 숨쉬기
     if(!smooth_walk){left=roundf(left);top=roundf(top);}
     float gy = top + fr->ground * s;
-#if defined(M3D) && defined(SPIKE_HOST)
+#ifdef M3D
     if (model) {   // 모델 한 칸: 크기는 그림과 같은 비율(101텍셀 = 1.70m), 위치는 픽셀에 맞추지 않고 부드럽게
         float ppm = BODY_M(d) / SPR_REF_H * f.z * (101 / 1.70f);
         wpx = R3_CELL_W * ppm; hpx = R3_CELL_H * ppm; left = f.x - wpx * 0.5f; top = f.y - (R3_CELL_H - R3_CELL_UNDER) * ppm; gy = f.y;
@@ -2494,7 +2773,7 @@ HOT static void draw_player(int t, int pi) {
             }
         }
     }
-#if defined(M3D) && defined(SPIKE_HOST)
+#ifdef M3D
     if (model) {
         int k = fi - M3_BASE, c = 0;
         while (k >= M3D_CLIP[c].first + M3D_CLIP[c].n) c++;
@@ -2512,14 +2791,23 @@ HOT static void draw_player(int t, int pi) {
             }
             st->turn += (want - st->turn) * 0.16f;
         }
-        R3Actor a = {t * 12 + pi, c, now - 10, d->skin, {jc[0], jc[1], jc[2]}, {d->hair_rgb[0], d->hair_rgb[1], d->hair_rgb[2]}, (float)(d->hair_style % HAIR_STYLES), replay_on ? replay_frames[(replay_first + replay_index) % REPLAY_N].players[t][pi].turn : st->turn, flip ? -(float)d->num : (float)d->num};
+        R3Actor a = {t * 12 + pi, c, now - 10, d->skin, {jc[0], jc[1], jc[2]}, {d->hair_rgb[0], d->hair_rgb[1], d->hair_rgb[2]}, (float)(d->hair_style % HAIR_STYLES), (replay_on ? replay_frames[(replay_first + replay_index) % REPLAY_N].players[t][pi].turn : st->turn) + (rc.on ? flip ? -rc.yaw : rc.yaw : 0), flip ? -(float)d->num : (float)d->num, rc.on ? (rc.deg - CAM_DEG) * 0.01745329f : 0};
+#ifndef SPIKE_HOST
+        r3_live_expr((int)a.id, face_of(c, a.t));
+        r3_live_near(!(c >= M3_WALK && c <= M3_HUDDLE));
+#endif
         r3_actor(q, flip, &a);
+#ifdef SPIKE_HOST
         // 그림자: 체육관 위쪽 뒤에서 비추는 빛. 높이 h 인 점은 바닥에서 오른쪽 앞으로 h 만큼의 일부를 옮긴 자리에 진다
         const float SX = 0.34f, SZ = -0.62f;
         float w = cell_w / f.z, kh = w / R3_CELL_W, h1 = jy + (R3_CELL_H - R3_CELL_UNDER) * kh, h0 = jy - R3_CELL_UNDER * kh;
         float X = st->pos.x, Z = st->pos.z;
-        V2 sq4[4] = {p2(v3(X - w / 2 + h1 * SX, 0, Z + h1 * SZ)), p2(v3(X + w / 2 + h1 * SX, 0, Z + h1 * SZ)), p2(v3(X + w / 2 + h0 * SX, 0, Z + h0 * SZ)), p2(v3(X - w / 2 + h0 * SX, 0, Z + h0 * SZ))};
+        const float cr = rc.on ? rc.c : 1, sr = rc.on ? rc.s : 0;      // 화면 오른쪽 방향이 세상에서 어디인가
+        #define SHP(a, b) p2(v3(X + (a) * cr + (b) * sr, 0, Z - (a) * sr + (b) * cr))
+        V2 sq4[4] = {SHP(-w / 2 + h1 * SX, h1 * SZ), SHP(w / 2 + h1 * SX, h1 * SZ), SHP(w / 2 + h0 * SX, h0 * SZ), SHP(-w / 2 + h0 * SX, h0 * SZ)};
+        #undef SHP
         r3_actor_shadow(sq4, flip, 0.34f - 0.10f * clampf(jy, 0, 1));
+#endif
         return;
     }
 #endif
@@ -2565,10 +2853,12 @@ static void draw_ball_surface(float x, float y, float r, float angle, float axis
             int X[4] = {px[j][i], px[j][i + 1], px[j + 1][i + 1], px[j + 1][i]}, Y[4] = {py[j][i], py[j][i + 1], py[j + 1][i + 1], py[j + 1][i]};
             int a0 = (X[1] - X[0]) * (Y[2] - Y[0]) - (Y[1] - Y[0]) * (X[2] - X[0]);
             int a1 = (X[2] - X[0]) * (Y[3] - Y[0]) - (Y[2] - Y[0]) * (X[3] - X[0]);
-            if (a0 <= 0 && a1 <= 0) continue;                                    // 뒷면
-            int p = a0 <= 0 ? 0 : 1, q = a1 <= 0 ? 2 : 3;                        // 한쪽 삼각형만 앞면이면 나머지 점은 겹쳐 둔다
-            int16_t xy[8] = {(int16_t)(ox + X[0]), (int16_t)(oy + Y[0]), (int16_t)(ox + X[p]), (int16_t)(oy + Y[p]),
-                             (int16_t)(ox + X[2]), (int16_t)(oy + Y[2]), (int16_t)(ox + X[q]), (int16_t)(oy + Y[q])};
+            const int THIN = (int)(R3_FX * R3_FX * 0.5f);                        // 넓이 1/4 픽셀이 안 되는 조각은 옆으로 새는 줄이 된다
+            if (a0 <= THIN && a1 <= THIN) continue;                              // 뒷면·얇은 조각
+            int k0 = 0, p = 1, k2 = 2, q = 3;                                    // 한쪽 삼각형만 앞면이면 남는 점은 끝에 겹쳐 둔다 (앞에 겹치면 면이 옆으로 샌다)
+            if (a0 <= THIN) { p = 2; k2 = 3; } else if (a1 <= THIN) q = 2;
+            int16_t xy[8] = {(int16_t)(ox + X[k0]), (int16_t)(oy + Y[k0]), (int16_t)(ox + X[p]), (int16_t)(oy + Y[p]),
+                             (int16_t)(ox + X[k2]), (int16_t)(oy + Y[k2]), (int16_t)(ox + X[q]), (int16_t)(oy + Y[q])};
             r3_quad_xy(xy, paint[(i + j / 2) % 6]);
         }
 }
@@ -2628,11 +2918,11 @@ typedef struct { int side; float depth; int type, t, pi; } Item;
 HOT static void draw_objects(void) {
     Item it[32];
     int n = 0;
-    int cam_side = cam_x < 0 ? -1 : 1;
+    int cam_side = (rc.on ? rc.fx - rc.s * rc.dist : cam_x) < 0 ? -1 : 1;
     for (int t = 0; t < 2; t++)
         for (int pi = 0; pi < MAX_ROSTER; pi++)
-            if (ps[t][pi].on) it[n++] = (Item){ps[t][pi].pos.x * cam_side > 0 ? 2 : 0, depth_of(ps[t][pi].pos), 0, t, pi};
-    it[n++] = (Item){1, 0, 2, 0, 0};
+            if (ps[t][pi].on && !rc_near(ps[t][pi].pos)) it[n++] = (Item){ps[t][pi].pos.x * cam_side > 0 ? 2 : 0, depth_of(ps[t][pi].pos), 0, t, pi};
+    it[n++] = (Item){rc.on && replay_pass == 2 ? -1 : 1, 0, 2, 0, 0};      // 얼굴 컷에서는 네트가 얼굴을 가리지 않게 맨 뒤로
     for (int i = 1; i < n; i++) {   // 카메라 반대편 → 네트 → 카메라 쪽, 그룹 안은 먼 것부터
         Item x = it[i];
         int j = i - 1;
@@ -2646,7 +2936,7 @@ HOT static void draw_objects(void) {
         if (it[i].type == 0 && it[i].side == bside) {
             const PState *st = &ps[it[i].t][it[i].pi];
             bool hands = (st->an && st->toucher && absf(st->at) < 0.3f) || (phase == PH_SETUP && it[i].t == R.serving);
-            front = st->pos.z < ball.z - (hands ? 0.6f : 0.0f);   // 공을 다루는 선수의 손에 있을 때는 공이 앞
+            front = (rc.on ? 4.5f + depth_of(st->pos) - depth_of(v3(ball.x, 0, ball.z)) : st->pos.z - ball.z + 4.5f) < 4.5f - (hands ? 0.6f : 0.0f);   // 공을 다루는 선수의 손에 있을 때는 공이 앞
         }
         if (!front) at = i + 1;
     }
@@ -3013,6 +3303,27 @@ static void crowd_cache(void) {
     tm_ = keep_t; cheer = keep_c;
 }
 
+static void rc_shot(V3 at) {
+    const Shot *s = shot_now();
+    float side_ = replay_team >= 0 && side(replay_team) == 1 ? -1.0f : 1.0f, now = replay_frames[replay_first].time + replay_time, u = clampf((now - replay_hit - s->from) / (s->to - s->from), 0, 1);
+    float th = s->deg * 0.01745329f, yaw = side_ * (s->yaw + s->drift * (u - 0.5f)) * 0.01745329f, c = cosf(yaw), sn = sinf(yaw);
+    if (replay_team >= 0) {
+        const PState *st = &ps[replay_team][replay_player]; V3 p = st->pos;
+        bool low = replay_kind == BK_DIG && replay_pass > 0;      // 몸을 날린 선수는 바닥에 있다
+        V3 far_ = ball;      // 공이 갈 쪽: 0.35초 뒤의 공
+        for (int i = replay_index; i < replay_length; i++) { const ReplayFrame *f = &replay_frames[(replay_first + i) % REPLAY_N]; far_ = f->ball; if (f->time > now + 0.35f) break; }
+        float dx = (far_.x - p.x) * c - (far_.z - p.z) * sn, sh = clampf(dx * 0.35f, -s->lead / s->ppm, s->lead / s->ppm);      // 화면 가로로 얼마나 비울까
+        at = v3(p.x + sh * c, (low ? s->eye * 0.55f : s->eye) + st->jh * (replay_pass == 2 ? 1.0f : 0.62f), p.z - sh * sn);
+        if (replay_pass == 0) at = v3(lerpf(p.x, ball.x, 0.35f), at.y * 0.6f + 0.3f, lerpf(p.z, ball.z, 0.35f));      // 코스를 보여 줄 때는 공도 함께
+    } else at.y = minf(at.y, 1.6f);
+    static V3 eye; static int last_no = -1, last_pass;      // 초점은 부드럽게 따라간다. 장면이 바뀌는 순간에는 바로 옮긴다
+    if (last_no != replay_no || last_pass != replay_pass) { eye = at; last_no = replay_no; last_pass = replay_pass; }
+    eye = v3_lerp(eye, at, 0.16f);
+    rc.on = rc.bg = true; rc.yaw = yaw; rc.c = c; rc.s = sn; rc.fx = eye.x; rc.fz = eye.z; rc.deg = s->deg; rc.dist = s->dist; rc.near_ = s->near_;
+    cos_t = cosf(th); sin_t = sinf(th); vz_ = 4.5f - s->dist * cos_t; vh_ = s->dist * sin_t + eye.y * H_K; cam_x = 0; focus = eye; zoom = s->ppm * s->dist / FOCAL;
+}
+static void rc_off(void) { rc.on = false; float th = CAM_DEG * 0.01745329f; cos_t = cosf(th); sin_t = sinf(th); vz_ = CAM_Z; vh_ = CAM_H; }
+
 void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
     if (stage_on) { stage_draw(hud, crowd, crowd_dirty); return; }
     static PState replay_saved[2][MAX_ROSTER];
@@ -3039,9 +3350,10 @@ void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
         }
         focus=at; zoom=minf(lerpf(f->zoom,next->zoom,mix)*1.28f,3.35f); cam_x=lerpf(f->cam,next->cam,mix);
         zoom=minf(zoom, maxf(camera_fit(maxf(ball.y,3.0f), ball.z), 1.3f));      // 높이 뜬 공은 카메라를 올리는 대신 조금 넓혀 담는다
+        if (r3_models) rc_shot(at);
     }
-    camera_place();
-    camera_keep_ball();
+    if (rc.on) { V3 fb = proj_base(focus); pf = v2(fb.x, fb.y); }
+    else { camera_place(); camera_keep_ball(); }
     shake_off = !replay_on && shake_amt > 0 ? v2(randf_range(-shake_amt, shake_amt), randf_range(-shake_amt, shake_amt)) : v2(0, 0);
     static int frame;
     static bool calm_drawn;
@@ -3099,7 +3411,8 @@ void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
     PF(1);
     if (phase == PH_CUT) draw_cut(hud);
     else {
-        draw_floor(); PF(2);
+        if (rc.on) draw_floor_rc(); else draw_floor();
+        PF(2);
         draw_shadows(); PF(3);
         draw_objects(); PF(4);
         draw_impact(); PF(5);
@@ -3108,10 +3421,21 @@ void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
     if(replay_on) {
         cv_rect(hud,205,3,48,14,C_HUD);
         cv_text(hud,&FONT_COND,209,3,"리플레이",C_GOLD,0);
-        cv_text(hud,&FONT_COND,158,176,"A: 건너뛰기",C_WHITE,0);
+        if (rc.bg && replay_pass == 2 && replay_team >= 0) {      // 얼굴 컷: 누가 했나
+            static const char *const WHAT[3] = {"득점", "블로킹", "디그"};
+            const Player *d = &M.teams[replay_team].roster[replay_player]; char b[48];
+            snprintf(b, sizeof(b), "%d  %s  %s", d->num, d->name, replay_kind == BK_BLOCK ? WHAT[1] : replay_kind == BK_DIG ? WHAT[2] : replay_team == after_w ? WHAT[0] : "");
+            int cw = text_w(&FONT_REG, b) + 26;
+            cv_sash(hud, 0, 172, cw, 18, C_HUD, 0); cv_sash(hud, 0, 172, 6, 18, replay_team ? C_T1 : C_T0, replay_team ? C_T1 : C_T0); cv_text(hud, &FONT_REG, 17, 175, b, C_WHITE, 0);
+        } else cv_text(hud,&FONT_COND,190,176,"A 건너뛰기",C_WHITE,0);
+    }
+    if (replay_wipe > 0 && r3_models) {      // 넘김 띠: 왼쪽에서 들어와 덮고 오른쪽으로 빠진다
+        int t = replay_team > 0 ? 1 : 0, w = 380, x = (int)lerpf(284, -w - 96, replay_wipe / (2 * WIPE_T));
+        cv_para(hud, x, 0, w, 192, 1, C_HUD); cv_para(hud, x + 24, 0, w - 48, 192, 1, t ? C_T1 : C_T0); cv_para(hud, x + 70, 0, w - 140, 192, 1, C_HUD);
     }
     r3_end();
-    if(replay_on) { memcpy(ps,replay_saved,sizeof(ps)); ball=live_ball;ball_ang=live_ball_angle;ball_axis=live_ball_axis;phase=live_phase; }
+    if (rc.on && !replay_on) rc.on = false;
+    if(replay_on) { rc_off(); memcpy(ps,replay_saved,sizeof(ps)); ball=live_ball;ball_ang=live_ball_angle;ball_axis=live_ball_axis;phase=live_phase; }
 #undef PF
 }
 
@@ -3131,6 +3455,9 @@ void view_stage(const Team *a, const Team *b) {
     stage_on = true;
     memset(actors, 0, sizeof(actors));
     static bool tex_loaded2;
+#if defined(M3D) && !defined(SPIKE_HOST)
+    if (r3_live_on()) { r3_live_drop(); tex_loaded2 = false; }
+#endif
     if (!tex_loaded2) { r3_tex_init(SPR_HAIR); tex_loaded2 = true; }
     memset(&coach_look, 0, sizeof(coach_look));
     coach_look.hair_style = 1; coach_look.height = 172;

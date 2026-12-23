@@ -8,6 +8,7 @@
 #include "portrait.h"
 #include "sound.h"
 #include "voice.h"
+#include "music.h"
 
 uint32_t game_t_upd, game_t_draw, game_t_ui;
 static int loops;
@@ -56,6 +57,11 @@ GameFrame game_frame(Canvas *hud, Canvas *crowd, Canvas *sub, uint32_t down, uin
         game_t_ui = cpuEndTiming();
     }
     if (in_match) vo_tick(el / 60.0f); else vo_reset();
+    {   // 배경 음악: 경기에서는 중계 밑에 깔고, 말할 때 더 물러난다
+        int mu = in_match ? view_music() : story_music();
+        mus_play(mu, !in_match ? 0.62f : mu == MU_WIN || mu == MU_LOSE ? 0.75f : vo_talking() ? 0.15f : 0.25f);
+        mus_tick(el / 60.0f);
+    }
     snd_crowd(in_match ? view_crowd_level() * (vo_talking() ? 0.65f : 1) : 0);   // 말할 때는 관중이 물러난다
     portrait_pal_commit();
     f.in_match = in_match;

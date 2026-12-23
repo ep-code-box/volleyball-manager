@@ -6,8 +6,8 @@ from pathlib import Path
 H = Path(__file__).resolve().parent; sys.path.insert(0, str(H)); import lines as LN
 from clone import *; from spk import emb
 import soundfile as sf
-out = Path(sys.argv[1]); (out / "raw").mkdir(parents=True, exist_ok=True); J = LN.table(); only = [x for x in sys.argv[2].split(",")] if len(sys.argv) > 2 else None
-json.dump([(a, w, t) for a, w, _, _, t in J], open(out / "list.json", "w"), ensure_ascii=False)
+out = Path(sys.argv[1]); (out / "raw").mkdir(parents=True, exist_ok=True); J = LN.table(); cand = json.load(open(sys.argv[3])) if "--cand" in sys.argv else None; only = sys.argv[2].split(",") if len(sys.argv) > 2 and not cand else None
+if not cand: json.dump([(a, w, t) for a, w, _, _, t in J], open(out / "list.json", "w"), ensure_ascii=False)
 J = sorted((j for j in J if j[0] in only), key=lambda j: only.index(j[0])) if only else sorted(J, key=lambda j: j[0][1] != "_")      # 상황 대사 먼저, 이름은 나중에
 AV = H.parents[1] / "art/voice"; m = open_model()
 D = {"C": "30대 한국 남자 아나운서. 맑고 시원하게 뻗는 남자 목소리, 굵지 않고 또렷한 발음. ", "A": "27살 한국 여자, 젊고 산뜻한 목소리. "}
@@ -25,6 +25,11 @@ tr = lambda x: librosa.effects.trim(x, top_db=30)[0]
 def hz(x): f, v, _ = librosa.pyin(x.astype(float), fmin=65, fmax=700, sr=FS); return float(np.median(f[v])) if v.sum() > 4 else 0.
 R = {k: (sf.read(AV / (k + ".wav"))[0].astype(np.float32), t) for k, t in TX.items()}; EM = {k: emb(r[0]) for k, r in R.items()}
 S0, SN = int(os.environ.get("SEED0", 1)), int(os.environ.get("SEEDS", 5))
+if cand:      # 소리 작업실: 고르지 않고 후보를 있는 대로 내놓는다 (사람이 듣고 고른다)
+    for c in cand:
+        a, w, lv, s = c["id"], c["who"], c["level"], c["text"]; n = len([q for q in s if "가" <= q <= "힣"]); k = REF[w][min(lv, len(REF[w]) - 1)]; d = out / "cand" / a; d.mkdir(parents=True, exist_ok=True)
+        for sd in range(c["seed"], c["seed"] + c["n"]): x = tr(clone(m, s, D[w] + (c.get("style") or IN[w][min(lv, len(IN[w]) - 1)]), R[k][0], R[k][1], sd, 30 + n * 6)); f = d / f"s{sd}.wav"; sf.write(f, x, FS); json.dump(dict(text=s, level=lv, hz=round(hz(x)), sec=round(len(x) / FS, 2)), open(f.with_suffix(".json"), "w"), ensure_ascii=False); print("후보", a, f.name, flush=True)
+    raise SystemExit
 for a, w, lv, s, _ in J:
     r = out / "raw" / (a + ".wav")
     if r.exists(): continue

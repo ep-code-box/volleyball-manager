@@ -14,9 +14,12 @@
 #include "spr_store.h"
 #include "sound.h"
 #include "voice.h"
+#include "music.h"
+#include "version.h"
+#include <malloc.h>
 
 static uint8_t buf_hud[256 * 192], buf_crowd[256 * 192], buf_sub[256 * 192];
-static volatile uint32_t vblanks;
+volatile uint32_t vblanks;        // music.c 도 본다
 static void on_vblank(void) { vblanks++; }
 
 int main(void) {
@@ -30,10 +33,16 @@ int main(void) {
     bgSetPriority(bg2, 0);
     bgSetPriority(bg3, 3);
     REG_BG0CNT = BG_PRIORITY(1);                                 // 3D 레이어
+    REG_BLDCNT = BLEND_ALPHA | BLEND_SRC_BG0 | BLEND_DST_BG3;    // 3D 의 반투명(네트 천)이 뒤의 관중석과 섞이게. 없으면 관중석 위에서 까맣게 칠해진다
     int sbg = bgInitSub(3, BgType_Bmp8, BgSize_B8_256x256, 0, 0);
 
     // 선수 그림은 롬 파일 시스템에서 읽는다 (spr_store.c). 못 열면 경기 화면이 비므로 이유를 띄우고 멈춘다
+#ifdef M3D
+    bool files = spr_store_init(), live = files && r3_live_load();
+    if (!files || !live) {
+#else
     if (!spr_store_init()) {
+#endif
         consoleDemoInit();
         printf("Spike Manager\n\nsprite data load failed:\n%s\n\nPlease run with a launcher\nthat passes argv (TWiLight,\nnds-bootstrap) or use the\nSPR_IN_RAM build.", spr_store_error());
         while (1) swiWaitForVBlank();
@@ -41,6 +50,7 @@ int main(void) {
 
     plat_snd_init();
     plat_voice_init();
+    plat_music_init();
     game_init((uint32_t)time(NULL) ^ 0x5EED);
 
     Canvas hud = {buf_hud, 256, 192}, crowd = {buf_crowd, 256, 192}, sub = {buf_sub, 256, 192};
@@ -86,13 +96,19 @@ int main(void) {
         }
         if (gf.in_match && (held & KEY_L) && (down & KEY_SELECT)) view_debug_cut();
         if (held & KEY_L) {   // L: 성능 표시
+            extern uint32_t r3_peak;
             char b[64];
             snprintf(b, sizeof(b), "%d fps u%lu d%lu ui%lu t%d e%d+%d w%d", fps, game_t_upd / 34, game_t_draw / 34, game_t_ui / 34, dbg_top, dbg_vc, dbg_late, dbg_w);
             cv_rect(&hud, 0, 60, 200, 13, C_HUD);
             cv_text(&hud, &FONT_COND, 2, 61, b, C_GOLD, 0);
             cv_rect(&hud, 0, 74, 200, 13, C_HUD);
             cv_text(&hud, &FONT_COND, 2, 75, view_debug(), C_GOLD, 0);
-            { char b2[64]; snprintf(b2, sizeof(b2), "max u%lu d%lu ui%lu miss%d fl%lu/%lu", sh_u / 34, sh_d / 34, sh_ui / 34, sh_miss, sh_fl, sh_fn); cv_rect(&hud, 0, 88, 200, 13, C_HUD); cv_text(&hud, &FONT_COND, 2, 89, b2, C_GOLD, 0); }
+            { char b2[64]; snprintf(b2, sizeof(b2), "max u%lu d%lu ui%lu %lu/%lu^%lu hw%d/%d-%d", sh_u / 34, sh_d / 34, sh_ui / 34, sh_fl, sh_fn, r3_peak, r3_hw[0], r3_hw[1], r3_hw[2]); cv_rect(&hud, 0, 88, 200, 13, C_HUD); cv_text(&hud, &FONT_COND, 2, 89, b2, C_GOLD, 0); }
+            {   // 소리: 효과음 읽음 / 중계 읽음 / 음악 상태(2 = 나오는 중) / 남은 메모리(KB)
+                extern int plat_snd_state(void), plat_voice_state(void), plat_music_state(void); extern uint8_t *getHeapEnd(void), *getHeapLimit(void); struct mallinfo mi = mallinfo(); char b3[64];
+                snprintf(b3, sizeof(b3), "snd%d vo%d mu%d free%dK  %s", plat_snd_state(), plat_voice_state(), plat_music_state(), (int)((getHeapLimit() - getHeapEnd()) + mi.fordblks) / 1024, GAME_VERSION);
+                cv_rect(&hud, 0, 102, 200, 13, C_HUD); cv_text(&hud, &FONT_COND, 2, 103, b3, C_GOLD, 0);
+            }
         }
 
         // 관중 배경(BG3)을 카메라 줌에 맞춰 확대

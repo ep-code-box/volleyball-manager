@@ -1,0 +1,52 @@
+{
+ "slots": {
+  "title": {
+   "file": "title_b.wav",
+   "start": 0,
+   "ls": 13.8391,
+   "le": 36.2391,
+   "gain": 0,
+   "loop": true
+  },
+  "match": {
+   "file": "match_1.wav",
+   "start": 0,
+   "ls": 17.2989,
+   "le": 47.2986,
+   "gain": 0,
+   "loop": true
+  },
+  "tense": {
+   "file": "tense_1.wav",
+   "start": 0,
+   "ls": 6.966,
+   "le": 29.2915,
+   "gain": 0,
+   "loop": true
+  },
+  "story": {
+   "file": "story_1.wav",
+   "start": 0,
+   "ls": 14.5357,
+   "le": 46.532,
+   "gain": 0,
+   "loop": true
+  },
+  "win": {
+   "file": "win_1.wav",
+   "start": 0,
+   "ls": 0,
+   "le": 16.4,
+   "gain": 0,
+   "loop": false
+  },
+  "lose": {
+   "file": "lose_1.wav",
+   "start": 0,
+   "ls": 0,
+   "le": 19.4,
+   "gain": 0,
+   "loop": false
+  }
+ }
+}

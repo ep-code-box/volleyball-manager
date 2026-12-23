@@ -54,6 +54,8 @@ CLIPS = {
     "JOG": ("k_jog", "../k_jog", "open", .7, 0, 9), "RUN": ("k_run", "../k_run", "open", .6, 0, 9),
     "IDLE": ("s_idle", "../s_idle", "open", 3.6, 0, 9), "WAIT": ("s_wait", "../s_wait", "open", 1.5, 0, 9),
     "NETWAIT": ("s_net", "../s_net", "open", 1.8, 0, 9), "NETUP": ("k_netwait", "../k_netwait", "open", 1.0, 0, 9),
+    # 정면에 집중하며 서브를 기다리기: 팔 늘어뜨림 / 허벅지에 손 (tools/blender/stance.py)
+    "FOCUS": ("s_idle2", "../s_idle2", "open", 3.6, 0, 9), "FOCUS2": ("s_idle3", "../s_idle3", "open", 3.6, 0, 9),
     "HUDDLE": ("k_huddle", "../k_huddle", "open", 2.0, 0, 9),
     "CHEER": ("k_cheer", "../k_cheer", "open", "all", 0, 9), "CHEER2": ("k_cheer2", "../k_cheer2", "hit", "all", 0, 9),
     "SAD": ("k_sad", "../k_sad", "open", "all", 0, 9), "SAD2": ("k_sad2", "../k_sad2", "open", "all", 0, 9),
@@ -69,7 +71,7 @@ for _n in VERT:
     for _d in ("UP", "DN"):
         _s = CLIPS[_n]; _p = f"{_s[0]}_{_d.lower()}"; CLIPS[f"{_n}_{_d}"] = (_p, "../" + _p, *_s[2:])
 
-HALF = ("IDLE", "WAIT", "NETWAIT")     # 열두 명이 늘 하는 느린 동작은 한 장씩 건너뛴다 (NDS 그림 올리는 시간)
+HALF = ("IDLE", "FOCUS", "FOCUS2", "WAIT", "NETWAIT")     # 열두 명이 늘 하는 느린 동작은 한 장씩 건너뛴다 (NDS 그림 올리는 시간)
 
 src = (ROOT / "source/sprite_data.c").read_text()
 grab = lambda n: np.array(list(map(int, re.findall(r"\d+", re.search(r"const uint8_t " + n + r"\[32\](?:\[3\])? = \{(.*?)\};", src, re.S)[1]))))
@@ -205,10 +207,10 @@ def one_set(pool, SRC, lib, offs, metas, clips, seen, big, preview):
 
 
 def finish(lib, offs, metas, clips, big, preview, N, NS):
-    out = ROOT / "nitrofs_3d"; out.mkdir(exist_ok=True); (out / "m3d_lz.bin").write_bytes(lib)
+    # 그림 묶음은 PC 판(m3d_data.c)에만 들어간다. DS 는 mkds3d.py 의 live3d.bin 을 쓴다
     T = [t for _, _, r in clips for t in r]
     h = ["// 자동 생성: tools/mk3d.py (3D 모델 동작 시험판)", "#pragma once", "#include \"sprite_data.h\"", f"#define M3D_N {N}      // 머리 모양 한 세트의 장면 수", f"#define M3D_SETS {NS}   // 머리 모양 세트 수 (장면 번호 + 세트 × M3D_N)", f"#define M3D_LZ_MAX {big}", "#define M3_BASE 2000   // 장면 번호가 이 값 이상이면 3D 동작 (아래는 원래 선수 그림)",
-         "enum {" + ", ".join("M3_" + c[0] for c in clips) + ", M3_COUNT};", "#define M3D_VERT 1   // 위아래로 돌아선 동작이 들어 있다", "typedef struct { uint16_t first, n; } M3Clip;", "extern const M3Clip M3D_CLIP[];",
+         "enum {" + ", ".join("M3_" + c[0] for c in clips) + ", M3_COUNT};", "#define M3D_VERT 1   // 위아래로 돌아선 동작이 들어 있다", "#define M3D_FOCUS 1  // 서브를 기다리는 자세 두 가지가 들어 있다", "typedef struct { uint16_t first, n; } M3Clip;", "extern const M3Clip M3D_CLIP[];",
          "extern const int16_t M3D_T[];        // 장면마다 나오는 시각(1/1000초, 0 = 공에 닿는 순간)", "extern const uint32_t M3D_OFF[], M3D_LEN[];", "extern const SprFrame M3D_FRAMES[];   // M3D_N × M3D_SETS", "extern const uint8_t M3D_LZ[];"]
     (ROOT / "source/m3d_data.h").write_text("\n".join(h) + "\n")
     c = ["// 자동 생성: tools/mk3d.py", "#ifdef M3D", '#include "m3d_data.h"', "const M3Clip M3D_CLIP[] = {" + ", ".join(f"{{{f}, {len(r)}}}" for _, f, r in clips) + "};",
@@ -216,6 +218,7 @@ def finish(lib, offs, metas, clips, big, preview, N, NS):
          "const SprFrame M3D_FRAMES[] = {"] + ["    {" + ", ".join(map(str, m)) + "}," for m in metas] + ["};", "#ifdef SPIKE_HOST", "const uint8_t M3D_LZ[] __attribute__((aligned(4))) = {"]
     c += ["    " + ",".join(map(str, lib[i:i + 64])) + "," for i in range(0, len(lib), 64)] + ["};", "#endif", "#endif"]
     (ROOT / "source/m3d_data.c").write_text("\n".join(c) + "\n")
+    sys.path.insert(0, str(ROOT / "tools")); import m3d_split; m3d_split.split()
     print(f"머리 {NS}벌, 동작 {len(clips)}개, 장면 {len(metas)}장, 압축 {len(lib)} 바이트, 가장 큰 장면 {big}")
     for (n, f, r) in clips: print(n, len(r), r[0], r[-1], "손", metas[f + r.index(0)][3:6], "바닥", metas[f + r.index(0)][7:])
     if len(sys.argv) > 2:                                                                                    # 미리보기: 접촉 장면, 공통 색
