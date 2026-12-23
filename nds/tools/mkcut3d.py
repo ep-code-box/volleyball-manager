@@ -22,7 +22,7 @@ out = bytearray()
 def put(b):
     while len(out) % 4: out.append(0)
     o = len(out); out.extend(b); return o
-HEAD = 4 * 4 + 4 * 15; out.extend(bytes(HEAD))
+HEAD = 4 * 4 + 4 * 16; out.extend(bytes(HEAD))
 fr = bytearray()
 for f in frames:
     fr += struct.pack("<4f", f["lens"] / 36 * 256, *f["ball"]); V = np.array(f["view"])
@@ -54,6 +54,43 @@ for (h, s), m in models.items():
     vo = put(vb); to = put(tb); hd = struct.pack("<4I", nv, nt, vo, to) + struct.pack("<I", len(parts))
     for n, tw, th, o, P in parts: hd += struct.pack("<I2HI", n, tw, th, o) + b"".join(bytes(c) for c in P)
     moff[h, s] = put(hd); stat.append((h, s, nv, nt, tot // 1024))
+# 팀 옷: 몸 그림은 머리 모양이 달라도 같으므로 무늬 일곱 × (전신·상반신) 만 더 둔다. 원래 모델의 어느 천·어느 자리인지 찾아 무늬 식(mkds3d.py)으로 다시 칠한다
+def kits():
+    from scipy.spatial import cKDTree
+    from scipy.ndimage import distance_transform_edt
+    K = json.load(open(ROOT / "art/kits.json")); src = (ROOT / "tools/mkds3d.py").read_text(); ns = {"np": np}; exec(src[src.index("band=lambda"):src.index("# 몸 색:")], ns)
+    d = open(ROOT.parent / "assets/player3d/model_0.bin", "rb").read(); n = struct.unpack("<I", d[12:16])[0]; g = json.loads(d[20:20 + n]); B = d[28 + n:]
+    def acc(i): a = g["accessors"][i]; k = {"SCALAR": 1, "VEC2": 2, "VEC3": 3}[a["type"]]; return np.frombuffer(B, {5123: np.uint16, 5125: np.uint32, 5126: np.float32}[a["componentType"]], a["count"] * k, g["bufferViews"][a["bufferView"]].get("byteOffset", 0)).reshape(-1, k)
+    def tex(key): m = next(m for m in g["materials"] if key in m["name"]); v = g["bufferViews"][g["images"][g["textures"][m["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]]["bufferView"]]; o = v["byteOffset"]; return np.asarray(Image.open(io.BytesIO(B[o:o + v["byteLength"]])).convert("RGB")).astype(int)
+    T = {1: tex("CLOTH_01"), 0: tex("Body_00")}; P, U, L = [], [], []; rng = np.random.default_rng(1)
+    for me in g["meshes"]:      # 원래 겉면에 점을 촘촘히 뿌린다
+        for p in me["primitives"]:
+            nm = g["materials"][p["material"]]["name"]
+            if "CLOTH_01_Shell" not in nm and "Body_00_SKIN" not in nm: continue
+            q = acc(p["attributes"]["POSITION"])[acc(p["indices"]).ravel()].reshape(-1, 3, 3).astype(float); u = acc(p["attributes"]["TEXCOORD_0"])[acc(p["indices"]).ravel()].reshape(-1, 3, 2).astype(float)
+            ar = np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1) / 2; ix = np.repeat(np.arange(len(q)), np.ceil(ar * 1.2e6).astype(int) + 1); w = rng.dirichlet((1, 1, 1), len(ix))
+            P.append((q[ix] * w[..., None]).sum(1)); U.append((u[ix] * w[..., None]).sum(1)); L.append(np.full(len(ix), int("CLOTH" in nm)))
+    P, U, L = np.concatenate(P), np.concatenate(U) % 1, np.concatenate(L); tree = cKDTree(P); row = []
+    for shot in ("full", "bust"):
+        m = next(p for p in models["bob", shot] if p["name"] == "body"); S = 1024; pos = np.zeros((S, S, 3)); hit = np.zeros((S, S), bool); V = np.array(m["v"])
+        for t in m["t"]:
+            q = np.array([(u * S - .5, (1 - y) * S - .5) for _, u, y in t]); w = V[[v for v, _, _ in t]]; x0, y0 = np.floor(q.min(0)).astype(int); x1, y1 = np.ceil(q.max(0)).astype(int); yy, xx = np.mgrid[max(0, y0):min(S, y1 + 1), max(0, x0):min(S, x1 + 1)]; a, b, c = q; e = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+            if abs(e) < 1e-9: continue
+            l1 = ((xx - a[0]) * (c[1] - a[1]) - (yy - a[1]) * (c[0] - a[0])) / e; l2 = ((b[0] - a[0]) * (yy - a[1]) - (b[1] - a[1]) * (xx - a[0])) / e; l0 = 1 - l1 - l2; k = (l0 > -.05) & (l1 > -.05) & (l2 > -.05); pos[yy[k], xx[k]] = l0[k, None] * w[0] + l1[k, None] * w[1] + l2[k, None] * w[2]; hit[yy[k], xx[k]] = True
+        ix = distance_transform_edt(~hit, return_distances=False, return_indices=True); pos = pos[ix[0], ix[1]].reshape(-1, 3); pos = np.stack([pos[:, 0], pos[:, 2], -pos[:, 1]], 1); _, j = tree.query(pos, workers=-1); u, cl = U[j], L[j] == 1
+        def look(t, k): h, w_ = t.shape[:2]; return t[(u[k, 1] * h).astype(int) % h, (u[k, 0] * w_).astype(int) % w_]
+        C = np.zeros((S * S, 3), int); C[cl] = look(T[1], cl); C[~cl] = look(T[0], ~cl); dark = C.max(1) < 110; red = cl & (C[:, 0] - C[:, 1:].max(1) > 60); panel = cl & dark & (C[:, 2] > C[:, 0]); pant = ~cl & dark & (pos[:, 1] > .74) & (pos[:, 1] < 1.12) & (abs(pos[:, 0]) < .30)
+        tw, th = TEX["body"][shot]; bx, by = S // tw, S // th; im = Image.open(W / f"bob_{shot}_body.png").convert("RGB").resize((tw, th), Image.LANCZOS); raw = np.asarray(im)
+        for k in K:
+            M = np.zeros(S * S, int); I = ns["motif"](k["pat"], u[:, 0], u[:, 1]); M[red] = I[red] + 1; M[panel] = 4; I = ns["shorts"](k["pat"], pos); M[pant] = I[pant] + 5; sh = red & (C[:, 0] < 195)
+            blk = M.reshape(th, by, tw, bx).transpose(0, 2, 1, 3).reshape(th, tw, -1); cnt = np.stack([(blk == q).sum(2) for q in range(8)]); mt = cnt.argmax(0); dk = sh.reshape(th, by, tw, bx).mean((1, 3)) > .5; ids = [(1, 0), (1, 1)] + [(q, 0) for q in range(2, 8)]; ids = [i for i in ids if ((mt == i[0]) & (dk if i == (1, 1) else ~dk if i == (1, 0) else True)).any()]
+            rest = mt == 0; r_ = Image.fromarray(raw[rest][None]); q_ = r_.quantize(16 - len(ids), method=Image.Quantize.MEDIANCUT, kmeans=6, dither=Image.Dither.NONE); pl = (q_.getpalette() or [])[:48]; pl += [0] * (48 - len(pl)); ix_ = np.zeros((th, tw), np.uint8); ix_[rest] = np.asarray(q_)[0] + len(ids); PL = []
+            for n_, (q, d_) in enumerate(ids): ix_[(mt == q) & ((dk == bool(d_)) if q == 1 else True)] = n_; PL.append((3 + q, 108 if d_ else 128, 0, 0))
+            for n_ in range(16 - len(ids)): r0, g0, b0 = pl[n_ * 3:n_ * 3 + 3]; PL.append((3 if r0 > 170 and r0 > b0 + 8 and r0 > g0 + 5 else 0, r0, g0, b0))
+            row.append((k["pat"], shot, put((ix_[:, 0::2] | (ix_[:, 1::2] << 4)).astype(np.uint8).tobytes()), PL))
+    row = [r for p in range(len(K)) for r in (row[p], row[len(K) + p])]; print("팀 옷", len(row), "장"); return put(b"".join(struct.pack("<I", o) + b"".join(bytes(c) for c in PL) for _, _, o, PL in row))
+kit_at = kits()
+struct.pack_into("<I", out, 16 + 15 * 4, kit_at)
 struct.pack_into("<4I", out, 0, 0x44335443, len(frames), len(bones), foff)
 for i, h in enumerate(HAIRS):
     for k, s in enumerate(SHOTS): struct.pack_into("<I", out, 16 + (i * 3 + k) * 4, moff[h, s])

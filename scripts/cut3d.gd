@@ -50,7 +50,7 @@ func setup(core, a, px: Vector2i) -> bool:
 		c.current = true
 		cam.append(c)
 		line.append(actors.line_mat.duplicate())
-	buf.resize(4 * (10 + 2 * VIEW))
+	buf.resize(4 * (11 + 2 * VIEW))
 	return true
 
 
@@ -116,7 +116,7 @@ func update(core, mat: ShaderMaterial) -> void:
 	var shade := PackedVector4Array()
 	var ofs := PackedVector2Array()
 	for k in 2:
-		var o := 10 + k * VIEW
+		var o := 11 + k * VIEW
 		fill.append(Vector4(a[o + 4] / 255.0, a[o + 5] / 255.0, a[o + 6] / 255.0, a[o + 3]))
 		rim.append(Vector4(a[o + 7] / 255.0, a[o + 8] / 255.0, a[o + 9] / 255.0, a[o + 10]))
 		shade.append(Vector4(a[o + 11] / 255.0, a[o + 12] / 255.0, a[o + 13] / 255.0, 1.0 if a[o + 14] != 0.0 else 0.0))
@@ -128,7 +128,7 @@ func update(core, mat: ShaderMaterial) -> void:
 		if body[k] == null or body[k].style != style:
 			_make(k, style)
 		var b = body[k]
-		actors._dress(b, clampi(int(a[2]), 0, 2), Vector3(a[4], a[5], a[6]), Vector3(a[7], a[8], a[9]), int(a[3]))
+		actors._dress(b, clampi(int(a[2]), 0, 2), int(a[10]), Vector3(a[7], a[8], a[9]), int(a[3]))
 		_pose(k, b, a[o + 2])
 		line[k].set_shader_parameter("width", WIDTH[clampi(int(a[o + 1]), 0, 2)])
 		vp[k].render_target_update_mode = SubViewport.UPDATE_ALWAYS

@@ -9,15 +9,23 @@ const YAW := 15.0                 # 카메라가 앞쪽으로 돈 각도·내려
 const PITCH := 8.0
 const BLEND := 0.10               # 동작이 바뀔 때 앞 자세에서 이어지는 시간(초)
 const LINE := 0.0042              # 외곽선 굵기(m)
+const KITS := 7.0                 # 팀 옷 수 (nds/tools/mkkit_pc.py)
 
 const SHADER := """
 shader_type spatial;
 render_mode unshaded, %s;
 uniform sampler2D tex : filter_linear_mipmap, repeat_enable;
 uniform vec3 skin = vec3(1.0);
-uniform vec3 jersey = vec3(0.8, 0.2, 0.2);
 uniform vec3 hair = vec3(0.3, 0.25, 0.34);
-uniform int part = 0;      // 0 그대로, 1 피부, 2 머리, 3 상의, 4 눈 판 (살색과 눈이 한 그림에 있다)
+uniform int part = 0;      // 0 그대로, 1 피부, 2 머리, 3 상의, 4 눈 판 (살색과 눈이 한 그림에 있다), 5 몸(피부 + 반바지), 6 얼굴(피부 + 입)
+uniform sampler2D kit_top : filter_linear_mipmap, repeat_disable;      // 팀 무늬 일곱 장을 세로로: 빨강 둘째 색, 초록 셋째 색, 파랑 옆판·반바지 자리
+uniform sampler2D kit_bot : filter_linear_mipmap, repeat_disable;
+uniform float kit = 0.0;
+uniform vec3 wear[7];      // 바탕·둘째·셋째·옆판·반바지·띠1·띠2
+uniform vec3 ink = vec3(0.965, 0.96, 0.95);
+uniform sampler2D face_eye : filter_linear_mipmap, repeat_disable;      // 표정 여섯 (가로 셋, 세로 둘)
+uniform sampler2D face_mouth : filter_linear, repeat_disable;
+uniform int mood = 0;      // 표정: 0 집중 1 기합 2 이 악물기 3 놀람 4 웃음 5 아쉬움
 uniform vec3 shade = vec3(0.8);
 uniform sampler2D digits : filter_linear_mipmap;      // 등번호 숫자 0~9 (한 줄)
 uniform int num = 0;       // 등번호. 음수면 그림이 좌우로 뒤집혀 붙으므로 숫자를 미리 뒤집어 둔다
@@ -38,17 +46,30 @@ float number(vec2 uv) {
 	int k = (n == 2 && x < 1.0) ? v / 10 : v %% 10;
 	return textureLod(digits, vec2((float(k) + clamp(fract(x), 0.01, 0.99)) / 10.0, y), 0.0).r;
 }
+vec4 cloth(sampler2D m, vec2 uv) { return textureGrad(m, vec2(uv.x, (kit + clamp(uv.y, 0.003, 0.997)) / KITS_N), dFdx(uv) / vec2(1.0, KITS_N), dFdy(uv) / vec2(1.0, KITS_N)); }
+vec2 tile(vec2 uv) { return (vec2(float(mood %% 3), float(mood / 3)) + clamp(uv, 0.002, 0.998)) / vec2(3.0, 2.0); }
 void vertex() { wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz; }
 void fragment() {
 	vec4 t = texture(tex, UV);
+	if (part == 4 && mood > 0) t = textureGrad(face_eye, tile(UV), dFdx(UV) / vec2(3.0, 2.0), dFdy(UV) / vec2(3.0, 2.0));
 	if (t.a < 0.5) discard;
 	vec3 c = t.rgb;
-	if (part == 1) c *= skin;
+	if (part == 6 && mood > 0) {                           // 입 자리만 표정 그림으로 (얼굴 그림 2048 가운데 674,1421 에서 700x460)
+		vec2 m = (UV * 2048.0 - vec2(674.0, 1421.0)) / vec2(700.0, 460.0);
+		if (m.x > 0.0 && m.x < 1.0 && m.y > 0.0 && m.y < 1.0) c = textureLod(face_mouth, tile(m), 0.0).rgb;
+	}
+	if (part == 5) {
+		vec4 k = cloth(kit_bot, UV);
+		c = mix(c * skin, mix(mix(wear[4], wear[5], k.r), wear[6], k.g), k.b);
+	}
+	else if (part == 1 || part == 6) c *= skin;
 	else if (part == 2) c *= hair;
-	else if (part == 3) {                                  // 붉은 천만 팀색으로, 남색·흰 줄은 그대로
+	else if (part == 3) {                                  // 붉은 천은 팀 무늬로, 남색 옆판은 옆판 색으로, 흰 줄은 그대로
 		float m = smoothstep(0.18, 0.36, c.r - max(c.g, c.b));
-		c = mix(c, jersey * c.r / 0.816, m);
-		c = mix(c, vec3(0.965, 0.96, 0.95), number(UV));
+		vec4 k = cloth(kit_top, UV);
+		c = mix(c, mix(mix(wear[0], wear[1], k.r), wear[2], k.g) * c.r / 0.816, m);
+		c = mix(c, wear[3], k.b);
+		c = mix(c, ink, number(UV));
 	}
 	else if (part == 4) {                                  // 눈 둘레 살색·쌍꺼풀 선만 피부색으로, 흰자·홍채·눈썹은 그대로 (안 하면 짙은 피부에서 눈가만 하얗다)
 		float m = smoothstep(0.04, 0.07, c.r - c.b) * (1.0 - smoothstep(0.06, 0.09, c.g - c.b)) * smoothstep(0.5, 0.6, c.r);
@@ -84,8 +105,10 @@ class Body:
 var bodies := {}
 var scene: PackedScene
 var scenes: Array[PackedScene] = []   # 머리 모양별 모델 (model_0.bin … 없으면 기본 model.bin)
-const STRIDE := 14                    # 선수 한 명이 넘어오는 수 (r3d.h R3Actor)
+const STRIDE := 16                    # 선수 한 명이 넘어오는 수 (r3d.h R3Actor)
 var digits: ImageTexture
+var kits := []                        # 팀마다 옷 색 (kits.bin)
+var art := {}                         # 무늬·표정 그림
 var clips: Array[Animation] = []
 var looped: Array[bool] = []
 var bone_names: Array[StringName] = []
@@ -133,7 +156,7 @@ func setup(px_per_m: float) -> bool:
 	cam.current = true
 	for k in ["cull_back", "cull_disabled"]:
 		var s := Shader.new()
-		s.code = SHADER % k
+		s.code = (SHADER % k).replace("KITS_N", "%.1f" % KITS)
 		shaders[k] = s
 	var ls := Shader.new()
 	ls.code = LINE_SHADER
@@ -144,6 +167,12 @@ func setup(px_per_m: float) -> bool:
 	if im.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/player3d/digits.bin")) == OK:
 		im.generate_mipmaps()
 		digits = ImageTexture.create_from_image(im)
+	kits = JSON.parse_string(FileAccess.get_file_as_string("res://assets/player3d/kits.bin"))
+	for k in ["kit_top", "kit_bot", "face_eye", "face_mouth"]:
+		var ki := Image.new()
+		if ki.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/player3d/%s.bin" % k)) == OK:
+			ki.generate_mipmaps()
+			art[k] = ImageTexture.create_from_image(ki)
 	buf.resize(16 * STRIDE * 4)
 	return true
 
@@ -216,10 +245,12 @@ func _new_body(style: int) -> Body:
 			sm.set_shader_parameter("tex", src.albedo_texture)
 			sm.set_shader_parameter("sun", sun)
 			sm.set_shader_parameter("digits", digits)
-			var part := 2 if nm.contains("HAIR") else 1 if nm.contains("SKIN") or nm.contains("FaceMouth") else 3 if nm.contains("CLOTH_01") else 4 if nm.contains("EyeWhite") else 0
+			var part := 2 if nm.contains("HAIR") else 5 if nm.contains("Body_00_SKIN") else 6 if nm.contains("Face_00_SKIN") else 1 if nm.contains("SKIN") or nm.contains("FaceMouth") else 3 if nm.contains("CLOTH_01") else 4 if nm.contains("EyeWhite") else 0
 			sm.set_shader_parameter("part", part)
+			for k in ([] if part < 3 else ["kit_top"] if part == 3 else ["kit_bot"] if part == 5 else ["face_eye"] if part == 4 else ["face_mouth"]):
+				sm.set_shader_parameter(k, art.get(k))
 			var flat := nm.contains("Face_00") or nm.contains("Eye") or nm.contains("FaceMouth")
-			sm.set_shader_parameter("shade", Vector3.ONE if flat else Vector3(0.99, 0.89, 0.87) if part == 1 else Vector3.ONE if part == 3 else Vector3(0.8, 0.8, 0.8))
+			sm.set_shader_parameter("shade", Vector3.ONE if flat else Vector3(0.99, 0.89, 0.87) if part == 1 or part == 5 else Vector3.ONE if part == 3 else Vector3(0.8, 0.8, 0.8))
 			if not (nm.contains("Eye") or nm.contains("FaceMouth") or nm.contains("HairBack")):
 				sm.next_pass = line_mat
 			m.set_surface_override_material(i, sm)
@@ -227,15 +258,25 @@ func _new_body(style: int) -> Body:
 	return b
 
 
-func _dress(b: Body, skin: int, jersey: Vector3, hair: Vector3, num: int) -> void:
-	var key := "%d %s %s %d" % [skin, jersey, hair, num]
+func _dress(b: Body, skin: int, kit: int, hair: Vector3, num: int, mood := 0) -> void:
+	var key := "%d %d %s %d %d" % [skin, kit, hair, num, mood]
 	if b.look == key:
 		return
 	b.look = key
 	var sk: Vector3 = [Vector3.ONE, Vector3(224, 176, 138) / Vector3(251, 228, 217), Vector3(150, 100, 70) / Vector3(251, 228, 217)][skin]
+	var kd: Dictionary = kits[kit % 8]
+	var lib := kit >= 8
+	var wear := PackedVector3Array()
+	for h in kd["libero" if lib else "main"]:
+		var c := Color(h)
+		wear.append(Vector3(c.r, c.g, c.b))
+	var ic := Color(kd["ink_libero" if lib else "ink"])
 	for m in b.mats:
 		m[0].set_shader_parameter("skin", sk)
-		m[0].set_shader_parameter("jersey", jersey / 255.0)
+		m[0].set_shader_parameter("wear", wear)
+		m[0].set_shader_parameter("kit", float(kit % 8))
+		m[0].set_shader_parameter("ink", Vector3(ic.r, ic.g, ic.b))
+		m[0].set_shader_parameter("mood", mood)
 		m[0].set_shader_parameter("num", num)
 		m[0].set_shader_parameter("hair", hair / Vector3(77, 63, 88))
 
@@ -256,7 +297,7 @@ func update_actors(core, dt: float) -> void:
 		if b == null:
 			b = _new_body(style)
 			bodies[id] = b
-		_dress(b, clampi(int(a[o + 3]), 0, 2), Vector3(a[o + 4], a[o + 5], a[o + 6]), Vector3(a[o + 7], a[o + 8], a[o + 9]), int(a[o + 12]))
+		_dress(b, clampi(int(a[o + 3]), 0, 2), int(a[o + 14]), Vector3(a[o + 7], a[o + 8], a[o + 9]), int(a[o + 12]), clampi(int(a[o + 15]), 0, 5))
 		var c := int(a[o + 1])
 		var an := clips[c]
 		var t := a[o + 2] if looped[c] else a[o + 2] + 10.0

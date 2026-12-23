@@ -1576,6 +1576,28 @@ static void ai_pinch(Match *m, int t) {
     *p = (SubPlan){.out = out, .in = best, .on = true};
 }
 
+// 상대 감독: 작전타임마다 우리 수비를 보고 공격 지시를 하나 바꾼다. 바꾼 내용은 알림에 나오므로 보고 받아칠 수 있다.
+// 대형이나 선수가 바뀌면 다음 작전타임에 다시 본다. 사람이 맡은 팀의 지시는 건드리지 않는다
+static void ai_plan(Match *m, int t, char *say, size_t n) {
+    Coach *c = &T(t)->coach;
+    const int o = 1 - t, def = T(o)->coach.defense % DEF_COUNT;
+    say[0] = 0;
+    if (t == m->human || randf() * 100 > c->tactics) return;      // 전술 눈이 낮은 감독은 못 보고 지나간다
+    if (c->course == CRS_DEEP && def != DEF_MIDUP) c->course = CRS_AUTO;      // 노리던 틈이 닫혔다
+    float blk = 0; int weak = -1, wd = 999, sum = 0;
+    for (int i = 0; i < 6; i++) {
+        const Player *p = P(o, m->lineup[o][i]);
+        blk += p->pos == POS_S ? 0 : p->a[A_BLOCK] / 5.0f;
+        if (p->pos == POS_MB) continue;      // 후위에서는 리베로와 바뀐다
+        sum += p->a[A_DIG];
+        if (p->a[A_DIG] < wd) { wd = p->a[A_DIG]; weak = m->lineup[o][i]; }
+    }
+    if (def == DEF_MIDUP && c->course != CRS_DEEP) { c->course = CRS_DEEP; c->aim = 0; snprintf(say, n, "길게 때린다"); }
+    else if (weak >= 0 && sum / 4 - wd >= 5 && c->aim != weak + 1) { c->aim = (uint8_t)(weak + 1); snprintf(say, n, "%s 쪽을 노린다", P(o, weak)->name); }
+    else if (blk >= 72 && c->versus == BVS_AUTO) { c->versus = BVS_TOOL; snprintf(say, n, "블로커 손을 노린다"); }
+    else if (def == DEF_PERIMETER && c->tips == TIP_AUTO) { c->tips = TIP_MORE; snprintf(say, n, "앞으로 떨군다"); }
+}
+
 // 랠리 사이 감독 판단 (AI): 작전타임, 교체. 쌓인 이벤트(간파·지시 적중)도 함께 꺼낸다
 int match_coach_decisions(Match *m, Event *out, int max) {
     if (!m->finished) {
@@ -1587,8 +1609,10 @@ int match_coach_decisions(Match *m, Event *out, int max) {
                 tm->timeouts_left--;
                 m->run[1 - t] = 0;
                 timeout_effect(m, t);
-                char buf[80];
-                snprintf(buf, sizeof(buf), "작전타임 · %s 감독", c->name);
+                char buf[110], say[48];
+                ai_plan(m, t, say, sizeof(say));
+                if (say[0]) snprintf(buf, sizeof(buf), "작전타임: %s", say);
+                else snprintf(buf, sizeof(buf), "작전타임 · %s 감독", c->name);
                 push_event(m, EV_TIMEOUT, t, buf);
             }
             bool ai = t != m->human || m->auto_human;

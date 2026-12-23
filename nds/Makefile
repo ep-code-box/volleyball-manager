@@ -9,7 +9,7 @@ export WONDERFUL_TOOLCHAIN ?= /opt/wonderful
 
 NAME		:= spike_manager
 GAME_TITLE	:= Spike Manager
-GAME_SUBTITLE	:= Volleyball Manager v0.5.0
+GAME_SUBTITLE	:= Volleyball Manager v0.5.1
 GAME_AUTHOR	:= prototype
 GAME_ICON	:= art/icon/icon_B.png
 # 아이콘: 32x32 16색, tools/mkicon.py (컨셉아트의 뒤돌아보는 얼굴)

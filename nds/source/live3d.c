@@ -76,7 +76,8 @@ void r3_live_vram(void) {
 }
 void r3_live_drop(void) { tex_in = false; }
 bool r3_live_on(void) { return tex_in; }
-void r3_live_team(int team, const char *sn) { kit_of[team] = 0; for (int i = 0; i < L3_KITS; i++) if (!strncmp(sn, L3_KIT[i].sn, 3)) kit_of[team] = i; }
+int r3_kit(const char *sn) { for (int i = 0; i < L3_KITS; i++) if (!strncmp(sn, L3_KIT[i].sn, 3)) return i; return 0; }
+void r3_live_team(int team, const char *sn) { kit_of[team] = r3_kit(sn); }
 static uint16_t c5(int r, int g, int b) { if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255; return (uint16_t)(r >> 3 | (g >> 3) << 5 | (b >> 3) << 10); }
 void r3_live_player(int id, int team, bool libero, int skin, const uint8_t hair[3]) {
     static const uint8_t SK[3][3] = {{250, 222, 206}, {222, 170, 132}, {146, 96, 68}}, HB[L3_HEAD_COLS][4] = L3_HEAD_PAL, BB[32][5] = L3_BODY_PAL;

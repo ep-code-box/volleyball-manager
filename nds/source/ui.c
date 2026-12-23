@@ -12,6 +12,7 @@
 #include "view.h"
 #include "story.h"
 #include "strutil.h"
+#include "voice.h"
 
 #define LOG_N 40
 static char logs[LOG_N][110];
@@ -746,6 +747,7 @@ void ui_update(uint32_t down, uint32_t held, int tx, int ty, bool touched) {
     // 버튼
     if (down & KEY_SELECT) cycle_speed();
     if ((down & KEY_Y) && (held & KEY_L)) view_demo_cut();   // 시험용
+    if ((down & KEY_X) && (held & KEY_L)) { vo_on = !vo_on; vo_reset(); set_toast(vo_on ? "해설 켜기" : "해설 끄기"); }
     if ((down & KEY_START) && !dec_on) do_skip();
     // 작전판: X·Y·R 아무거나 (기기마다 X/Y 위치가 다르다)
     if ((down & (KEY_X | KEY_Y | KEY_R)) && !dec_on && !(held & KEY_L)) { board_on = !board_on; dirty = true; }

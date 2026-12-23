@@ -6,6 +6,8 @@
 #include <string.h>
 #include "r3d.h"
 #include "sprite_data.h"
+#include "live3d_data.h"
+int r3_kit(const char *sn) { for (int i = 0; i < L3_KITS; i++) if (!strncmp(sn, L3_KIT[i].sn, 3)) return i; return 0; }
 
 int r3_scale = 3;
 static int FW, FH;
@@ -311,15 +313,15 @@ void r3_sprite(const V2 q[4], float u0, float v0, float u1, float v1, int pal, i
 #include <stdio.h>
 #include "cut3d.h"
 typedef struct { float on, shot, frame, sil, fill[3], rim[3], rim_px, shadow[3], shx, shy; } CutOut;      // 16칸
-static struct { float n, style, skin, num, jersey[3], hair[3]; CutOut v[2]; } cut_out;
+static struct { float n, style, skin, num, jersey[3], hair[3], kit; CutOut v[2]; } cut_out;
 static struct { float hips[3], cam[12], focal, ball[3]; } cut_fr[128];
 static int cut_nf;
 static int cut_kind;
-bool r3_cut_load(int kind, int style, const uint8_t j[3], const uint8_t h[3], int skin, int num) {
+bool r3_cut_load(int kind, int style, const uint8_t j[3], const uint8_t h[3], int skin, int num, int kit) {
     if (!r3_models || !cut_nf) return false;
     memset(&cut_out, 0, sizeof(cut_out));
     cut_kind = kind;
-    cut_out.n = 1; cut_out.style = style; cut_out.skin = skin; cut_out.num = num;
+    cut_out.n = 1; cut_out.style = style; cut_out.skin = skin; cut_out.num = num; cut_out.kit = kit;
     for (int i = 0; i < 3; i++) { cut_out.jersey[i] = j[i]; cut_out.hair[i] = h[i]; }
     return true;
 }

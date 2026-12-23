@@ -211,7 +211,7 @@ void build_teams(Team *a, Team *b) {
     memcpy(a->starters, st0, sizeof(st0));
     a->libero = 6;
     a->coach = (Coach){.name = "권태호", .tactics = 78, .motivation = 80, .serve_risk = 0.65f, .serve_weak = true,
-        .tempo = 0.4f, .ace_reliance = 0.75f, .block_commit = false, .defense = DEF_ROTATION, .receive = RCV_3, .route = ROUTE_WING, .cover = COVER_32, .timeout_run = 3, .sub_energy = 20};
+        .tempo = 0.4f, .ace_reliance = 0.75f, .block_commit = false, .defense = DEF_ROTATION, .receive = RCV_3, .route = ROUTE_WING, .cover = COVER_32, .versus = BVS_THROUGH, .rough = ROUGH_HARD, .timeout_run = 3, .sub_energy = 20};      // 에이스를 믿고 끝까지 때린다
     a->staff[A_SETTING] = 2; a->staff[A_DIG] = 2; a->staff[A_RECEIVE] = 2;
     a->staff_desc = "세터 코치 · 수비 코치";
     finish_team(a);
@@ -250,7 +250,7 @@ void build_teams(Team *a, Team *b) {
     memcpy(b->starters, st0, sizeof(st0));
     b->libero = 6;
     b->coach = (Coach){.name = "마르코 벨리니", .tactics = 88, .motivation = 68, .serve_risk = 0.4f, .serve_weak = false,
-        .tempo = 0.75f, .ace_reliance = 0.4f, .block_commit = true, .defense = DEF_MIDUP, .receive = RCV_3, .route = ROUTE_MIDDLE, .cover = COVER_23, .timeout_run = 4, .sub_energy = 24};
+        .tempo = 0.75f, .ace_reliance = 0.4f, .block_commit = true, .defense = DEF_MIDUP, .receive = RCV_3, .route = ROUTE_MIDDLE, .cover = COVER_23, .tips = TIP_MORE, .rough = ROUGH_SAFE, .timeout_run = 4, .sub_energy = 24};      // 빈 곳을 찾아 떨군다
     b->staff[A_BLOCK] = 2; b->staff[A_STAMINA] = 10;
     b->staff_desc = "수석 코치 · 트레이너";
     finish_team(b);
@@ -398,7 +398,7 @@ void build_story_opp(Team *b, int opp) {
         team_look(b, "해강전자", "HGE", 0x3a5aa8, 0xe8c84a);
         quick_team(b, q, LV_HAEGANG);
         b->coach = (Coach){.name = "문태식", .tactics = 72, .motivation = 72, .serve_risk = 0.35f, .serve_weak = true, .tempo = 0.4f, .ace_reliance = 0.35f,
-            .defense = DEF_PERIMETER, .receive = RCV_3, .route = ROUTE_AUTO, .cover = COVER_32, .timeout_run = 3, .sub_energy = 22};
+            .defense = DEF_PERIMETER, .receive = RCV_3, .route = ROUTE_AUTO, .cover = COVER_32, .rough = ROUGH_SAFE, .timeout_run = 3, .sub_energy = 22};      // 무리하지 않는다
         b->staff_desc = "실업팀 코치진"; finish_team(b); return;
     }
     if (opp == OPP_PNK2) {          // 핑크스톰 2군: 내일의 프로들. 벤치 선수에 신인을 더했다
@@ -408,10 +408,10 @@ void build_story_opp(Team *b, int opp) {
             {"여진솔", 22, POS_OH, 178, 0, 0, H(H_FIRST_LINE), 0}, {"안세빈", 24, POS_MB, 183, 0, 0, 0, 0},
             {"문서하", 20, POS_L, 164, 4, 0, 0, 0}, {"길도연", 25, POS_S, 170, -5, 0, 0, 0},
             {"피예원", 26, POS_OH, 177, -4, 0, 0, 0}, {"석가을", 27, POS_OP, 179, -4, 0, 0, 0}, {"마은채", 28, POS_MB, 182, -4, 0, 0, 0}, {"방소미", 29, POS_L, 161, -5, 0, 0, 0}};
-        team_look(b, "핑크스톰 2군", "PN2", 0xe64a83, 0x2d3047);
+        team_look(b, "핑크스톰 2군", "PN2", 0x8a2350, 0xf3a9c6);
         quick_team(b, q, LV_PNK2);
         b->coach = (Coach){.name = "오세라", .tactics = 70, .motivation = 76, .serve_risk = 0.6f, .serve_weak = true, .tempo = 0.6f, .ace_reliance = 0.5f,
-            .defense = DEF_ROTATION, .receive = RCV_3, .route = ROUTE_WING, .cover = COVER_23, .timeout_run = 3, .sub_energy = 22};
+            .defense = DEF_ROTATION, .receive = RCV_3, .route = ROUTE_WING, .cover = COVER_23, .tips = TIP_BAN, .rough = ROUGH_HARD, .timeout_run = 3, .sub_energy = 22};      // 신인은 일단 때린다
         b->staff_desc = "육성 코치"; finish_team(b); return;
     }
     if (opp == OPP_STEEL) {         // 프로 하위 팀: 높이와 커밋 블로킹. 미끼에 약하다
@@ -424,14 +424,14 @@ void build_story_opp(Team *b, int opp) {
         team_look(b, "창원 스틸윙즈", "STW", 0x7a8596, 0xd8743a);
         quick_team(b, q, LV_STEEL);
         b->coach = (Coach){.name = "강철민", .tactics = 74, .motivation = 74, .serve_risk = 0.6f, .serve_weak = false, .tempo = 0.45f, .ace_reliance = 0.7f, .block_commit = true,
-            .defense = DEF_PERIMETER, .receive = RCV_3, .route = ROUTE_MIDDLE, .cover = COVER_32, .timeout_run = 3, .sub_energy = 20};
+            .defense = DEF_PERIMETER, .receive = RCV_3, .route = ROUTE_MIDDLE, .cover = COVER_32, .versus = BVS_THROUGH, .timeout_run = 3, .sub_energy = 20};      // 높이로 뚫는다
         b->staff[A_BLOCK] = 2; b->staff_desc = "블로킹 코치"; finish_team(b); return;
     }
     memset(b, 0, sizeof(*b));
     Player *p;
     // 한빛대학교: 빠르고 젊지만 습관이 뚜렷하다 (분석하면 읽힌다)
     b->name = "한빛대학교"; b->short_name = "HBU";
-    b->rgb[0] = 0x3a; b->rgb[1] = 0x8f; b->rgb[2] = 0xd8;
+    b->rgb[0] = 0x2f; b->rgb[1] = 0x6f; b->rgb[2] = 0xc8;
     b->rgb2[0] = 0xff; b->rgb2[1] = 0xff; b->rgb2[2] = 0xff;
     b->lib_rgb[0] = 0xf2; b->lib_rgb[1] = 0xd2; b->lib_rgb[2] = 0x3c;
     b->hair[0] = 0x2a; b->hair[1] = 0x1d; b->hair[2] = 0x1a;
@@ -462,14 +462,14 @@ void build_story_opp(Team *b, int opp) {
     memcpy(b->starters, st0, sizeof(st0));
     b->libero = 6;
     b->coach = (Coach){.name = "정만수", .tactics = 66, .motivation = 70, .serve_risk = 0.6f, .serve_weak = true,
-        .tempo = 0.7f, .ace_reliance = 0.65f, .block_commit = false, .defense = DEF_PERIMETER, .receive = RCV_4, .route = ROUTE_BACK, .cover = COVER_MIN, .timeout_run = 4, .sub_energy = 24};
+        .tempo = 0.7f, .ace_reliance = 0.65f, .block_commit = false, .defense = DEF_PERIMETER, .receive = RCV_4, .route = ROUTE_BACK, .cover = COVER_MIN, .course = CRS_CROSS, .timeout_run = 4, .sub_energy = 24};      // 자신 있는 코스로
     b->staff_desc = "대학 코치진";
     if (opp == OPP_HANBIT2) {       // 재대결: 하윤이 떠난 자리를 모두가 조금씩 메웠다. 한 시즌만큼 자랐다
         Player *q = &b->roster[1];
         q->name = "소민경"; q->tag = "하윤의 빈자리"; q->num = 9; q->age = 20; q->habits = H(H_FIRST_LINE); look(q, 0, 0x3a2618, 0);
         b->roster[9].name = "변해인"; b->roster[10].name = "성지우";
         for (int i = 0; i < b->n; i++) for (int k = 0; k < 15; k++) b->roster[i].a[k] = (uint8_t)mini(92, b->roster[i].a[k] + (i < 7 ? 7 : 4));
-        b->coach.tactics = 72; b->coach.route = ROUTE_AUTO; b->coach.ace_reliance = 0.3f;
+        b->coach.tactics = 72; b->coach.route = ROUTE_AUTO; b->coach.course = CRS_AUTO; b->coach.rough = ROUGH_SAFE; b->coach.ace_reliance = 0.3f;
     }
     finish_team(b);
 }

@@ -282,6 +282,7 @@ static char banner[4][72];
 static int nbanner;
 static char point_tag[16];
 static int point_tag_team = -1, timeout_team = -1;
+static char timeout_say[80];      // 상대 감독이 바꾼 공격 지시 (engine.c ai_plan)
 static Decision decision;
 typedef struct { int team, out, in; } SubShow;
 static SubShow subs[4];
@@ -788,7 +789,7 @@ static void handle_events(void) {
         char buf[120];
         snprintf(buf, sizeof(buf), " ▷ %s %s", M.teams[ev[i].team].short_name, ev[i].text);
         ui_log(buf);
-        if (ev[i].type == EV_TIMEOUT) timeout_team = ev[i].team;
+        if (ev[i].type == EV_TIMEOUT) { timeout_team = ev[i].team; const char *w = strchr(ev[i].text, ':'); snprintf(timeout_say, sizeof(timeout_say), "%s", w ? w + 2 : ""); }
         if (ev[i].type == EV_SUB && nsubs < 4) subs[nsubs++] = (SubShow){ev[i].team, ev[i].p_out, ev[i].p_in};
         else if (ev[i].type == EV_ORDER) { caption_set(ev[i].text, ev[i].team); caption_gold = true; cheer = 1; snd(SND_CARD, 0.6f, 0); }
         else { snprintf(buf, sizeof(buf), "%s %s", M.teams[ev[i].team].short_name, ev[i].text); caption_set(buf, ev[i].team); }
@@ -1310,7 +1311,9 @@ static void to_timeout(void) {
     }
     nbanner = 2;
     snprintf(banner[0], 72, "작전 타임");
-    snprintf(banner[1], 72, "%s · %s 감독", M.teams[t].name, M.teams[t].coach.name);
+    if (timeout_say[0]) snprintf(banner[1], 72, "%s", timeout_say);      // 무엇을 노리는지 알려 줘야 받아칠 수 있다
+    else snprintf(banner[1], 72, "%s · %s 감독", M.teams[t].name, M.teams[t].coach.name);
+    timeout_say[0] = 0;
 }
 
 static void end_timeout(void) {
@@ -2791,7 +2794,7 @@ static void draw_player(int t, int pi) {
             }
             st->turn += (want - st->turn) * 0.16f;
         }
-        R3Actor a = {t * 12 + pi, c, now - 10, d->skin, {jc[0], jc[1], jc[2]}, {d->hair_rgb[0], d->hair_rgb[1], d->hair_rgb[2]}, (float)(d->hair_style % HAIR_STYLES), (replay_on ? replay_frames[(replay_first + replay_index) % REPLAY_N].players[t][pi].turn : st->turn) + (rc.on ? flip ? -rc.yaw : rc.yaw : 0), flip ? -(float)d->num : (float)d->num, rc.on ? (rc.deg - CAM_DEG) * 0.01745329f : 0};
+        R3Actor a = {t * 12 + pi, c, now - 10, d->skin, {jc[0], jc[1], jc[2]}, {d->hair_rgb[0], d->hair_rgb[1], d->hair_rgb[2]}, (float)(d->hair_style % HAIR_STYLES), (replay_on ? replay_frames[(replay_first + replay_index) % REPLAY_N].players[t][pi].turn : st->turn) + (rc.on ? flip ? -rc.yaw : rc.yaw : 0), flip ? -(float)d->num : (float)d->num, rc.on ? (rc.deg - CAM_DEG) * 0.01745329f : 0, (float)(r3_kit(M.teams[t].short_name) + (d->pos == POS_L ? 8 : 0)), (float)face_of(c, now - 10)};
 #ifndef SPIKE_HOST
         r3_live_expr((int)a.id, face_of(c, a.t));
         r3_live_near(!(c >= M3_WALK && c <= M3_HUDDLE));
