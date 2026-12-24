@@ -34,9 +34,10 @@ win:
 
 # 안드로이드판 확장 (NDK 크로스 컴파일): make -C native android
 #   → ../bin/libspike_android_arm64.so, ../bin/libspike_android_x86_64.so (에뮬레이터용)
-# NDK 위치: ANDROID_NDK_HOME 환경변수, 없으면 ~/Library/Android/sdk/ndk 아래 최신 버전
+# NDK 위치: ANDROID_NDK_HOME 환경변수, 없으면 ~/Library/Android/sdk/ndk 아래 최신 버전 (CI는 ANDROID_NDK_HOME 사용)
 NDK ?= $(or $(ANDROID_NDK_HOME),$(lastword $(sort $(wildcard $(HOME)/Library/Android/sdk/ndk/*))))
-NDK_CC := $(NDK)/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang
+NDK_HOST := $(shell uname -s | tr '[:upper:]' '[:lower:]')-x86_64
+NDK_CC := $(NDK)/toolchains/llvm/prebuilt/$(NDK_HOST)/bin/clang
 android:
 	@test -x "$(NDK_CC)" || { echo "NDK clang을 못 찾음: $(NDK_CC) (ANDROID_NDK_HOME 확인)"; exit 1; }
 	@mkdir -p ../bin
