@@ -1,0 +1,34 @@
+name: android-test
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download APK
+        run: |
+          curl -L -o app.apk https://github.com/ep-code-box/volleyball-manager-releases/releases/download/v0.5.3/SpikeManager_debug.apk
+          ls -la app.apk
+      - name: Run emulator and capture log
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            adb install -r app.apk
+            adb logcat -c
+            adb shell am start -n com.ep7oy.spikemanager/com.godot.game.GodotApp
+            sleep 45
+            adb shell screencap -p /sdcard/screen.png
+            adb pull /sdcard/screen.png screen.png
+            adb logcat -d > logcat.txt
+            grep -iE "godot|spike|error|fatal|exception" logcat.txt | head -100 || true
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-result
+          path: |
+            logcat.txt
+            screen.png
