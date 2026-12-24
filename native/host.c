@@ -55,8 +55,13 @@ static const char *save_path(void) {
 #else
     const char *b = getenv("HOME");
     if (!b) return NULL;
+#ifdef __APPLE__
     snprintf(p, sizeof(p), "%s/Library/Application Support/SpikeManager", b); mkdir(p, 0755);
     snprintf(p, sizeof(p), "%s/Library/Application Support/SpikeManager/save.dat", b);
+#else
+    snprintf(p, sizeof(p), "%s/SpikeManager", b); mkdir(p, 0755);
+    snprintf(p, sizeof(p), "%s/SpikeManager/save.dat", b);
+#endif
 #endif
     return p;
 }
