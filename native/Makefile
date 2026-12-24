@@ -155,3 +155,10 @@ walk-check:
 tactic-check:
 	cc -O2 -I$(NDS) -include string.h tactic_test.c $(NDS)/engine.c $(NDS)/data.c -lm -o /tmp/spike_tactic && /tmp/spike_tactic
 .PHONY: tactic-check
+
+# 아이폰판 확장 (맥 + Xcode 필요): make -C native ios  →  ../bin/libspike_ios.a (정적 라이브러리)
+ios:
+	@mkdir -p ../bin /tmp/spike_ios_obj
+	for f in $(SRC); do xcrun -sdk iphoneos clang -arch arm64 -miphoneos-version-min=14.0 -O2 -std=gnu11 -DSPIKE_HOST -DM3D -DSPIKE_IOS -Ishim -I$(NDS) -I. -fvisibility=hidden -w -c $$f -o /tmp/spike_ios_obj/$$(basename $$f .c).o || exit 1; done
+	ar rcs ../bin/libspike_ios.a /tmp/spike_ios_obj/*.o
+.PHONY: ios
