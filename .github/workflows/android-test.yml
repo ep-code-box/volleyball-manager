@@ -5,6 +5,11 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
       - name: Download APK
         run: |
           curl -L -o app.apk https://github.com/ep-code-box/volleyball-manager-releases/releases/download/v0.5.3/SpikeManager_debug.apk
@@ -15,6 +20,7 @@ jobs:
           api-level: 34
           arch: x86_64
           profile: pixel_6
+          emulator-boot-timeout: 900
           script: |
             adb install -r app.apk
             adb logcat -c
