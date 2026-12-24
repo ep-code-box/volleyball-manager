@@ -32,6 +32,18 @@ win:
 	x86_64-w64-mingw32-gcc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -shared -static-libgcc -o $(WIN_OUT) $(SRC) -lm
 .PHONY: win
 
+# 안드로이드판 확장 (NDK 크로스 컴파일): make -C native android
+#   → ../bin/libspike_android_arm64.so, ../bin/libspike_android_x86_64.so (에뮬레이터용)
+# NDK 위치: ANDROID_NDK_HOME 환경변수, 없으면 ~/Library/Android/sdk/ndk 아래 최신 버전
+NDK ?= $(or $(ANDROID_NDK_HOME),$(lastword $(sort $(wildcard $(HOME)/Library/Android/sdk/ndk/*))))
+NDK_CC := $(NDK)/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang
+android:
+	@test -x "$(NDK_CC)" || { echo "NDK clang을 못 찾음: $(NDK_CC) (ANDROID_NDK_HOME 확인)"; exit 1; }
+	@mkdir -p ../bin
+	$(NDK_CC) --target=aarch64-linux-android24 -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -fPIC -fvisibility=hidden -w -shared -o ../bin/libspike_android_arm64.so $(SRC) -lm
+	$(NDK_CC) --target=x86_64-linux-android24 -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -fPIC -fvisibility=hidden -w -shared -o ../bin/libspike_android_x86_64.so $(SRC) -lm
+.PHONY: android
+
 # 공이 손에 붙는지 (접촉 순간 손-공 거리): make -C native contact
 contact:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w $(X) -arch arm64 -o /tmp/spike_contact $(filter-out gdext.c,$(SRC)) contact_test.c -lm && /tmp/spike_contact
