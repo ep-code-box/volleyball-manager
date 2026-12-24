@@ -1,0 +1,55 @@
+Spike Manager — License
+=======================
+
+This repository contains two kinds of material, licensed differently.
+
+1. Source code (MIT License)
+---------------------------
+
+All source code in this repository — including C, GDScript, shell scripts,
+and build/tooling code — is licensed under the MIT License below.
+
+MIT License
+
+Copyright (c) 2026 ep-code-box
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+2. Game assets (all rights reserved)
+------------------------------------
+
+The MIT License above does NOT apply to the game's creative assets. All
+rights are reserved for, including but not limited to:
+
+- Character models and derived model data (e.g. assets/player3d/*.bin)
+- Artwork, sprites, portraits, and other images
+- Music, voice, and sound effects
+- Story text, dialogue, character names, and other writing
+- The game title "Spike Manager" (스파이크 매니저) and its logo/branding
+
+These assets are included only so the game can be built and run as-is.
+You may not extract, reuse, redistribute, or create derivative works from
+them in other projects without prior written permission from the copyright
+holder.
+
+3. Third-party material
+-----------------------
+
+Third-party libraries and tools included in or referenced by this repository
+remain under their respective licenses.
