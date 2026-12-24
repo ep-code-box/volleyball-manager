@@ -37,7 +37,7 @@ static GDExtensionObjectPtr create(void *ud, GDExtensionBool post) {
 }
 static void destroy(void *ud, GDExtensionClassInstancePtr inst) { (void)ud; (void)inst; }
 
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(SPIKE_IOS)
 // macOS: 게임 창을 모든 Space 에 같이 띄우고 다른 앱의 전체화면 위에도 뜨게 (2026-12-07 사용자: 항상 위가 좋은데 전체화면엔 안 온다)
 // 같은 Space 안의 '항상 위'는 project.godot 의 always_on_top. Godot 에 Space 설정이 없어 Objective-C 런타임으로 직접 바꾼다.
 // 다른 앱 전체화면 위에 뜨려면 앱이 보조 앱(Dock 아이콘 없음)이어야 한다
