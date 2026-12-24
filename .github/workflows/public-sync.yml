@@ -1,0 +1,31 @@
+name: public-sync
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sync to public repo
+        env:
+          SYNC_SSH_KEY: ${{ secrets.SYNC_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SYNC_SSH_KEY" > ~/.ssh/sync_key
+          chmod 600 ~/.ssh/sync_key
+          ssh-keyscan github.com >> ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/sync_key"
+          git clone git@github.com:ep-code-box/volleyball-manager-releases.git /tmp/public
+          cd /tmp/public
+          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name install-mac.sh ! -name media -exec rm -rf {} +
+          cd "$GITHUB_WORKSPACE"
+          rsync -a --exclude .git --exclude .claude --exclude .github ./ /tmp/public/
+          cd /tmp/public
+          git config user.name "spike-sync"
+          git config user.email "sync@localhost"
+          git add -A
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git commit -m "Sync source from private repo"
+          git push origin main
