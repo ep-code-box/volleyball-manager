@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 비공개 레포 -> 릴리즈(공개) 레포 단방향 싱크.
-# 3D 모델 원본(.glb/.vroid/.npz 등)과 model3d 작업 폴더, .claude, .github는 제외한다.
+# 모델 원본 포함 전부 공개한다. .claude와 .github(싱크 워크플로)만 제외한다.
 # 공개 레포의 install-mac.sh와 media/는 보존한다.
 # 사용법: PUBLIC_SYNC_TOKEN=<토큰> bash tools/sync_public.sh
 set -euo pipefail
@@ -18,10 +18,8 @@ git clone -q --depth 1 \
 mkdir "$WORK/tree"
 git -C "$SRC" archive HEAD | tar -x -C "$WORK/tree"
 
-# 모델 원본·내부 폴더 제외
-rm -rf "$WORK/tree/nds/art/model3d" "$WORK/tree/.claude" "$WORK/tree/.github"
-find "$WORK/tree" -type f \( -iname '*.glb' -o -iname '*.gltf' -o -iname '*.vroid' \
-  -o -iname '*.blend' -o -iname '*.fbx' -o -iname '*.npz' \) -delete
+# 내부 폴더·싱크 워크플로만 제외
+rm -rf "$WORK/tree/.claude" "$WORK/tree/.github"
 
 # 공개 레포에서 보존 대상(install-mac.sh, media/)만 남기고 기존 파일 제거
 cd "$WORK/public"
@@ -42,7 +40,6 @@ if ! grep -q "Releases" README.md 2>/dev/null; then
 ## 다운로드
 
 빌드된 배포 파일(NDS·맥·윈도우)은 이 레포의 [Releases](../../releases)에서 받을 수 있습니다.
-소스에는 3D 모델 원본이 포함되어 있지 않습니다.
 EOF
 fi
 
@@ -53,6 +50,6 @@ if git diff --cached --quiet; then
   echo "변경 없음, 싱크 생략"
   exit 0
 fi
-git commit -q -m "Sync source from private repo ($SHORT, models excluded)"
+git commit -q -m "Sync source from private repo ($SHORT)"
 git push -q origin HEAD:main
 echo "공개 레포 싱크 완료: ${PUBLIC_REPO} ($SHORT)"
