@@ -41,8 +41,8 @@ NDK_CC := $(NDK)/toolchains/llvm/prebuilt/$(NDK_HOST)/bin/clang
 android:
 	@test -x "$(NDK_CC)" || { echo "NDK clang을 못 찾음: $(NDK_CC) (ANDROID_NDK_HOME 확인)"; exit 1; }
 	@mkdir -p ../bin
-	$(NDK_CC) --target=aarch64-linux-android24 -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -fPIC -fvisibility=hidden -w -shared -o ../bin/libspike_android_arm64.so $(SRC) -lm
-	$(NDK_CC) --target=x86_64-linux-android24 -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -fPIC -fvisibility=hidden -w -shared -o ../bin/libspike_android_x86_64.so $(SRC) -lm
+	$(NDK_CC) --target=aarch64-linux-android24 -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -fPIC -fvisibility=hidden -w -shared -Wl,-z,max-page-size=16384 -o ../bin/libspike_android_arm64.so $(SRC) -lm
+	$(NDK_CC) --target=x86_64-linux-android24 -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -fPIC -fvisibility=hidden -w -shared -Wl,-z,max-page-size=16384 -o ../bin/libspike_android_x86_64.so $(SRC) -lm
 .PHONY: android
 
 # 공이 손에 붙는지 (접촉 순간 손-공 거리): make -C native contact
