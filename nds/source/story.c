@@ -502,7 +502,7 @@ static void do_analysis(void) {
 // 팀의 홈 경기장 (opp -1: 우리 리부트)
 static int home_venue(int opp) {
     static const uint8_t V[OPP_COUNT] = {[OPP_HANBIT] = VENUE_HBU, [OPP_PRO] = VENUE_PNK, [OPP_HAEGANG] = VENUE_HGE, [OPP_PNK2] = VENUE_PN2,
-                                         [OPP_HANBIT2] = VENUE_HBU, [OPP_STEEL] = VENUE_STW, [OPP_GRN] = VENUE_GRN};
+                                         [OPP_HANBIT2] = VENUE_HBU, [OPP_STEEL] = VENUE_STW, [OPP_GRN] = VENUE_GRN, [OPP_SAGA] = VENUE_ARENA};
     return opp < 0 ? VENUE_RBT : V[opp];
 }
 static void start_match(int opp) {
@@ -586,9 +586,9 @@ static void start_story(void) {
 }
 
 // ─────────────────────────────── 일반 대전: 팀 고르기
-#define FREE_N 7
+#define FREE_N 8
 static const struct { int8_t opp; const char *note; } FREE_T[FREE_N] = {   // opp -1: 리부트
-    {-1, 0}, {OPP_PRO, "리그 최강"}, {OPP_GRN, "젊은 프로팀"}, {OPP_STEEL, "높은 블로킹"}, {OPP_HAEGANG, "노련한 실업팀"}, {OPP_PNK2, "내일의 프로"}, {OPP_HANBIT, "빠른 대학팀"}};
+    {-1, 0}, {OPP_PRO, "리그 최강"}, {OPP_GRN, "젊은 프로팀"}, {OPP_STEEL, "높은 블로킹"}, {OPP_HAEGANG, "노련한 실업팀"}, {OPP_PNK2, "내일의 프로"}, {OPP_HANBIT, "빠른 대학팀"}, {OPP_SAGA, "바다 건너 강팀"}};
 static Team free_reboot;      // 우승한 저장이 있으면 그때의 명단
 static uint8_t free_ovr[FREE_N];
 static const char *free_name[FREE_N];
@@ -2201,7 +2201,7 @@ static void draw_title_sub(Canvas *c) {
     snprintf(cont, sizeof(cont), "%d화부터", save_info.ep);
     const char *T[3] = {"이어하기", "스토리 모드", "일반 대전"};
     const char *D[3] = {cont, save_info.ok || save_info.endings ? "처음부터" : "1화 다시, 코트로",
-                        "일곱 팀 가운데 골라 한 경기"};
+                        "여덟 팀 가운데 골라 한 경기"};
     int n = title_n();
     for (int i = 0; i < n; i++) {
         int y = title_y(i, n), h = TITLE_H(n), k = i + 3 - n, in = (h - 36) / 2;
