@@ -2290,7 +2290,7 @@ static const struct { uint8_t pat; uint32_t out, out2, court, mid, edge, ad[3], 
     [VENUE_PN2]   = {CP_OLD | CP_EDGE, 0x6a5f86, 0, 0x9c98c4, 0x9c98c4, 0xd890b0, {0x4a4060, 0x4a4060, 0x5a4e74}, 0xd8c0dc, {108, 98, 112}},
     [VENUE_HBU]   = {CP_ZONE | CP_PLANK, 0x4a94c0, 0, 0xd8a868, 0xecca7c, 0, {0x2a5a8c, 0x33689c, 0x2a5a8c}, 0xf2d23c, {108, 116, 120}},
     [VENUE_FINAL] = {CP_ZONE | CP_EDGE, 0x1c2036, 0, 0xc84c2a, 0xe0683c, 0xd8a83c, {0x3a2c10, 0x4a3814, 0x3a2c10}, 0xf0c860, {112, 98, 82}},
-    [VENUE_PAS]   = {CP_PLANK | CP_EDGE, 0x5c3a28, 0, 0xe2bd86, 0xe2bd86, 0xd63a2f, {0x1f3a6e, 0x274682, 0x1f3a6e}, 0xfff0d8, {116, 104, 92}},   // 온천장: 편백 마루, 남색 포렴
+    [VENUE_PAS]   = {CP_PLANK | CP_EDGE, 0x5c3a28, 0, 0xe2bd86, 0xe2bd86, 0xd8406e, {0x1f3a8e, 0x2a4cb4, 0x1f3a8e}, 0xfff0d8, {116, 104, 92}},   // 온천장: 편백 마루, 파란 포렴과 분홍 테두리
 };
 float view_crowd_level(void) {
     if (stage_on) return 0;
