@@ -430,17 +430,24 @@ void build_story_opp(Team *b, int opp) {
     if (opp == OPP_PAS) {          // 온천 마을의 파스 회사 팀 (2026-12-26 사용자 "패러디에 가깝게"). 이름은 모두 온천·파스 말장난. 한번 붙으면 안 떨어지는 수비
         static const QP q[12] = {
             {"유노 하나에", 1, POS_S, 168, 6, TR_FAST_SET, H(H_GOOD_QUICK) | H(H_HOT_HAND), "온천집 큰딸"}, {"아츠이 유카", 3, POS_OH, 183, 5, TR_RECV_MASTER, H(H_FIRST_LINE), "뜨거운 물 담당"},
-            {"타카이 카베", 2, POS_MB, 185, 6, TR_WALL | TR_BLOCK_READ, H(H_QUICK_JUMPER), "이름부터 높은 벽"}, {"멘톨리나 쿨로바", 17, POS_OP, 188, 6, TR_POWER_SERVE | TR_BACK_ATTACK, H(H_FIRST_LINE) | H(H_SAME_TARGET), "화한 강서브"},
+            {"타카이 카베", 2, POS_MB, 185, 6, TR_WALL | TR_BLOCK_READ, H(H_QUICK_JUMPER), "이름부터 높은 벽"}, {"멘톨리나 쿨로바", 17, POS_OP, 190, 6, TR_POWER_SERVE | TR_BACK_ATTACK, H(H_FIRST_LINE) | H(H_SAME_TARGET), "화한 강서브"},
             {"시미루 미나", 10, POS_OH, 178, 4, TR_SOFT_TOUCH, H(H_CLUTCH_CROSS), "스며드는 연타"}, {"유게 노보리", 11, POS_MB, 180, 4, TR_BLOCK_READ, H(H_QUICK_JUMPER), "김처럼 뜬다"},
-            {"하리츠키 타마코", 6, POS_L, 162, 7, TR_DIG_MASTER | TR_RECV_MASTER, 0, "안 떨어지는 파스"}, {"하리카에 스루", 5, POS_S, 172, -2, 0, H(H_GOOD_QUICK), "갈아 붙이기"},
-            {"네츠 사마코", 12, POS_OH, 176, -1, 0, H(H_JUMP_SHY), 0}, {"유부네 나나", 15, POS_MB, 182, 0, TR_WALL, 0, 0},
-            {"캡사이나 페퍼로바", 9, POS_OP, 186, 1, TR_POWER_SERVE, H(H_TIRED_ROLL), "매운 서브"}, {"코시 이타미", 20, POS_L, 160, -2, 0, 0, "허리가 아프다"}};
+            {"하리츠키 타마코", 6, POS_L, 167, 7, TR_DIG_MASTER | TR_RECV_MASTER, 0, "안 떨어지는 파스"}, {"하리카에 스루", 5, POS_S, 175, -2, 0, H(H_GOOD_QUICK), "갈아 붙이기"},
+            {"네츠 사마코", 12, POS_OH, 176, -1, 0, H(H_JUMP_SHY) | H(H_SAFE_AFTER_ERR), 0}, {"유부네 나나", 15, POS_MB, 182, 0, TR_WALL, H(H_QUICK_JUMPER), 0},
+            {"캡사이나 페퍼로바", 9, POS_OP, 186, 1, TR_POWER_SERVE, H(H_TIRED_ROLL), "매운 서브"}, {"코시 이타미", 20, POS_L, 163, -2, 0, 0, "허리가 아프다"}};
         team_look(b, "유케무리 파스프링스", "PAS", 0x1f45c4, 0xa4cf3a);      // 파랑에 분홍 물결, 리베로는 연두
         quick_team(b, q, 68);
         {   // 단발·올림머리·짧은 포니테일이 많은 팀 (특정 선수를 옮기지 않는다)
             static const struct { uint8_t h; uint32_t c; uint8_t s; } L[12] = {{1, 0x2a1d1a, 0}, {0, 0x4a3020, 0}, {0, 0x1c1412, 0}, {3, 0xc9a06a, 0}, {1, 0x6b442a, 0}, {0, 0x2e1e16, 1},
                 {2, 0x2a1810, 0}, {4, 0x1c1412, 0}, {2, 0x4a3020, 0}, {1, 0x2e1e16, 1}, {1, 0x8a3a22, 1}, {0, 0x1c1412, 0}};
             for (int i = 0; i < 12; i++) look(&b->roster[i], L[i].h, L[i].c, L[i].s);
+        }
+        {   // 서브 버릇: 공 튀기는 수와 노리는 곳이 저마다 다르다 (리베로는 서브하지 않는다). 특정 선수를 옮기지 않고 섞었다
+            static const struct { int8_t i, st, n; float z1, z5, z6, zs, seam; } V[10] = {
+                {0, SV_FLOAT, 1, .2f, .2f, .1f, .3f, .2f}, {1, SV_JFLOAT, 3, .3f, .3f, 0, .1f, .3f}, {2, SV_FLOAT, 0, .2f, .4f, .4f, 0, 0}, {3, SV_SPIKE, 1, .4f, .4f, .2f, 0, 0},
+                {4, SV_JFLOAT, 4, .1f, .2f, .1f, .4f, .2f}, {5, SV_FLOAT, 2, .3f, .3f, .4f, 0, 0}, {7, SV_JFLOAT, 0, .3f, .3f, 0, 0, .4f}, {8, SV_FLOAT, 4, .2f, .2f, .6f, 0, 0},
+                {9, SV_FLOAT, 1, .4f, .2f, .4f, 0, 0}, {10, SV_SPIKE, 3, .5f, .3f, .2f, 0, 0}};
+            for (int i = 0; i < 10; i++) serve(&b->roster[V[i].i], V[i].st, 0, 0, V[i].n, V[i].z1, V[i].z5, V[i].z6, V[i].zs, V[i].seam);
         }
         b->roster[3].foreign = true; b->roster[10].foreign = true;
         b->coach = (Coach){.name = "유아가리 규코", .tactics = 90, .motivation = 84, .serve_risk = 0.5f, .serve_weak = false,
