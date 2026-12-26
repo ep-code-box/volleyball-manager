@@ -16,6 +16,8 @@ window/size/always_on_top=false
 window/size/always_on_top.editor=true
 window/stretch/mode="canvas_items"
 window/stretch/aspect="keep"
+window/stretch/aspect.android="expand"
+window/handheld/orientation=1
 
 [rendering]
 
