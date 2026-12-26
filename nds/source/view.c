@@ -1102,7 +1102,8 @@ static void beat_sound(const Beat *b, const Beat *nb) {
     }
 }
 // 블로커 n명이 설 자리 (z 오름차순): 공격 지점 앞에 BLK_GAP 간격으로, 코트 끝에서도 서로 겹치지 않게. 공이 지나갈 zc 가 있으면 그 양옆으로 갈라선다
-#define BLK_GAP 0.8f
+#define BLK_GAP (0.8f * BODY_SCALE)      // 선수를 1.25배로 그리므로 간격도 같이 넓힌다
+#define BLK_BACK 0.5f
 #define BLK_LO 0.3f
 #define BLK_HI 8.7f
 static void block_spots(float at, float zc, int n, float *z) {
@@ -1191,10 +1192,14 @@ static void start_beat(int i) {
             // 지금 서 있는 순서대로 자리를 나눈다: 번호 순서로 나누면 둘이 엇갈려 서로의 몸을 지나갔다 (2026-12-26 사용자)
             for (int k = 1; k < nw; k++) for (int q = k; q > 0 && ps[bt_][who[q]].pos.z < ps[bt_][who[q - 1]].pos.z; q--) { int w = who[q]; who[q] = who[q - 1]; who[q - 1] = w; }
             block_spots(b->to.z, zc, nw, spot);
+            // 옆에서 보는 카메라라 나란히 서면 한 몸으로 포개져 보인다: 공을 막는 사람(없으면 공에 가까운 사람)만 네트에 붙고 나머지는 한 어깨 뒤에 선다
+            int lead = 0;
+            for (int k = 1; k < nw; k++) if (absf(spot[k] - b->to.z) < absf(spot[lead] - b->to.z)) lead = k;
+            if (af == BK_BLOCK || af == BK_TOUCH) for (int k = 0; k < nw; k++) if (R.beats[i + 2].team == bt_ && R.beats[i + 2].pi == who[k]) lead = k;
             for (int k = 0; k < nw; k++) {
                 int bp_ = who[k];
                 float bz = spot[k];
-                run_to(bt_, bp_, v3(bx, 0, bz), b->dur * 0.9f);
+                run_to(bt_, bp_, v3(bx + (bx < 0 ? -1.0f : 1.0f) * BLK_BACK * absf((float)(k - lead)), 0, bz), maxf(b->dur - 0.25f, 0.15f));      // 뜨기 전에 도착한다
                 ps[bt_][bp_].jd = maxf(0, b->dur - 0.22f);
                 ps[bt_][bp_].jh = JUMP_H * quirk_of(&M.teams[bt_].roster[bp_]).jump;
                 anim(bt_, bp_, randf() < 0.2f ? AN_SOFTBLOCK : AN_BLOCK, b->dur + 0.09f);
@@ -1352,13 +1357,18 @@ static void after_gather(void) {
     cx /= n; cz /= n;
     float sx = side(t) == 0 ? -1.0f : 1.0f;
     cx = sx * clampf(cx * sx, 2.4f, 6.5f); cz = clampf(cz, 2.0f, 7.0f);   // 네트·코트 끝에서 떨어진 곳
+    // 지금 있는 방향 순서대로 둘레를 고르게 나눠 선다: 방향만 따르면 같은 쪽에 있던 둘이 한자리에 포개졌다
+    int who[MAX_ROSTER], m = 0; float an[MAX_ROSTER], off = 0;
     for (int pi = 0; pi < MAX_ROSTER; pi++) {
-        PState *st = &ps[t][pi];
+        const PState *st = &ps[t][pi];
         if (!st->on || st->leaving) continue;
-        float dx = st->ap.x - cx, dz = (st->ap.z - cz) * 0.8f, l = sqrtf(dx * dx + dz * dz);
-        if (l < 0.01f) { dx = (pi & 1) ? 1 : -1; dz = 0; l = 1; }
-        st->ap = v3(cx + dx / l * 0.7f, 0, cz + dz / l * 0.9f);
+        float g = atan2f(st->ap.z - cz, st->ap.x - cx); int q = m++;
+        while (q > 0 && an[q - 1] > g) { an[q] = an[q - 1]; who[q] = who[q - 1]; q--; }
+        an[q] = g; who[q] = pi;
     }
+    for (int k = 0; k < m; k++) off += an[k] - k * 6.28318f / m;
+    off /= m;
+    for (int k = 0; k < m; k++) { float g = off + k * 6.28318f / m; ps[t][who[k]].ap = v3(cx + cosf(g) * 0.95f, 0, cz + sinf(g) * 1.05f); }
 }
 
 static void finish_rally(float dt) {
@@ -1540,12 +1550,72 @@ static bool __attribute__((noinline)) give_way(int t, int pi, V3 *target) {
     target->x -= gz * d * m; target->z = clampf(target->z + gx * d * m, 0.3f, 8.7f);
     return true;
 }
+// 움직이는 사람은 동료 몸(지름 BODY_R)을 파고들지 못하고 옆으로 미끄러져 돈다. 공을 만지기 직전과 손을 마주치는 사람은 그대로
+#define BODY_R 0.62f
+static void __attribute__((noinline)) body_push(int t, int pi, float dt) {
+#ifndef NO_AVOID
+    PState *st = &ps[t][pi];
+    if (st->an == AN_HIFIVE || st->leaving || phase == PH_SUB || (st->an != AN_NONE && (st->at >= 0 || (st->toucher && st->at > -0.12f)))) return;
+    for (int o = 0; o < MAX_ROSTER; o++) {
+        const PState *ot = &ps[t][o];
+        if (o == pi || !ot->on || ot->leaving) continue;
+        float x = st->pos.x - ot->pos.x, z = st->pos.z - ot->pos.z;
+        if (x > BODY_R || x < -BODY_R || z > BODY_R || z < -BODY_R) continue;
+        float r = sqrtf(x * x + z * z);
+        if (r >= BODY_R) continue;
+        if (r < 0.02f) { x = 0; z = pi < o ? -1 : 1; r = 1; }
+        float k = (BODY_R - minf(r, BODY_R)) * minf(dt * 18.0f, 1.0f) / r;
+        if (r == 1) k = BODY_R * minf(dt * 18.0f, 1.0f);
+        float nx = st->pos.x + x * k;
+        if ((nx < 0) != (st->pos.x < 0) || absf(nx) < 0.6f) nx = st->pos.x;      // 네트 쪽으로는 밀지 않는다
+        st->pos.x = nx; st->pos.z += z * k;
+    }
+#endif
+}
+// 제자리에 못 온 채 뜨는 블로커는 공중에서 옆으로 미끄러지며 사람을 지나갔다: 뜬 자리에서 한 뼘만 흐른다
+static void __attribute__((noinline)) block_takeoff(PState *st) {
+    float dx = st->to.x - st->pos.x, dz = st->to.z - st->pos.z, d = sqrtf(dx * dx + dz * dz);
+    if (!st->run || d <= 0.3f) return;
+    st->to = v3(st->pos.x + dx / d * 0.3f, 0, st->pos.z + dz / d * 0.3f);
+}
+// 같은 팀 선수 사이 화면 간격 (빠른 메모리를 아끼려고 따로 뺐다)
+static void __attribute__((noinline)) spread(int t, int pi, float dt) {
+    PState *st = &ps[t][pi];
+    for (int o = 0; o < MAX_ROSTER; o++) {
+        PState *ot = &ps[t][o];
+        if (o == pi || !ot->on || ot->leaving) continue;
+        float ox = st->pos.x - ot->pos.x, oz = st->pos.z - ot->pos.z;
+        if (ox > SEP_R || ox < -SEP_R) continue;   // 대부분 여기서 걸러진다 (FPU가 없어 제곱근이 비싸다)
+        float od2 = ox * ox + oz * oz * SEP_ZK * SEP_ZK;
+        if (od2 >= SEP_R * SEP_R) continue;
+        float od = sqrtf(od2);
+        if (od < 0.001f) { ox = (pi < o) ? -0.1f : 0.1f; od = 0.1f; }
+        bool busy = ot->an != AN_NONE || ot->jt >= 0 ||
+            (phase==PH_SETUP && t==R.serving && o==R.server && toss_t<0);
+        float push = (SEP_R - od) * (busy ? 1.0f : 0.5f) * minf(dt * 8.0f, 1.0f);
+        float nx = ox / od, nz = oz * SEP_ZK * SEP_ZK / od;
+        float nl = sqrtf(nx * nx + nz * nz);
+        float px = st->pos.x + nx / nl * push;
+        if ((side(t) == 0 ? px > -0.4f : px < 0.4f)) nx = -nx * 0.3f;   // 네트를 넘지 않게: 뒤로
+        st->pos.x += nx / nl * push; st->pos.z = clampf(st->pos.z + nz / nl * push, -0.5f, 9.5f);
+    }
+}
+// 세트가 끝나면 코트가 바뀌어 side() 가 뒤집힌다: 예전엔 모두 네트 앞으로 순간이동해 몸이 포개졌다. 다음 세트까지 그 자리에 선다
+static void __attribute__((noinline)) break_hold(void) {
+    for (int t = 0; t < 2; t++) for (int pi = 0; pi < MAX_ROSTER; pi++) {
+        PState *st = &ps[t][pi];
+        st->run = false; st->home = st->ap = v3(st->pos.x, 0, st->pos.z); st->cs = 0; st->jd = -1; st->back_t = 0;
+        if (st->an && st->at < 0) st->an = AN_NONE;      // 아직 시작하지 않은 블로킹·점프는 그만둔다
+    }
+}
 HOT static void update_players(float dt) {
+    bool rest = phase == PH_SETBREAK || phase == PH_END;
+    if (rest) break_hold();
     for (int t = 0; t < 2; t++)
         for (int pi = 0; pi < MAX_ROSTER; pi++) {
             PState *st = &ps[t][pi];
             if (!st->on) continue;
-            if (st->jd > -0.5f) { st->jd -= dt; if (st->jd <= 0) { st->jt = 0; st->jd = -1; } }
+            if (st->jd > -0.5f) { st->jd -= dt; if (st->jd <= 0) { st->jt = 0; st->jd = -1; if (st->an == AN_BLOCK || st->an == AN_SOFTBLOCK) block_takeoff(st); } }
             if (st->jt >= 0) { st->jt += dt; if (st->jt >= JUMP_DUR) { st->jt = -1; if (st->jh > JUMP_H * 0.6f) snd(SND_LAND, 0.45f, pan_of(st->pos)); st->land_t = 0; st->land_k = clampf(st->jh / JUMP_H, 0.4f, 1.3f);
                 if (st->an == AN_BLOCK || st->an == AN_SOFTBLOCK) st->back_t = 0.2f; } }
             else if (st->land_t < 9) st->land_t += dt;
@@ -1582,8 +1652,8 @@ HOT static void update_players(float dt) {
             // 접촉 0.4초 전부터는 남은 거리를 남은 시간에 맞춰 반드시 도착한다 (2026-11-26: 빠른 토스에 도움닫기가 늦어
             // 공을 달리면서 치거나 깊이로 1.9m 빗나갔다). 못 받는 공에 몸을 날리는 다이빙은 빼고
             if (st->run && st->an && st->at < 0 && (st->toucher || (st->an != AN_DIVE && st->an != AN_DIVEROLL && st->an != AN_PANCAKE))) {
-                float left = -st->at;
-                if (left < 0.4f) {
+                float left = -st->at - (st->an == AN_BLOCK || st->an == AN_SOFTBLOCK ? 0.31f : 0);      // 블로커는 뜨는 순간까지
+                if (left < 0.4f && left > -0.05f) {
                     float need = dist / maxf(left, dt);
                     if (need > want) { want = need; st->cs = maxf(st->cs, need); if (need > st->need_max) st->need_max = need; }
                 }
@@ -1605,29 +1675,13 @@ HOT static void update_players(float dt) {
                 else if (phase == PH_PLAY && st->run) dodge_dir(t, pi, dist, step, &ux, &uz);
                 st->pos.x += ux * step; st->pos.z += uz * step;
             }
+            body_push(t, pi, dt);
             // 같은 팀 선수끼리 화면에서 겹치면 밀어낸다. 카메라가 옆에서 보므로 앞뒤(z)로 1.8m 떨어져도 그림은 겹친다:
             // z를 줄인 거리로 재고, 밀 때는 화면 가로(x)로 주로 비켜 선다. 동작 중인 선수는 그대로, 비키는 쪽은 한가한 선수
-            if (st->an == AN_NONE && st->jt < 0 && !stay && !carry_server && !(phase == PH_AFTER && t == after_w))
-                for (int o = 0; o < MAX_ROSTER; o++) {
-                    PState *ot = &ps[t][o];
-                    if (o == pi || !ot->on || ot->leaving) continue;
-                    float ox = st->pos.x - ot->pos.x, oz = st->pos.z - ot->pos.z;
-                    if (ox > SEP_R || ox < -SEP_R) continue;   // 대부분 여기서 걸러진다 (FPU가 없어 제곱근이 비싸다)
-                    float od2 = ox * ox + oz * oz * SEP_ZK * SEP_ZK;
-                    if (od2 >= SEP_R * SEP_R) continue;
-                    float od = sqrtf(od2);
-                    if (od < 0.001f) { ox = (pi < o) ? -0.1f : 0.1f; od = 0.1f; }
-                    bool busy = ot->an != AN_NONE || ot->jt >= 0 ||
-                        (phase==PH_SETUP && t==R.serving && o==R.server && toss_t<0);
-                    float push = (SEP_R - od) * (busy ? 1.0f : 0.5f) * minf(dt * 8.0f, 1.0f);
-                    float nx = ox / od, nz = oz * SEP_ZK * SEP_ZK / od;
-                    float nl = sqrtf(nx * nx + nz * nz);
-                    float px = st->pos.x + nx / nl * push;
-                    if ((side(t) == 0 ? px > -0.4f : px < 0.4f)) nx = -nx * 0.3f;   // 네트를 넘지 않게: 뒤로
-                    st->pos.x += nx / nl * push; st->pos.z = clampf(st->pos.z + nz / nl * push, -0.5f, 9.5f);
-                }
+            if (st->an == AN_NONE && st->jt < 0 && !stay && !rest && !carry_server && !(phase == PH_AFTER && t == after_w))
+                spread(t, pi, dt);
             // 서 있는 선수는 네트에서 0.8m 안으로 들어오지 않는다 (큰 그림의 팔이 네트를 뚫어 보였다). 동작·점프 중은 그대로
-            if (st->an == AN_NONE && st->jt < 0) {
+            if (st->an == AN_NONE && st->jt < 0 && !rest) {
                 float lim = 0.8f;
                 if (side(t) == 0 && st->pos.x > -lim) st->pos.x = -lim;
                 if (side(t) == 1 && st->pos.x < lim) st->pos.x = lim;
