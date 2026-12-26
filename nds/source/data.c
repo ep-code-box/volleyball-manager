@@ -427,6 +427,22 @@ void build_story_opp(Team *b, int opp) {
             .defense = DEF_PERIMETER, .receive = RCV_3, .route = ROUTE_MIDDLE, .cover = COVER_32, .versus = BVS_THROUGH, .timeout_run = 3, .sub_energy = 20};      // 높이로 뚫는다
         b->staff[A_BLOCK] = 2; b->staff_desc = "블로킹 코치"; finish_team(b); return;
     }
+    if (opp == OPP_SAGA) {         // 바다 건너 강팀: 노련한 세터, 높은 미들, 끈질긴 리베로 (오마주)
+        static const QP q[12] = {
+            {"사카이 에리나", 1, POS_S, 168, 6, TR_FAST_SET, H(H_GOOD_QUICK) | H(H_HOT_HAND), "주장 세터"}, {"키타노 아야메", 3, POS_OH, 183, 5, TR_RECV_MASTER, H(H_FIRST_LINE), "수비 되는 공격수"},
+            {"아라이 아야나", 2, POS_MB, 185, 6, TR_WALL | TR_BLOCK_READ, H(H_QUICK_JUMPER), "높은 벽"}, {"레빈스카 마르타", 4, POS_OP, 188, 6, TR_POWER_SERVE | TR_BACK_ATTACK, H(H_FIRST_LINE) | H(H_SAME_TARGET), "외국인 거포"},
+            {"나카노 사야", 10, POS_OH, 178, 4, TR_SOFT_TOUCH, H(H_CLUTCH_CROSS), 0}, {"이노세 미나", 11, POS_MB, 180, 4, TR_BLOCK_READ, H(H_QUICK_JUMPER), "젊은 미들"},
+            {"니시노 미나", 6, POS_L, 162, 7, TR_DIG_MASTER | TR_RECV_MASTER, 0, "수비의 핵"}, {"요시다 미카", 5, POS_S, 172, -2, 0, H(H_GOOD_QUICK), 0},
+            {"타카하시 아오이", 12, POS_OH, 176, -1, 0, H(H_JUMP_SHY), 0}, {"하타야 반룽", 15, POS_MB, 182, 0, TR_WALL, 0, 0},
+            {"스타르나야 아나", 9, POS_OP, 186, 1, TR_POWER_SERVE, H(H_TIRED_ROLL), 0}, {"모리 아카네", 20, POS_L, 160, -2, 0, 0, 0}};
+        team_look(b, "사가 히사미 스프링스", "HSS", 0xc2187a, 0x1c3fae);
+        b->rgb2[0] = 0x1c; b->rgb2[1] = 0x3f; b->rgb2[2] = 0xae;   // 마젠타 홈, 파랑 보조
+        quick_team(b, q, 68);
+        b->roster[3].foreign = true; b->roster[9].foreign = true; b->roster[10].foreign = true;
+        b->coach = (Coach){.name = "나카타 쿠미코", .tactics = 90, .motivation = 84, .serve_risk = 0.5f, .serve_weak = false,
+            .tempo = 0.65f, .ace_reliance = 0.45f, .block_commit = true, .defense = DEF_ROTATION, .receive = RCV_3, .route = ROUTE_MIDDLE, .cover = COVER_32, .rough = ROUGH_SAFE, .timeout_run = 3, .sub_energy = 22};      // 전원이 수비한다
+        b->staff[A_DIG] = 2; b->staff[A_BLOCK] = 2; b->staff_desc = "수비 코치 · 블로킹 코치"; finish_team(b); return;
+    }
     memset(b, 0, sizeof(*b));
     Player *p;
     // 한빛대학교: 빠르고 젊지만 습관이 뚜렷하다 (분석하면 읽힌다)
