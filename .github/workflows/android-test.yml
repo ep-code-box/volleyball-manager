@@ -12,7 +12,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Download APK
         run: |
-          curl -L -o app.apk https://github.com/ep-code-box/volleyball-manager-releases/releases/download/v0.5.3/SpikeManager_debug.apk
+          curl -fL -o app.apk https://github.com/ep-code-box/volleyball-manager/releases/download/v0.5.3/SpikeManager.apk
           ls -la app.apk
       - name: Run emulator and capture log
         uses: reactivecircus/android-emulator-runner@v2
