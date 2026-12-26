@@ -32,17 +32,18 @@ win:
 	x86_64-w64-mingw32-gcc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -shared -static-libgcc -o $(WIN_OUT) $(SRC) -lm
 .PHONY: win
 
-# 안드로이드판 확장 (NDK 크로스 컴파일): make -C native android
-#   → ../bin/libspike_android_arm64.so, ../bin/libspike_android_x86_64.so (에뮬레이터용)
-# NDK 위치: ANDROID_NDK_HOME 환경변수, 없으면 ~/Library/Android/sdk/ndk 아래 최신 버전 (CI는 ANDROID_NDK_HOME 사용)
-NDK ?= $(or $(ANDROID_NDK_HOME),$(lastword $(sort $(wildcard $(HOME)/Library/Android/sdk/ndk/*))))
-NDK_HOST := $(shell uname -s | tr '[:upper:]' '[:lower:]')-x86_64
-NDK_CC := $(NDK)/toolchains/llvm/prebuilt/$(NDK_HOST)/bin/clang
-android:
-	@test -x "$(NDK_CC)" || { echo "NDK clang을 못 찾음: $(NDK_CC) (ANDROID_NDK_HOME 확인)"; exit 1; }
-	@mkdir -p ../bin
-	$(NDK_CC) --target=aarch64-linux-android24 -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -fPIC -fvisibility=hidden -w -shared -Wl,-z,max-page-size=16384 -o ../bin/libspike_android_arm64.so $(SRC) -lm
-	$(NDK_CC) --target=x86_64-linux-android24 -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -fPIC -fvisibility=hidden -w -shared -Wl,-z,max-page-size=16384 -o ../bin/libspike_android_x86_64.so $(SRC) -lm
+# 안드로이드: 설치된 NDK로 공통 C 본체를 빌드한다 (16KB 페이지 지원).
+ANDROID_NDK ?= $(HOME)/Library/Android/sdk/ndk/28.2.13676358
+ANDROID_ABI ?= arm64-v8a
+ANDROID_TARGET_arm64-v8a := aarch64-linux-android24
+ANDROID_TARGET_x86_64 := x86_64-linux-android24
+ANDROID_CC = $(ANDROID_NDK)/toolchains/llvm/prebuilt/$(shell uname -s | tr '[:upper:]' '[:lower:]')-x86_64/bin/$(ANDROID_TARGET_$(ANDROID_ABI))-clang
+ANDROID_OUT := ../bin/android/$(ANDROID_ABI)/libspike.so
+android: $(ANDROID_OUT)
+$(ANDROID_OUT): $(SRC) $(wildcard $(NDS)/*.h) shim/nds.h host.h Makefile
+	@test -n "$(ANDROID_TARGET_$(ANDROID_ABI))" || (echo "지원하지 않는 안드로이드 ABI: $(ANDROID_ABI)"; exit 1)
+	@mkdir -p $(dir $@)
+	"$(ANDROID_CC)" -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -Wno-initializer-overrides -fPIC -fvisibility=hidden -shared -Wl,-z,max-page-size=16384 -Wl,--no-undefined -o $@ $(SRC) -lm
 .PHONY: android
 
 # 공이 손에 붙는지 (접촉 순간 손-공 거리): make -C native contact

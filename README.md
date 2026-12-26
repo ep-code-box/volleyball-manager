@@ -20,6 +20,24 @@ make -C native          # nds/source 를 바꿨으면 다시 (bin/libspike.dylib
 
 밸런스 점검 (같은 C 엔진으로 300경기): `make -C native sim`
 
+## 안드로이드 APK 빌드
+
+```bash
+python3 tools/build_android.py
+```
+
+같은 C 본체를 안드로이드 ARM64·x86_64 공유 라이브러리로 빌드한 뒤,
+시험용 서명 APK를 `build/android/SpikeManager.apk`에 만든다.
+기존 APK가 있으면 성공한 내보내기 뒤 `SpikeManager.previous.apk`로 직전본 하나만 남긴다.
+휴대폰 저장은 Godot의 앱 전용 `user://save.dat`를 사용한다.
+
+맥 기본 경로는 Godot `/Applications/Godot.app`, SDK `~/Library/Android/sdk`,
+NDK `28.2.13676358`, JDK `temurin-21.jdk`다.
+다른 설치 위치는 `GODOT`·`ANDROID_HOME`·`ANDROID_NDK`·`JAVA_HOME` 환경변수로 지정한다.
+Godot 편집기의 안드로이드 SDK·자바 경로도 이 값으로 설정한다.
+사용하는 Godot 버전과 같은 내보내기 템플릿의 `android_debug.apk`·`android_release.apk`가 설치돼 있어야 한다.
+휴대폰은 세로 화면에서 아래 화면을 터치해 조작한다. 두 화면은 각각 4:3 비율을 유지해 안전 영역 안에서 최대 크기로 중앙 정렬하며, 긴 화면에서는 위아래 여백이 남는다. 가상 키는 표시하지 않는다.
+
 ## 구조
 
 | 위치 | 역할 |

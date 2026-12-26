@@ -30,6 +30,8 @@ const KEYMAP := {
 }
 const SCREEN := Vector2(512, 384)   # 화면 한 장을 그리는 크기 (NDS 256x192 의 2배)
 
+var mobile := OS.get_name() == "Android"
+var mobile_layout = preload("res://scripts/mobile_layout.gd").new()
 var core
 var scale_k := 3
 var top_buf := PackedByteArray()
@@ -140,7 +142,9 @@ func _ready() -> void:
 	get_window().title = "스파이크 매니저"   # 앱 파일 이름은 영문(한글이면 맥 서명이 깨진다), 창 제목만 한글
 	var seed_val := randi()
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--scale="):
+		if a == "--mobile-layout":
+			mobile = true
+		elif a.begins_with("--scale="):
 			scale_k = int(a.split("=")[1])
 		elif a.begins_with("--seed="):
 			seed_val = int(a.split("=")[1])
@@ -158,10 +162,20 @@ func _ready() -> void:
 			for kv in a.split("=")[1].split(","):
 				var p := kv.split("@")
 				test_keys[int(p[1])] = names.get(p[0], 0)
+	if mobile:
+		get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+		if OS.get_name() == "Android":
+			DisplayServer.screen_set_orientation(DisplayServer.SCREEN_PORTRAIT)
+		_update_mobile_layout()
+		get_viewport().size_changed.connect(_update_mobile_layout)
 	core = ClassDB.instantiate("SpikeCore")
 	if core == null:
 		push_error("SpikeCore 를 못 불러왔다: make -C native 로 bin/libspike.dylib 를 만들어야 한다")
 		return
+	if OS.get_name() == "Android":
+		var save_bytes := ProjectSettings.globalize_path("user://save.dat").to_utf8_buffer()
+		save_bytes.append(0)
+		core.save_path(save_bytes)
 	if gpu:
 		core.init(1, seed_val)   # 소프트웨어 그림판은 쓰지 않으니 가장 작게
 		core.gpu(1)
@@ -288,7 +302,10 @@ func _step(down: int, el: int = 1) -> void:
 	var tp := Vector2i(-1, -1)
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		var m := get_local_mouse_position()
-		if m.y >= SCREEN.y and m.x >= 0 and m.x < SCREEN.x:
+		if mobile:
+			tp = mobile_layout.touch(m)
+			touching = tp.x >= 0
+		elif Rect2(Vector2(0, SCREEN.y), SCREEN).has_point(m):
 			touching = true
 			tp = Vector2i(int(m.x * 256.0 / SCREEN.x), int((m.y - SCREEN.y) * 192.0 / SCREEN.y))
 	in_match = (core.frame(down, held, tp.x, tp.y, (1 if touching else 0) | (el << 1)) & 1) != 0
@@ -329,12 +346,15 @@ func _process(delta: float) -> void:
 		prof_sum += e; prof_n += 1; prof_max = maxi(prof_max, e)
 	bot_tex.update(Image.create_from_data(256, 192, false, Image.FORMAT_RGBA8, bot_buf))
 	queue_redraw()
-	if shots.has(frame_no):
+	for f in shots.keys():
+		if frame_no < f:
+			continue
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png(shots[frame_no])
-		shots.erase(frame_no)
+		get_viewport().get_texture().get_image().save_png(shots[f])
+		shots.erase(f)
 		if shots.is_empty():
 			get_tree().quit()
+
 
 
 func _exit_tree() -> void:
@@ -344,8 +364,21 @@ func _exit_tree() -> void:
 
 func _draw() -> void:
 	if gpu and top_vp:
-		draw_texture_rect(top_vp.get_texture(), Rect2(Vector2.ZERO, SCREEN), false)
+		draw_texture_rect(top_vp.get_texture(), mobile_layout.top if mobile else Rect2(Vector2.ZERO, SCREEN), false)
 	elif top_tex:
-		draw_texture_rect(top_tex, Rect2(Vector2.ZERO, SCREEN), false)
+		draw_texture_rect(top_tex, mobile_layout.top if mobile else Rect2(Vector2.ZERO, SCREEN), false)
 	if bot_tex:
-		draw_texture_rect(bot_tex, Rect2(Vector2(0, SCREEN.y), SCREEN), false)
+		draw_texture_rect(bot_tex, mobile_layout.bottom if mobile else Rect2(Vector2(0, SCREEN.y), SCREEN), false)
+
+
+
+func _update_mobile_layout() -> void:
+	var area := get_viewport_rect()
+	if OS.get_name() == "Android":
+		var safe := DisplayServer.get_display_safe_area()
+		var window_size := Vector2(get_window().size)
+		if safe.size.x > 0 and safe.size.y > 0 and window_size.x > 0 and window_size.y > 0:
+			var ratio := area.size / window_size
+			area = Rect2(Vector2(safe.position) * ratio, Vector2(safe.size) * ratio).intersection(area)
+	mobile_layout.update(area)
+	queue_redraw()
