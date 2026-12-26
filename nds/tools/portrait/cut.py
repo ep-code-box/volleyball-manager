@@ -13,7 +13,7 @@ from PIL import Image
 from scipy import ndimage
 R = Path(__file__).resolve().parents[3]; SRC, OUT = Path(sys.argv[1]), Path(sys.argv[2]); OUT.mkdir(parents=True, exist_ok=True)
 KEY = {v["name"]: k for k, v in json.load(open(R / "nds/portraits/people.json")).items()}
-KEY.update({"서지원": "seojiwon", "국보람": "gukboram", "이레나 노박": "irena"})
+KEY.update({x.split("|")[1]: x.split("|")[0] for x in open(R / "nds/portraits/names.tsv", encoding="utf-8").read().split("\n") if "|" in x})
 EMO = ["", "_smile", "_sad", "_fierce", "_surprise", "_angry"]
 W, H = 448, 544                        # 게임 초상 112×136 의 네 배
 
