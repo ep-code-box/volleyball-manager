@@ -70,9 +70,10 @@ static void pin_all_spaces(void) {}
 #endif
 
 // ── 메서드: 인자는 int 또는 PackedByteArray, 반환은 int
-enum { M_INIT, M_FRAME, M_TOP, M_BOTTOM, M_SCALE, M_GPU, M_MESH, M_TEX, M_LAYERS, M_MODELS, M_ACTORS, M_CUTF, M_CUT, M_SND };
+enum { M_INIT, M_FRAME, M_TOP, M_BOTTOM, M_SCALE, M_GPU, M_MESH, M_TEX, M_LAYERS, M_MODELS, M_ACTORS, M_CUTF, M_CUT, M_SND, M_SAVE };
 static int64_t run(int m, const int64_t *iv, uint8_t *buf, int64_t bufsize) {
     switch (m) {
+    case M_SAVE: host_set_save_path((const char *)buf); return 1;   // UTF-8, 끝에 0을 붙인 경로
     case M_INIT: host_init((int)iv[0], (uint32_t)iv[1]); return host_scale();
     case M_FRAME: pin_all_spaces(); return host_frame_el((uint32_t)iv[0], (uint32_t)iv[1], (int)iv[2], (int)iv[3], (iv[4] & 1) != 0, (int)(iv[4] >> 1));   // 비트0 터치, 비트1~ 진행 프레임 수(0이면 1)
     case M_TOP: {
@@ -99,8 +100,8 @@ static int64_t run(int m, const int64_t *iv, uint8_t *buf, int64_t bufsize) {
     }
     return 0;
 }
-static const int NARGS[] = {2, 5, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1};
-static const int IS_BUF[] = {0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1};
+static const int NARGS[] = {2, 5, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+static const int IS_BUF[] = {0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1};
 
 static void call_v(void *ud, GDExtensionClassInstancePtr inst, const GDExtensionConstVariantPtr *args, GDExtensionInt argc, GDExtensionVariantPtr ret, GDExtensionCallError *err) {
     (void)inst;
@@ -188,6 +189,7 @@ static void initialize(void *ud, GDExtensionInitializationLevel lv) {
     reg_method("cut_frames", M_CUTF);
     reg_method("read_cut", M_CUT);
     reg_method("read_sounds", M_SND);
+    reg_method("save_path", M_SAVE);
 }
 static void deinitialize(void *ud, GDExtensionInitializationLevel lv) { (void)ud; (void)lv; }
 

@@ -162,6 +162,10 @@ func _ready() -> void:
 	if core == null:
 		push_error("SpikeCore 를 못 불러왔다: make -C native 로 bin/libspike.dylib 를 만들어야 한다")
 		return
+	if OS.get_name() == "Android":
+		var save_bytes := ProjectSettings.globalize_path("user://save.dat").to_utf8_buffer()
+		save_bytes.append(0)
+		core.save_path(save_bytes)
 	if gpu:
 		core.init(1, seed_val)   # 소프트웨어 그림판은 쓰지 않으니 가장 작게
 		core.gpu(1)

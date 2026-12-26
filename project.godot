@@ -4,6 +4,7 @@ config_version=5
 [application]
 
 config/name="Spike Manager"
+config/icon="res://nds/art/icon/icon_B.png"
 run/main_scene="res://scenes/spike.tscn"
 config/features=PackedStringArray("4.5")
 

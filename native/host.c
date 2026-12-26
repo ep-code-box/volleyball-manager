@@ -43,10 +43,18 @@ void plat_music_tick(void) {}
 int host_sounds(uint8_t *out) { memcpy(out, &snd_out, sizeof(snd_out)); snd_out.n = 0; return (int)(sizeof(snd_out) / 4); }
 
 // 저장 파일: 맥 ~/Library/Application Support/SpikeManager, 윈도우 %APPDATA%\\SpikeManager. SPIKE_SAVE 로 바꿀 수 있다 (검사용, "-" 이면 저장 안 함)
+static char user_save_path[1024];
+void host_set_save_path(const char *path) {
+    snprintf(user_save_path, sizeof(user_save_path), "%s", path);
+}
 static const char *save_path(void) {
     static char p[1024];
     const char *e = getenv("SPIKE_SAVE");
     if (e) return e[0] == '-' ? NULL : e;
+    if (user_save_path[0]) return user_save_path;
+#ifdef __ANDROID__
+    return NULL;   // 앱 전용 경로를 지정하지 않으면 저장하지 않는다.
+#endif
 #ifdef _WIN32
     const char *b = getenv("APPDATA");
     if (!b) return NULL;

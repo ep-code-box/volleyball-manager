@@ -32,6 +32,20 @@ win:
 	x86_64-w64-mingw32-gcc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -shared -static-libgcc -o $(WIN_OUT) $(SRC) -lm
 .PHONY: win
 
+# 안드로이드: 설치된 NDK로 공통 C 본체를 빌드한다 (16KB 페이지 지원).
+ANDROID_NDK ?= $(HOME)/Library/Android/sdk/ndk/28.2.13676358
+ANDROID_ABI ?= arm64-v8a
+ANDROID_TARGET_arm64-v8a := aarch64-linux-android24
+ANDROID_TARGET_x86_64 := x86_64-linux-android24
+ANDROID_CC = $(ANDROID_NDK)/toolchains/llvm/prebuilt/darwin-x86_64/bin/$(ANDROID_TARGET_$(ANDROID_ABI))-clang
+ANDROID_OUT := ../bin/android/$(ANDROID_ABI)/libspike.so
+android: $(ANDROID_OUT)
+$(ANDROID_OUT): $(SRC) $(wildcard $(NDS)/*.h) shim/nds.h host.h Makefile
+	@test -n "$(ANDROID_TARGET_$(ANDROID_ABI))" || (echo "지원하지 않는 안드로이드 ABI: $(ANDROID_ABI)"; exit 1)
+	@mkdir -p $(dir $@)
+	"$(ANDROID_CC)" -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -Wno-initializer-overrides -fPIC -fvisibility=hidden -shared -Wl,-z,max-page-size=16384 -Wl,--no-undefined -o $@ $(SRC) -lm
+.PHONY: android
+
 # 공이 손에 붙는지 (접촉 순간 손-공 거리): make -C native contact
 contact:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w $(X) -arch arm64 -o /tmp/spike_contact $(filter-out gdext.c,$(SRC)) contact_test.c -lm && /tmp/spike_contact
