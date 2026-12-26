@@ -671,7 +671,7 @@ typedef struct {
     float tf[3];
     int8_t recruit[MAX_ROSTER];
     SavePlayer p[MAX_ROSTER];
-    uint16_t book[OPP_COUNT][MAX_ROSTER];
+    uint16_t book[7][MAX_ROSTER];   // 저장 크기를 바꾸지 않으려고 7팀분만 (OPP_SAGA 노트는 저장 안 됨)
     uint16_t flag[64], talk[24]; uint8_t talk_n[24];
     // 4판(2026-12-22)에 더한 것. 새 칸은 늘 끝에 더하고 옛 크기를 save_read 에 남긴다
     int8_t lineup[7]; uint8_t lineup_fixed;  // 선발 여섯·리베로의 명단 번호 + 1 (0 = 정한 적 없음)
@@ -774,7 +774,7 @@ static bool load_game(void) {
     c->defense = d.tac[0]; c->receive = d.tac[1]; c->route = d.tac[2]; c->cover = d.tac[3] & 15; c->block_commit = d.tac[3] >> 4;
     c->course = d.atk & 3; c->tips = d.atk >> 2 & 3; c->versus = d.atk >> 4 & 3; c->rough = d.atk >> 6 & 3;
     c->serve_risk = d.tf[0]; c->tempo = d.tf[1]; c->ace_reliance = d.tf[2];
-    memcpy(S.book, d.book, sizeof(S.book));
+    memcpy(S.book, d.book, sizeof(d.book));
     for (int i = 0; i < STORY_NFLAGS; i++) { uint16_t h = hash16(STORY_FLAGS[i]); for (int k = 0; k < 64; k++) if (d.flag[k] == h) flag_set(i); }
     for (int i = 0; i < STORY_NCHARS; i++) { uint16_t h = hash16(STORY_CHARS[i].name); for (int k = 0; k < 24; k++) if (d.talk[k] == h) S.talk_seen[i] = d.talk_n[k]; }
     S.ep = d.ep; S.wins = d.wins; S.losses = d.losses; S.week = d.week;
@@ -830,7 +830,7 @@ static int hub_ux(int k) { return k == 6 || HUB_N == 6 ? 194 : 132; }
 #define OPT_Y(i) (20 + (i) * 30)
 #define TALK_Y(i) (18 + (i) * 27)
 
-#define FR_Y(i) (20 + (i) * 20)
+#define FR_Y(i) (20 + (i) * 18)   // 8팀: 마지막 줄이 하단 버튼(BAR_Y 166)에 안 가리게
 static void free_set(int k) {   // 지금 고르는 쪽의 팀을 바꾼다. 같은 팀끼리는 붙지 않는다: 우리가 상대 팀을 고르면 서로 맞바꾼다
     int side = S.fr_step ? 1 : 0;
     if (S.fr_pick[side] == k) return;
@@ -848,7 +848,7 @@ static void free_input(uint32_t down, int tx, int ty, bool touched) {
     }
     bool back = down & KEY_B, rnd = down & KEY_Y, go = down & KEY_START, next = down & KEY_A;
     if (touched) {
-        for (int i = 0; i < FREE_N; i++) if (hit(tx, ty, 4, FR_Y(i), 248, 19)) {
+        for (int i = 0; i < FREE_N; i++) if (hit(tx, ty, 4, FR_Y(i), 248, 17)) {
             if (S.fr_step == 2) S.fr_step = 1;
             if (S.fr_step == 1 && i == S.fr_pick[0]) { toast("같은 팀끼리는 붙을 수 없다"); return; }
             free_set(i);
@@ -2181,12 +2181,12 @@ static void draw_teams(Canvas *c) {
     for (int i = 0; i < FREE_N; i++) {
         int y = FR_Y(i), side = i == S.fr_pick[0] ? 0 : i == S.fr_pick[1] ? 1 : -1;
         bool on = S.fr_step < 2 && i == S.fr_pick[S.fr_step];
-        glass(c, 4, y, 248, 19, 2);
-        if (on) cv_rect(c, 4, y, 248, 19, C_GOLD);
-        if (side >= 0) cv_sash(c, 4, y, 40, 19, side ? C_T1 : C_T0, 0);
+        glass(c, 4, y, 248, 17, 2);
+        if (on) cv_rect(c, 4, y, 248, 17, C_GOLD);
+        if (side >= 0) cv_sash(c, 4, y, 40, 17, side ? C_T1 : C_T0, 0);
         if (side >= 0) cv_text(c, &FONT_COND, 9, y + 3, side ? "상대" : "우리", cv_ink(side ? S.opp.rgb : S.ours.rgb), 0);
-        cv_text(c, &FONT_REG, 48, y + 2, free_name[i], on ? C_BLACK : C_WHITE, 0);
-        cv_text(c, &FONT_COND, 142, y + 3, free_note(i), on ? C_BLACK : C_DIM, 0);
+        cv_text(c, text_w(&FONT_REG, free_name[i]) > 112 ? &FONT_COND : &FONT_REG, 48, y + 2, free_name[i], on ? C_BLACK : C_WHITE, 112);   // 긴 팀명은 설명과 안 겹치게 좁은 글꼴로
+        cv_text(c, &FONT_COND, 164, y + 3, free_note(i), on ? C_BLACK : C_DIM, 58);   // 종합 숫자(오른쪽)와 안 겹치게
         cv_num(c, 246 - cv_num_w(free_ovr[i], 1), y + 2, free_ovr[i], on ? C_BLACK : C_WHITE, 1);
     }
     button(c, bar_x(0, 3), BAR_Y, bar_w(3), BAR_H, "뒤로 (B)", false, false);

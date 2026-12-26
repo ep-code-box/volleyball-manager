@@ -50,10 +50,13 @@ $(FP_ITCM): tools/softfloat_itcm.sh
 	@sh tools/softfloat_itcm.sh $(CC) $@
 
 ifneq ($(SPR_IN_RAM),1)
-$(ROM): nitrofs/spr_lz.bin
+$(ROM): nitrofs/spr_lz.bin nitrofs/portrait.bin
 endif
 nitrofs/spr_lz.bin: source/sprite_data.c tools/mksprite_bin.py
 	python3 tools/mksprite_bin.py
+# 초상은 롬 파일 시스템에서 읽는다(source/portrait.c). 생성물이 레포에 없어도 빌드에서 복원한다
+nitrofs/portrait.bin: source/portrait_data.c tools/mkportrait_bin.py
+	python3 tools/mkportrait_bin.py
 
 .PHONY: font story
 font:
