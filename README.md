@@ -1,7 +1,9 @@
 # Spike Manager (가제)
 
-여자배구 팀 경영 게임. 경기는 TV 중계 화면으로 시뮬레이션되고, 멋진 장면은 유사 라이브2D 컷신으로 연출된다.
+여자배구 팀 경영 게임. 경기는 TV 중계 화면으로 시뮬레이션되며, 선수는 실시간 3D로 그리고 리플레이와 컷씬에서는 별도 확대 모델을 사용한다.
 선수 카드 뽑기로 로스터를 꾸린다.
+
+소스·릴리즈·블로그 미디어의 최종 저장소는 **[ep-code-box/volleyball-manager](https://github.com/ep-code-box/volleyball-manager)** 하나다. 배포 파일은 [릴리즈 목록](https://github.com/ep-code-box/volleyball-manager/releases)에서 받는다. 새 버전과 미디어도 이 저장소에만 올린다.
 
 - **게임 코드는 하나**: `nds/source/` (C). NDS 롬과 PC(Godot) 판이 같은 코드를 쓴다
 - PC 판: Godot 4.5 가 GDExtension(`bin/libspike.dylib`, 소스 `native/`)으로 그 C 코드를 그대로 돌리고, 화면 두 장과 입력만 맡는다
