@@ -4,8 +4,7 @@
 
 ```bash
 cd /Users/lastep/Code/volleyball-manager/nds
-make            # spike_manager.nds (선수 그림은 롬 파일 시스템 nitrofs/spr_lz.bin 에서 읽음, 자동 생성)
-make SPR_IN_RAM=1   # 롬 파일 시스템을 못 여는 실행기용: 선수 그림을 실행 메모리에 (+0.88MB). 바꿀 땐 make clean 먼저
+make            # spike_manager.nds (경기 선수가 실시간 3D). DS 판은 이 롬 하나만 유지한다 (2026-12-26). 예전 그림 판은 v0.5.3 까지
 make font       # 소스에 새 한글을 쓰면 폰트 데이터 재생성 후 make
 ```
 
@@ -67,7 +66,7 @@ FPU가 없으므로 반복 계산은 표·캐시로 줄인다. 아래 화면은 
 - 저장: SD 카드(DLDI)가 있으면 `/spike_manager.sav` 파일에, 없으면 카트리지 저장 칩에 쓴다 (`main.c` plat_save)
   - 저장 칩 명령은 **마지막 한 바이트를 HOLD 없이 보내** 끝낸다 (상용 게임 방식). libnds 처럼 HOLD 를 켠 채 끊으면 DeSmuME 는 명령이 끝난 줄 몰라 저장이 모두 실패했다 (2026-12-23). DeSmuME 에서 껐다 켜서 이어하기까지 확인
   - 롬에 고유 코드 `SPKM` 을 단다. 코드가 `####`(자작 롬)이면 저장 칩을 안 붙이는 에뮬레이터가 있다: 휴대기에서 `####` 롬은 저장 실패, `SPKM` 롬은 저장 확인 (2026-12-23). 예전 표시가 필요하면 `make CART=0`
-  - 안 될 때는 `make M3D=1 SAVETEST=1`: 켤 때마다 방식별 결과를 타이틀에 찍는다
+  - 안 될 때는 `make SAVETEST=1`: 켤 때마다 방식별 결과를 타이틀에 찍는다
 
 ## 중계 상태·검증 문서
 

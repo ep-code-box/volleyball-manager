@@ -138,7 +138,7 @@ def run(out):
             ('변환',[sys.executable,str(ROOT/'nds/tools/mk3d.py'),','.join(str(out/f'hs_{h}') for h in HAIRS),str(out/'접촉장면.png')]),
             ('최종 데이터 검수',[sys.executable,str(ROOT/'nds/tools/m3d_review.py'),str(out/'review')]),
             ('DS 기본판 빌드',['make','-C','nds']),
-            ('DS 그림판 빌드',['make','-C','nds','M3D=1']),
+            ('DS 빌드',['make','-C','nds']),
             ('PC 빌드',['make','-C','native']),
             ('접촉·바운드 검사',['make','-C','native','contact','after-ball-check','M3D=1'])]
         for name,command in steps:

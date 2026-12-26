@@ -34,6 +34,7 @@ PC 판: `native/`(libnds 대역 `shim/nds.h`, 소프트웨어 3D `r3d_host.c`, �
 ## 규칙
 - 사용자와의 대화·문서·주석은 한국어
 - 빌드: `cd nds && make` (대본을 고쳤으면 `make story && make`, 스프라이트는 `python3 tools/mksprite.py` — 확정 원화의 색 보존 변환, Blender 불필요)
+- DS 판은 **실시간 3D 롬 하나만** 유지한다 (2026-12-26 사용자 결정). `make` 가 만드는 `spike_manager.nds` 가 3D 판이고, 예전 그림 판은 만들거나 배포하지 않는다
 - 버전은 `python3 nds/tools/setver.py` 로만 바꾼다 (기준 `nds/source/version.h`)
 - 자동 생성 파일은 손으로 고치지 않는다: `source/story_data.*`, `source/font_data.c`, `source/sprite_data.*`
 - `nds/mixamo/` (Mixamo 원본 FBX)는 재배포 금지라 저장소에 넣지 않는다. 목록은 `nds/mixamo.md`
