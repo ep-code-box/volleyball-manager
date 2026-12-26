@@ -64,6 +64,9 @@ def motif(pat,u,v):      # 0 바탕 1 둘째 2 셋째
     if pat==6: z[np.where(rear,-x,x)>0]=1
     if pat==7:
         r=np.hypot(x+380,y-1760); k=abs((np.arctan2(1760-y,x+380)/.42)%1-.5)*2; z[(k>.55)&band(r,550,1120)]=1; z[r<550]=2
+    if pat==8:      # 파스를 붙인 자리: 앞 어깨·옆구리, 등 어깨뼈 둘·허리 (둥근 네모, 가운데는 살구색)
+        for b,cx,cy,w,h,a in ((0,250,430,165,112,.5),(0,-200,1160,185,122,-.35),(1,-215,480,165,112,-.5),(1,215,480,165,112,.5),(1,0,1190,330,125,0)):
+            dx,dy=x-cx,y-cy; p,q=dx*np.cos(a)+dy*np.sin(a),dy*np.cos(a)-dx*np.sin(a); e=np.hypot(np.maximum(abs(p)-w+34,0),np.maximum(abs(q)-h+34,0)); on=(rear==bool(b))&(e<34); z[on]=1; z[on&(abs(p)<w*.62)&(abs(q)<h*.55)]=2
     return z
 def shorts(pat,P_):      # P_: 선 자세의 몸 위 자리(m)
     px,h,s=P_[:,0],P_[:,1]-.90,P_[:,2]+.012; z=np.zeros(len(px),int); out=abs(px)>=.075
@@ -74,6 +77,7 @@ def shorts(pat,P_):      # P_: 선 자세의 몸 위 자리(m)
     if pat==5: z[band(h,.004,.022)|band(h,.034,.052)]=1
     if pat==6: z[px<0]=1
     if pat==7: k=abs((np.arctan2(s,h+.03)/.40+.5)%1-.5)*2; z[out&(k<.54)&(abs(s)<.05)]=1
+    if pat==8: z[out&(px>0)&(abs(s)<.040)&band(h,-.010,.045)]=1; z[out&(px>0)&(abs(s)<.022)&band(h,.004,.031)]=2; z[h<-.045]=1
     return z
 # 몸 색: 0 피부 1 피부그늘 2 바탕 3 바탕그늘 4 둘째 5 셋째 6 옆판 7 흰천 8 흰천그늘 9 보호대 10 반바지 11 띠1 12 띠2
 TB={'cloth':tex('CLOTH_01'),'skin':tex('Body_00_SKIN'),'shoe':tex('Shoes')}

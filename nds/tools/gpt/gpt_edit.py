@@ -3,8 +3,10 @@
 # 자세·몸 크기·손 위치는 원본 그대로 두고 일부만 바꿀 때 쓴다 (헤어 세트 등)
 import subprocess, json, sys, time, base64, os, io, tempfile
 from PIL import Image
+# SAFARI_WIN=창번호: 그 창의 ChatGPT 탭만 쓴다 (뒤쪽 탭이어도 된다. 사용자가 보는 탭을 건드리지 않는다)
+TAB = f'(first tab of window id {os.environ["SAFARI_WIN"]} whose URL starts with "https://chatgpt.com")' if os.environ.get('SAFARI_WIN') else 'current tab of front window'
 def osa(js, t=90):
-    scr = 'tell application "Safari" to do JavaScript ' + json.dumps(js, ensure_ascii=False) + ' in current tab of front window'
+    scr = 'tell application "Safari" to do JavaScript ' + json.dumps(js, ensure_ascii=False) + ' in ' + TAB
     with tempfile.NamedTemporaryFile('w', suffix='.applescript', delete=False, encoding='utf-8') as f: f.write(scr)
     r = subprocess.run(['osascript', f.name], capture_output=True, text=True, timeout=t); os.unlink(f.name)
     if r.returncode: raise SystemExit('ERR ' + r.stderr[:300])

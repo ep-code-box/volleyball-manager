@@ -173,5 +173,30 @@
   ],
   "ink": "20242c",
   "ink_libero": "ffffff"
+ },
+ {
+  "name": "유케무리 파스프링스",
+  "sn": "PAS",
+  "pat": 8,
+  "main": [
+   "d63a2f",
+   "fff4e0",
+   "f2b98c",
+   "1f3a6e",
+   "1f3a6e",
+   "fff4e0",
+   "f2b98c"
+  ],
+  "libero": [
+   "4cc3e0",
+   "fff4e0",
+   "d63a2f",
+   "1f3a6e",
+   "1f3a6e",
+   "fff4e0",
+   "4cc3e0"
+  ],
+  "ink": "ffffff",
+  "ink_libero": "20242c"
  }
 ]

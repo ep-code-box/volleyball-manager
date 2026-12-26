@@ -57,7 +57,7 @@ F = np.array([ds_body.FIRST[i] for i in range(10)])
 def ramp(mat, s): f = F[mat]; return (f[..., 0] + np.clip(np.round(f[..., 2] + s), 0, f[..., 1] - 1)).astype(np.uint8)
 def body_tex(T):
     c = (N / 'nitrofs_3d/cut3d.bin').read_bytes(); kt = struct.unpack_from('<I', c, 16 + 60)[0]; s, H = shade(T, S_); o = []
-    for k in range(7):
+    for k in range(len(json.loads((N / 'art/kits.json').read_text()))):
         at = struct.unpack_from('<I', c, kt + k * 136)[0]; P = np.frombuffer(c, np.uint8, 64, kt + k * 136 + 4).reshape(16, 4).astype(int); ix = np.frombuffer(c, np.uint8, 512 * 128, at); ix = np.stack([ix & 15, ix >> 4], 1).reshape(256, 512)[:, ::2]
         m = np.array([t - 3 if t >= 4 else 0 if t == 3 or (r > 170 and r > b + 10) else 8 if r + g + b > 330 else 9 for t, r, g, b in P]); M = m[ix]; o.append(ramp(M, s * np.where(M == 0, 1.0, 1.35)))
     return o

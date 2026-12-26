@@ -67,7 +67,7 @@ ARENA_WALL = 120   # 관중석 아랫단이 오는 캔버스 높이 = 코트 끝
 
 
 # 경기장마다 관중석 그림 (view.h VENUE_* 순서). 그림이 없는 곳은 중립 경기장 그림을 색만 바꿔 쓴다 (view.c VENUE light)
-VENUES = ["arena3", "rbt", "pnk", "grn", "stw", "hge", "pn2", "hbu", "fin"]
+VENUES = ["arena3", "rbt", "pnk", "grn", "stw", "hge", "pn2", "hbu", "fin", "pas"]
 VENUE_DIR = os.environ.get("VENUE_DIR", SRC)   # 시안을 볼 때만 다른 폴더
 
 

@@ -18,6 +18,7 @@
 #include "bg_data.h"
 #include "view.h"
 #include "ui.h"
+#include "r3d.h"
 
 enum { MODE_TITLE, MODE_SCENE, MODE_HUB, MODE_TRAIN, MODE_TRESULT, MODE_TALKPICK, MODE_ANALYSIS, MODE_MATCH, MODE_FREE, MODE_PROFILE, MODE_INDIV_WHO, MODE_INDIV_WHAT, MODE_EVENT,
        MODE_LINEUP, MODE_BRACKET, MODE_RESULT, MODE_TEAMS };
@@ -502,7 +503,7 @@ static void do_analysis(void) {
 // 팀의 홈 경기장 (opp -1: 우리 리부트)
 static int home_venue(int opp) {
     static const uint8_t V[OPP_COUNT] = {[OPP_HANBIT] = VENUE_HBU, [OPP_PRO] = VENUE_PNK, [OPP_HAEGANG] = VENUE_HGE, [OPP_PNK2] = VENUE_PN2,
-                                         [OPP_HANBIT2] = VENUE_HBU, [OPP_STEEL] = VENUE_STW, [OPP_GRN] = VENUE_GRN, [OPP_SAGA] = VENUE_ARENA};
+                                         [OPP_HANBIT2] = VENUE_HBU, [OPP_STEEL] = VENUE_STW, [OPP_GRN] = VENUE_GRN, [OPP_PAS] = VENUE_PAS};
     return opp < 0 ? VENUE_RBT : V[opp];
 }
 static void start_match(int opp) {
@@ -588,7 +589,7 @@ static void start_story(void) {
 // ─────────────────────────────── 일반 대전: 팀 고르기
 #define FREE_N 8
 static const struct { int8_t opp; const char *note; } FREE_T[FREE_N] = {   // opp -1: 리부트
-    {-1, 0}, {OPP_PRO, "리그 최강"}, {OPP_GRN, "젊은 프로팀"}, {OPP_STEEL, "높은 블로킹"}, {OPP_HAEGANG, "노련한 실업팀"}, {OPP_PNK2, "내일의 프로"}, {OPP_HANBIT, "빠른 대학팀"}, {OPP_SAGA, "바다 건너 강팀"}};
+    {-1, 0}, {OPP_PRO, "리그 최강"}, {OPP_GRN, "젊은 프로팀"}, {OPP_STEEL, "높은 블로킹"}, {OPP_HAEGANG, "노련한 실업팀"}, {OPP_PNK2, "내일의 프로"}, {OPP_HANBIT, "빠른 대학팀"}, {OPP_PAS, "끈적한 수비"}};
 static Team free_reboot;      // 우승한 저장이 있으면 그때의 명단
 static uint8_t free_ovr[FREE_N];
 static const char *free_name[FREE_N];
@@ -607,11 +608,17 @@ static void free_team(Team *t, int k) {
     else if (o == OPP_GRN) build_teams(&other, t);
     else build_story_opp(t, o);
 }
-// 두 팀 유니폼 색이 비슷하면 상대가 흰 원정 유니폼을 입는다
-static void free_away_kit(const Team *a, Team *b) {
+// 두 팀 유니폼 색이 비슷하면 상대가 원정복을 입는다: 입은 옷까지 비슷하면 필드 선수와 리베로 색을 맞바꾸고, 점수판 색만 비슷하면 점수판만 희게
+static bool rgb_near(const uint8_t *p, const uint8_t *q) {
     int d = 0;
-    for (int i = 0; i < 3; i++) d += (a->rgb[i] - b->rgb[i]) * (a->rgb[i] - b->rgb[i]);
-    if (d >= 90 * 90) return;
+    for (int i = 0; i < 3; i++) d += (p[i] - q[i]) * (p[i] - q[i]);
+    return d < 90 * 90;
+}
+static void free_away_kit(const Team *a, Team *b) {
+    if (!rgb_near(a->rgb, b->rgb)) return;
+    int k = r3_kit(b->short_name);
+    b->away = rgb_near(r3_kit_rgb(r3_kit(a->short_name), false), r3_kit_rgb(k, false));
+    if (b->away) { memcpy(b->rgb, r3_kit_rgb(k, true), 3); memcpy(b->lib_rgb, r3_kit_rgb(k, false), 3); return; }
     for (int i = 0; i < 3; i++) { b->rgb2[i] = b->lib_rgb[i] = b->rgb[i]; b->rgb[i] = 0xe6; }
 }
 static int team_star(const Team *t) {   // 화면에 세울 얼굴: 초상이 있는 선발 가운데 으뜸 (리베로 빼고)
@@ -671,7 +678,7 @@ typedef struct {
     float tf[3];
     int8_t recruit[MAX_ROSTER];
     SavePlayer p[MAX_ROSTER];
-    uint16_t book[7][MAX_ROSTER];   // 저장 크기를 바꾸지 않으려고 7팀분만 (OPP_SAGA 노트는 저장 안 됨)
+    uint16_t book[7][MAX_ROSTER];   // 저장 크기를 바꾸지 않으려고 7팀분만 (OPP_PAS 노트는 저장 안 됨)
     uint16_t flag[64], talk[24]; uint8_t talk_n[24];
     // 4판(2026-12-22)에 더한 것. 새 칸은 늘 끝에 더하고 옛 크기를 save_read 에 남긴다
     int8_t lineup[7]; uint8_t lineup_fixed;  // 선발 여섯·리베로의 명단 번호 + 1 (0 = 정한 적 없음)
@@ -2163,7 +2170,7 @@ static void draw_teams_top(Canvas *c) {
         const Font *nf = text_w(&FONT_REG, t[k]->name) > 82 ? &FONT_COND : &FONT_REG;
         cv_text_c(c, nf, x - 3, 86, nf == &FONT_REG ? 131 : 132, t[k]->name, cv_ink(t[k]->rgb));
         if (st >= 0) { snprintf(b, sizeof(b), "%d %s", t[k]->roster[st].num, t[k]->roster[st].name); cv_text_c(c, &FONT_COND, x - 3, 86, 150, b, C_WHITE); }
-        cv_text_c(c, &FONT_COND, x - 3, 86, 164, k && S.opp.rgb[0] == 0xe6 && S.opp.rgb[1] == 0xe6 ? "흰 원정 유니폼" : free_note(S.fr_pick[k]), C_DIM);
+        cv_text_c(c, &FONT_COND, x - 3, 86, 164, k && S.opp.away ? "원정 유니폼" : free_note(S.fr_pick[k]), C_DIM);
         snprintf(b, sizeof(b), "%s 감독", t[k]->coach.name);
         cv_text_c(c, &FONT_COND, x - 3, 86, 177, k ? b : "내가 맡는 팀", k ? C_DIM : C_GOLD);
     }

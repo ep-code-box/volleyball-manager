@@ -10,7 +10,7 @@ const PITCH := 8.0
 const BLEND := 0.10               # 동작이 바뀔 때 앞 자세에서 이어지는 시간(초)
 const LINE := 0.0042              # 외곽선 굵기(m)
 const HERO := 4.0                 # 하이라이트 주인공은 이만큼 크게 따로 그린다
-const KITS := 7.0                 # 팀 옷 수 (nds/tools/mkkit_pc.py)
+const KITS := 8.0                 # 팀 옷 수 (nds/tools/mkkit_pc.py)
 
 const SHADER := """
 shader_type spatial;

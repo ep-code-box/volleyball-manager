@@ -107,6 +107,7 @@ void r3_hero_load(int id, int style, int kit) {
 }
 void r3_live_drop(void) { tex_in = false; hero_id = -1; }
 bool r3_live_on(void) { return tex_in; }
+const uint8_t *r3_kit_rgb(int kit, bool libero) { return L3_KIT[kit].c[libero][0]; }
 int r3_kit(const char *sn) { for (int i = 0; i < L3_KITS; i++) if (!strncmp(sn, L3_KIT[i].sn, 3)) return i; return 0; }
 void r3_live_team(int team, const char *sn) { kit_of[team] = r3_kit(sn); }
 static uint16_t c5(int r, int g, int b) { if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255; return (uint16_t)(r >> 3 | (g >> 3) << 5 | (b >> 3) << 10); }

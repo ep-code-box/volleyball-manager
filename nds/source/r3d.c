@@ -558,6 +558,7 @@ void r3_cut_char(int view, const CutView *v, const V2 *clip, int n) {
 }
 void r3_cut_front(void) { zi = -8000; }
 #else
+const uint8_t *r3_kit_rgb(int kit, bool libero) { static const uint8_t z[3]; (void)kit; (void)libero; return z; }
 int r3_kit(const char *sn) { (void)sn; return 0; }
 bool r3_cut_load(int kind, int style, const uint8_t j[3], const uint8_t h[3], int skin, int num, int kit) { (void)kind; (void)style; (void)j; (void)h; (void)skin; (void)num; (void)kit; return false; }
 void r3_cut_char(int view, const CutView *v, const V2 *clip, int n) { (void)view; (void)v; (void)clip; (void)n; }

@@ -475,7 +475,7 @@ bool cut3_start(int k, const Team *t, const Player *p) {
 #endif
     Col hc = col_rgb(p->hair_rgb);
     uint8_t h[3] = {hc.r, hc.g, hc.b};
-    if (!r3_cut_load(k, p->hair_style, p->pos == POS_L ? t->lib_rgb : t->rgb, h, p->skin, p->num, r3_kit(t->short_name) + (p->pos == POS_L ? 8 : 0))) return false;
+    if (!r3_cut_load(k, p->hair_style, p->pos == POS_L ? t->lib_rgb : t->rgb, h, p->skin, p->num, r3_kit(t->short_name) + ((p->pos == POS_L) != t->away ? 8 : 0))) return false;
     tm = t; pl = p; kind = k; cue_at = -1;
     colors();
     return true;

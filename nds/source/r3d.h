@@ -52,6 +52,7 @@ extern int r3_models;       // 1 이면 모델로 그린다
 #define r3_models 0          // 예전 그림 판에는 모델이 없다
 #endif
 void r3_actor(const V2 q[4], bool flip, const R3Actor *a);
+const uint8_t *r3_kit_rgb(int kit, bool libero);   // 그 옷의 바탕색
 int r3_kit(const char *short_name);                 // 팀 줄임말 → 옷 번호 (nds/art/kits.json 순서)
 #ifndef SPIKE_HOST
 #include <nds.h>

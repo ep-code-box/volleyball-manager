@@ -312,7 +312,7 @@ static V2 shake_off;
 static float camera_guard_x, camera_guard_y, camera_frame_dt=1.0f/60.0f;
 static bool stage_on;   // 무대 모드 (스토리 장면)
 static int venue;               // 경기장 (view.h VENUE_*)
-static const float VENUE_FILL[VENUE_N] = {[VENUE_ARENA] = .8f, [VENUE_RBT] = .3f, [VENUE_PNK] = 1, [VENUE_GRN] = .9f, [VENUE_STW] = .75f, [VENUE_HGE] = .45f, [VENUE_PN2] = .2f, [VENUE_HBU] = .85f, [VENUE_FINAL] = 1};   // 관중이 얼마나 찼나 (소리 크기)
+static const float VENUE_FILL[VENUE_N] = {[VENUE_ARENA] = .8f, [VENUE_RBT] = .3f, [VENUE_PNK] = 1, [VENUE_GRN] = .9f, [VENUE_STW] = .75f, [VENUE_HGE] = .45f, [VENUE_PN2] = .2f, [VENUE_HBU] = .85f, [VENUE_FINAL] = 1, [VENUE_PAS] = .7f};   // 관중이 얼마나 찼나 (소리 크기)
 static bool replay_on, replay_queued;
 static float cam_anchor;   // 1 이면 코트 앞줄이 화면 아래(CAM_FLOOR_Y)에 붙어 있다
 #define AFTER_LIVE_TIME 4.0f   // 바운드·선수 반응을 보여 준 뒤에만 컷인·재생으로 넘어간다
@@ -871,7 +871,7 @@ static void build_palettes(void) {
     r3_pal_upload(pals, 32);
 #if defined(M3D) && !defined(SPIKE_HOST)
     if (r3_models) {
-        for (int t = 0; t < 2; t++) for (int i = 0; i < M.teams[t].n && i < 12; i++) { const Player *p = &M.teams[t].roster[i]; r3_live_player(t * 12 + i, t, p->pos == POS_L, p->skin, p->hair_rgb); }
+        for (int t = 0; t < 2; t++) for (int i = 0; i < M.teams[t].n && i < 12; i++) { const Player *p = &M.teams[t].roster[i]; r3_live_player(t * 12 + i, t, (p->pos == POS_L) != M.teams[t].away, p->skin, p->hair_rgb); }
         r3_live_pal();
     }
 #endif
@@ -1101,6 +1101,20 @@ static void beat_sound(const Beat *b, const Beat *nb) {
         snd_after(k & 4 ? SND_SQUEAK1 : SND_SQUEAK2, 0.35f + (k & 3) * 0.12f, ((k >> 3 & 7) - 3.5f) * 0.2f, 0.10f + (k >> 4 & 3) * 0.09f);
     }
 }
+// 블로커 n명이 설 자리 (z 오름차순): 공격 지점 앞에 BLK_GAP 간격으로, 코트 끝에서도 서로 겹치지 않게. 공이 지나갈 zc 가 있으면 그 양옆으로 갈라선다
+#define BLK_GAP 0.8f
+#define BLK_LO 0.3f
+#define BLK_HI 8.7f
+static void block_spots(float at, float zc, int n, float *z) {
+    int lo = 0;
+    for (int k = 0; k < n; k++) { z[k] = at + (k - (n - 1) * 0.5f) * BLK_GAP; if (z[k] < zc) lo = k + 1; }
+    if (zc >= 0) {
+        while (lo > 0 && zc - PATH_GAP - (lo - 1) * BLK_GAP < BLK_LO) lo--;
+        while (lo < n && zc + PATH_GAP + (n - lo - 1) * BLK_GAP > BLK_HI) lo++;
+        for (int k = 0; k < n; k++) z[k] = k < lo ? minf(z[k], zc - PATH_GAP - (lo - 1 - k) * BLK_GAP) : maxf(z[k], zc + PATH_GAP + (k - lo) * BLK_GAP);
+    }
+    for (int k = 0; k < n; k++) z[k] = clampf(z[k], BLK_LO + k * BLK_GAP, BLK_HI - (n - 1 - k) * BLK_GAP);
+}
 static void start_beat(int i) {
     Beat *b = &R.beats[i];
     bt = 0;
@@ -1168,29 +1182,18 @@ static void start_beat(int i) {
             }
         }
         if (nb->kind == BK_ATTACK && nb->blk_team >= 0) {
-            for (int k = 0; k < nb->nblk; k++) {
-                int bt_ = nb->blk_team, bp_ = nb->blk[k];
-                if (!ps[bt_][bp_].on) continue;
-                float bx = side(bt_) == 0 ? -0.85f : 0.85f;   // 블로킹 점프 자리: 손만 네트 위로 (0.6m 는 커진 그림이 네트에 달라붙어 보였다, 2026-12-06)
-                float bz = b->to.z + (k - (nb->nblk - 1) * 0.5f) * 0.8f;
-                // 블로킹에 안 걸리는 공격이면 공이 지나갈 자리를 비운다 (예전엔 공이 블로커 몸을 뚫고 지나갔다)
-                int af = i + 2 < R.nbeats ? R.beats[i + 2].kind : BK_LAND;
-                if (af != BK_BLOCK && af != BK_TOUCH && absf(nb->to.x - b->to.x) > 0.3f) {
-                    float zc = b->to.z + (nb->to.z - b->to.z) * clampf((bx - b->to.x) / (nb->to.x - b->to.x), 0, 1);
-                    if (nb->nblk == 1) { if (absf(bz - zc) < PATH_GAP) bz = zc + (zc > 4.5f ? -PATH_GAP : PATH_GAP); }
-                    else {   // 여러 명이면 공이 지나는 틈을 두고 양쪽으로
-                        float gap = 0;
-                        for (int q = 0; q < nb->nblk; q++) {
-                            float o = b->to.z + (q - (nb->nblk - 1) * 0.5f) * 0.8f - zc;
-                            if (absf(o) < PATH_GAP) { float need = o < 0 ? -PATH_GAP - o : PATH_GAP - o; if ((bz - zc < 0) == (o < 0) && absf(need) > absf(gap)) gap = need; }
-                        }
-                        bz += gap;
-                    }
-                }
-                if (bz < 0.3f || bz > 8.7f) {
-                    float e = clampf(bz, 0.3f, 8.7f), zc = b->to.z + (nb->to.z - b->to.z) * 0.3f;
-                    bz = nb->nblk == 1 && absf(e - zc) < PATH_GAP && af != BK_BLOCK && af != BK_TOUCH ? (bz < 0.3f ? zc + PATH_GAP : zc - PATH_GAP) : e;
-                }
+            // 블로킹에 안 걸리는 공격이면 공이 지나갈 자리를 비운다 (예전엔 공이 블로커 몸을 뚫고 지나갔다)
+            int bt_ = nb->blk_team, af = i + 2 < R.nbeats ? R.beats[i + 2].kind : BK_LAND;
+            float bx = side(bt_) == 0 ? -0.85f : 0.85f, zc = -9, spot[3];   // 블로킹 점프 자리: 손만 네트 위로 (0.6m 는 커진 그림이 네트에 달라붙어 보였다, 2026-12-06)
+            if (af != BK_BLOCK && af != BK_TOUCH && absf(nb->to.x - b->to.x) > 0.3f) zc = b->to.z + (nb->to.z - b->to.z) * clampf((bx - b->to.x) / (nb->to.x - b->to.x), 0, 1);
+            int who[3], nw = 0;
+            for (int k = 0; k < nb->nblk && nw < 3; k++) if (ps[bt_][nb->blk[k]].on) who[nw++] = nb->blk[k];
+            // 지금 서 있는 순서대로 자리를 나눈다: 번호 순서로 나누면 둘이 엇갈려 서로의 몸을 지나갔다 (2026-12-26 사용자)
+            for (int k = 1; k < nw; k++) for (int q = k; q > 0 && ps[bt_][who[q]].pos.z < ps[bt_][who[q - 1]].pos.z; q--) { int w = who[q]; who[q] = who[q - 1]; who[q - 1] = w; }
+            block_spots(b->to.z, zc, nw, spot);
+            for (int k = 0; k < nw; k++) {
+                int bp_ = who[k];
+                float bz = spot[k];
                 run_to(bt_, bp_, v3(bx, 0, bz), b->dur * 0.9f);
                 ps[bt_][bp_].jd = maxf(0, b->dur - 0.22f);
                 ps[bt_][bp_].jh = JUMP_H * quirk_of(&M.teams[bt_].roster[bp_]).jump;
@@ -1514,6 +1517,17 @@ static void __attribute__((noinline)) avoid_dir(int t, int pi, float dist, float
     float x = *ux - *uz * side_sum + bx, z = *uz + *ux * side_sum + bz, k = 1 / sqrtf(maxf(x * x + z * z, 0.01f));
     *ux = x * k; *uz = z * k;
 }
+// 랠리 중에 뛸 때도 동료를 돌아간다 (2026-12-26 사용자 "블럭하는데 사람을 지나가서 블럭이 떠"). 공을 만지기 직전(0.3초)과 점프 중에는 곧장
+static void __attribute__((noinline)) dodge_dir(int t, int pi, float dist, float step, float *ux, float *uz) {
+#ifndef NO_AVOID
+    const PState *st = &ps[t][pi];
+    if (dist <= 0.6f || st->jt >= 0 || (st->an != AN_NONE && st->at >= -0.3f)) return;
+    float ux0 = *ux, in = side(t) == 0 ? 1.0f : -1.0f;      // in: 네트 쪽
+    avoid_dir(t, pi, dist, ux, uz);
+    if (absf(st->pos.x) < 1.4f && (*ux - ux0) * in > 0.05f) *ux = ux0 - (*ux - ux0);      // 네트 앞에서는 동료의 뒤로 돌아간다
+    if ((st->pos.x + *ux * step) * in > -0.6f && *ux * in > 0) *ux = 0;                  // 돌아가다 네트에 들어가지 않게
+#endif
+}
 // 서 있는 사람: 공을 든 서버가 자기 쪽으로 걸어오면 길을 한 걸음 내준다 (지나가면 제자리로 돌아온다)
 static bool __attribute__((noinline)) give_way(int t, int pi, V3 *target) {
     const PState *sv = &ps[t][R.server], *st = &ps[t][pi];
@@ -1588,6 +1602,7 @@ HOT static void update_players(float dt) {
             } else {
                 float ux = dx / dist, uz = dz / dist;
                 if (walk_in && dist > 0.25f) avoid_dir(t, pi, dist, &ux, &uz);
+                else if (phase == PH_PLAY && st->run) dodge_dir(t, pi, dist, step, &ux, &uz);
                 st->pos.x += ux * step; st->pos.z += uz * step;
             }
             // 같은 팀 선수끼리 화면에서 겹치면 밀어낸다. 카메라가 옆에서 보므로 앞뒤(z)로 1.8m 떨어져도 그림은 겹친다:
@@ -2221,6 +2236,7 @@ static const struct { uint8_t pat; uint32_t out, out2, court, mid, edge, ad[3], 
     [VENUE_PN2]   = {CP_OLD | CP_EDGE, 0x6a5f86, 0, 0x9c98c4, 0x9c98c4, 0xd890b0, {0x4a4060, 0x4a4060, 0x5a4e74}, 0xd8c0dc, {108, 98, 112}},
     [VENUE_HBU]   = {CP_ZONE | CP_PLANK, 0x4a94c0, 0, 0xd8a868, 0xecca7c, 0, {0x2a5a8c, 0x33689c, 0x2a5a8c}, 0xf2d23c, {108, 116, 120}},
     [VENUE_FINAL] = {CP_ZONE | CP_EDGE, 0x1c2036, 0, 0xc84c2a, 0xe0683c, 0xd8a83c, {0x3a2c10, 0x4a3814, 0x3a2c10}, 0xf0c860, {112, 98, 82}},
+    [VENUE_PAS]   = {CP_PLANK | CP_EDGE, 0x5c3a28, 0, 0xe2bd86, 0xe2bd86, 0xd63a2f, {0x1f3a6e, 0x274682, 0x1f3a6e}, 0xfff0d8, {116, 104, 92}},   // 온천장: 편백 마루, 남색 포렴
 };
 float view_crowd_level(void) {
     if (stage_on) return 0;
@@ -2797,7 +2813,7 @@ static void draw_player(int t, int pi) {
             }
             st->turn += (want - st->turn) * 0.16f;
         }
-        R3Actor a = {t * 12 + pi, c, now - 10, d->skin, {jc[0], jc[1], jc[2]}, {d->hair_rgb[0], d->hair_rgb[1], d->hair_rgb[2]}, (float)(d->hair_style % HAIR_STYLES), (replay_on ? replay_frames[(replay_first + replay_index) % REPLAY_N].players[t][pi].turn : st->turn) + (rc.on ? flip ? -rc.yaw : rc.yaw : 0), flip ? -(float)d->num : (float)d->num, rc.on ? (rc.deg - CAM_DEG) * 0.01745329f : 0, (float)(r3_kit(M.teams[t].short_name) + (d->pos == POS_L ? 8 : 0)), (float)face_of(c, now - 10), rc.on && t == replay_team && pi == replay_player ? replay_pass + 1 : 0};
+        R3Actor a = {t * 12 + pi, c, now - 10, d->skin, {jc[0], jc[1], jc[2]}, {d->hair_rgb[0], d->hair_rgb[1], d->hair_rgb[2]}, (float)(d->hair_style % HAIR_STYLES), (replay_on ? replay_frames[(replay_first + replay_index) % REPLAY_N].players[t][pi].turn : st->turn) + (rc.on ? flip ? -rc.yaw : rc.yaw : 0), flip ? -(float)d->num : (float)d->num, rc.on ? (rc.deg - CAM_DEG) * 0.01745329f : 0, (float)(r3_kit(M.teams[t].short_name) + ((d->pos == POS_L) != M.teams[t].away ? 8 : 0)), (float)face_of(c, now - 10), rc.on && t == replay_team && pi == replay_player ? replay_pass + 1 : 0};
 #ifndef SPIKE_HOST
         r3_live_expr((int)a.id, face_of(c, a.t));
         r3_live_near(!(c >= M3_WALK && c <= M3_HUDDLE));

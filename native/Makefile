@@ -51,6 +51,17 @@ contact:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w $(X) -arch arm64 -o /tmp/spike_contact $(filter-out gdext.c,$(SRC)) contact_test.c -lm && /tmp/spike_contact
 .PHONY: contact
 
+# 랠리 중 같은 팀 선수끼리 몸을 뚫고 지나가는지 (블로커 포함): make -C native pass
+PASS_O := $(patsubst %.c,/tmp/spike_pass_o/%.o,$(notdir $(filter-out gdext.c $(NDS)/view.c,$(SRC))))
+/tmp/spike_pass_o/%.o: %.c $(wildcard $(NDS)/*.h) host.h shim/nds.h
+	@mkdir -p $(dir $@)
+	@cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -arch arm64 -c -o $@ $<
+vpath %.c $(NDS)
+pass: $(PASS_O)
+	@cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -arch arm64 -o /tmp/spike_pass $(PASS_O) pass_test.c -lm
+	@for s in 777 5 42 9; do /tmp/spike_pass 30000 $$s & done; wait
+.PHONY: pass
+
 # 시뮬레이션 통계 (엔진만, 화면 없음): make -C native stats [N=300]
 N ?= 300
 stats:

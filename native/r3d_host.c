@@ -7,6 +7,7 @@
 #include "r3d.h"
 #include "sprite_data.h"
 #include "live3d_data.h"
+const uint8_t *r3_kit_rgb(int kit, bool libero) { return L3_KIT[kit].c[libero][0]; }
 int r3_kit(const char *sn) { for (int i = 0; i < L3_KITS; i++) if (!strncmp(sn, L3_KIT[i].sn, 3)) return i; return 0; }
 
 int r3_scale = 3;
