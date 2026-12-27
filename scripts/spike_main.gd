@@ -4,7 +4,9 @@ extends Node2D
 ## 게임 내용을 고치려면 nds/source 를 고치고 `make -C native` (NDS 롬과 PC 판이 같이 바뀐다).
 ##
 ## 조작: 방향키 · Z=A · X=B · S=X · A=Y · Q=L · W=R · Enter=START · Shift=SELECT · 아래 화면 클릭=터치
-## 실행 인자: --scale=3 (위 화면 해상도 배수 1~4) --seed=123 --soft (예전 소프트웨어 그리기) --flat (선수를 NDS 판과 같은 그림으로)
+## 타이틀의 "가로 화면/세로 화면" 단추나 V 키로 배치를 바꾼다 (PC 는 창 모양만 바꿔도 따라간다). 가로 경기는 중계만 보이고 화면을 누르거나 Tab 이면 감독 화면이 나온다
+## 시험용 인자: --turn=1200,1500 (그 프레임에 돌리기) --tap=0.9:0.95@1300,… (창에서 그 비율 자리를 누르기) --size=1600x720 (가로 창 크기)
+## 실행 인자: --land --port (저장된 배치 대신) --scale=3 (위 화면 해상도 배수 1~4) --seed=123 --soft (예전 소프트웨어 그리기) --flat (선수를 NDS 판과 같은 그림으로)
 ## 선수는 실시간 3D 모델 (scripts/players3d.gd, 2026-12-20 사용자 결정)
 ##
 ## 위 화면 그리기 (2026-11-30 맥 최적화): C 본체가 소프트웨어로 칠하던 3D(프레임 시간의 85%)를 GPU 로 옮겼다.
@@ -67,6 +69,22 @@ var actors: SubViewport
 var cut
 var sound
 var net
+var land := false        # 가로 모드 (scripts/mobile_layout.gd)
+var state := 0           # core.frame 이 돌려준 값
+var hud_w := 256
+var pad_open := false    # 가로 경기에서 감독 화면을 꺼냈나
+var over_t := 0.0        # 경기가 끝난 지 몇 초: 결과를 먼저 보여 주고 메뉴를 꺼낸다
+var pad_t := 0.0         # 나온 정도 0~1
+var pad_close := false
+var press := 0           # 누르고 있는 손가락: 0 없음 1 감독 화면 2 바깥 (떼기 전까지 감독 화면으로 넘기지 않는다)
+var tab_prev := false
+var v_prev := false
+var test_turns: Array[int] = []
+var test_taps := {}
+var test_at := Vector2(-1, -1)
+var land_size := Vector2(1280, 720)
+var size_hold := 0       # 창 크기를 코드가 바꾼 직후에는 창 모양으로 배치를 고르지 않는다
+const LAYOUT_FILE := "user://screen.cfg"
 var shots := {}   # 시험용 --shot=파일@프레임,…  (그 프레임의 창을 PNG 로 저장, 마지막 것을 찍으면 끝낸다)
 
 const TOP_SHADER := """
@@ -142,9 +160,22 @@ void fragment() {
 func _ready() -> void:
 	get_window().title = "스파이크 매니저"   # 앱 파일 이름은 영문(한글이면 맥 서명이 깨진다), 창 제목만 한글
 	var seed_val := randi()
+	var forced := 0      # --land 1, --port 2
 	for a in OS.get_cmdline_user_args():
 		if a == "--mobile-layout":
 			mobile = true
+		elif a.begins_with("--size="):
+			land_size = Vector2(float(a.split("=")[1].split("x")[0]), float(a.split("x")[1]))
+		elif a.begins_with("--tap="):
+			for t in a.split("=")[1].split(","):
+				test_taps[int(t.split("@")[1])] = Vector2(float(t.split(":")[0]), float(t.split("@")[0].split(":")[1]))
+		elif a.begins_with("--turn="):
+			for t in a.split("=")[1].split(","):
+				test_turns.append(int(t))
+		elif a == "--land":
+			forced = 1
+		elif a == "--port":
+			forced = 2
 		elif a.begins_with("--scale="):
 			scale_k = int(a.split("=")[1])
 		elif a.begins_with("--seed="):
@@ -159,16 +190,10 @@ func _ready() -> void:
 		elif a == "--prof":
 			prof = true
 		elif a.begins_with("--keys="):
-			var names := {"A": NDS_A, "B": NDS_B, "X": NDS_X, "START": NDS_START, "DOWN": NDS_DOWN, "UP": NDS_UP, "LEFT": NDS_LEFT, "RIGHT": NDS_RIGHT, "L": NDS_L, "Y": NDS_Y, "LY": NDS_L | NDS_Y, "LX": NDS_L | NDS_X}
+			var names := {"A": NDS_A, "B": NDS_B, "X": NDS_X, "START": NDS_START, "DOWN": NDS_DOWN, "UP": NDS_UP, "SELECT": NDS_SELECT, "LEFT": NDS_LEFT, "RIGHT": NDS_RIGHT, "L": NDS_L, "Y": NDS_Y, "LY": NDS_L | NDS_Y, "LX": NDS_L | NDS_X}
 			for kv in a.split("=")[1].split(","):
 				var p := kv.split("@")
 				test_keys[int(p[1])] = names.get(p[0], 0)
-	if mobile:
-		get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
-		if OS.get_name() == "Android":
-			DisplayServer.screen_set_orientation(DisplayServer.SCREEN_PORTRAIT)
-		_update_mobile_layout()
-		get_viewport().size_changed.connect(_update_mobile_layout)
 	core = ClassDB.instantiate("SpikeCore")
 	if core == null:
 		push_error("SpikeCore 를 못 불러왔다: make -C native 로 bin/libspike.dylib 를 만들어야 한다")
@@ -177,6 +202,7 @@ func _ready() -> void:
 		var save_bytes := ProjectSettings.globalize_path("user://save.dat").to_utf8_buffer()
 		save_bytes.append(0)
 		core.save_path(save_bytes)
+	land = gpu and (forced == 1 or (forced == 0 and _saved_land()))
 	if gpu:
 		core.init(1, seed_val)   # 소프트웨어 그림판은 쓰지 않으니 가장 작게
 		core.gpu(1)
@@ -190,6 +216,8 @@ func _ready() -> void:
 	net = preload("res://scripts/net.gd").new()
 	net.setup(core)
 	add_child(net)
+	get_viewport().size_changed.connect(_window_changed)
+	_apply_layout()
 	_step(0)
 	if gpu:
 		_update_gpu()
@@ -202,7 +230,7 @@ func _ready() -> void:
 func _setup_gpu() -> void:
 	mesh_buf.resize(3 * 8 + 8192 * 3 * 32)
 	tex_buf.resize(2 * 512 * 256 + 64 * 32 * 4)
-	layer_buf.resize(2 * 256 * 192 * 4 + 16)
+	layer_buf.resize((256 + 456) * 192 * 4 + 20)
 	if not flat:
 		actors = preload("res://scripts/players3d.gd").new()
 		add_child(actors)   # 위 화면보다 먼저 그려지게 먼저 붙인다
@@ -225,6 +253,7 @@ func _setup_gpu() -> void:
 	add_child(top_vp)
 	var world := Node2D.new()
 	world.scale = Vector2(scale_k, scale_k)
+	world.name = "World"
 	top_vp.add_child(world)
 	back_rect = ColorRect.new()
 	back_rect.size = Vector2(256, 192)
@@ -278,13 +307,29 @@ func _update_gpu(dt: float = 1.0 / 60.0) -> void:
 	core.read_layers(layer_buf)
 	var L := 256 * 192 * 4
 	crowd_tex.update(Image.create_from_data(256, 192, false, Image.FORMAT_RGBA8, layer_buf.slice(0, L)))
-	hud_tex.update(Image.create_from_data(256, 192, false, Image.FORMAT_RGBA8, layer_buf.slice(L, 2 * L)))
-	back_rect.color = Color8(layer_buf[2 * L], layer_buf[2 * L + 1], layer_buf[2 * L + 2])
-	var cz := layer_buf.decode_float(2 * L + 4)
-	var cx := layer_buf.decode_float(2 * L + 8)
-	var cy := layer_buf.decode_float(2 * L + 12)
+	var hw := layer_buf.decode_s32(L + 16)
+	var hud_img := Image.create_from_data(hw, 192, false, Image.FORMAT_RGBA8, layer_buf.slice(L + 20, L + 20 + hw * 192 * 4))
+	if hw == hud_w:
+		hud_tex.update(hud_img)
+	else:
+		hud_tex.set_image(hud_img)
+		hud_w = hw
+		# 관중석 그림은 256 폭이라 넓은 중계에서는 양옆을 거울처럼 이어 붙인다
+		crowd_spr.region_enabled = hw > 256
+		crowd_spr.region_rect = Rect2(-256, 0, 768, 192)
+		crowd_spr.texture_repeat = CanvasItem.TEXTURE_REPEAT_MIRROR if hw > 256 else CanvasItem.TEXTURE_REPEAT_DISABLED
+	# 감독 화면이 나와 있으면 중계를 왼쪽으로 밀어, 남은 자리 한가운데서 경기가 보이게 한다 (점수판은 제자리)
+	var push := 0.0
+	if land and hw > 256:
+		push = roundf((mobile_layout.court.end.x - mobile_layout.bottom.position.x) / mobile_layout.court.size.x * hw * 0.5)
+	(mesh_inst.get_parent() as Node2D).position.x = ((mobile_layout.wide - 256) * 0.5 - push) * scale_k
+	hud_spr.position.x = (256 - hw) / 2.0 + push
+	back_rect.color = Color8(layer_buf[L], layer_buf[L + 1], layer_buf[L + 2])
+	var cz := layer_buf.decode_float(L + 4)
+	var cx := layer_buf.decode_float(L + 8)
+	var cy := layer_buf.decode_float(L + 12)
 	crowd_spr.scale = Vector2(cz, cz)            # 관중석 텍셀 (x, y) 는 화면 (x - cx)·cz 에
-	crowd_spr.position = Vector2(-cx * cz, -cy * cz)
+	crowd_spr.position = Vector2((-cx - (256.0 if hw > 256 else 0.0)) * cz, -cy * cz)
 	# 3D 삼각형 목록
 	var nbytes: int = core.read_mesh(mesh_buf)
 	amesh.clear_surfaces()
@@ -305,14 +350,132 @@ func _step(down: int, el: int = 1) -> void:
 	var touching := false
 	var tp := Vector2i(-1, -1)
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-		var m := get_local_mouse_position()
-		if mobile:
-			tp = mobile_layout.touch(m)
-			touching = tp.x >= 0
-		elif Rect2(Vector2(0, SCREEN.y), SCREEN).has_point(m):
+		var m := get_local_mouse_position() if test_taps.is_empty() else test_at
+		if land and _wide():
+			if press == 0:
+				press = 1 if pad_t > 0.95 and mobile_layout.bottom.has_point(m) else 2
+				if press == 2 and pad_t == 0.0 and mobile_layout.turn.has_point(m):
+					_turn()
+				elif press == 2:
+					_toggle_pad()
+			if press == 1:
+				tp = mobile_layout.touch(m)
+				touching = tp.x >= 0
+		elif mobile or land:
+			if press == 0:
+				press = 1
+				if not land and _turn_shown() and mobile_layout.turn.has_point(m):
+					press = 2
+					_turn()
+			if press == 1:
+				tp = mobile_layout.touch(m)
+				touching = tp.x >= 0
+		elif press == 0 and _turn_shown() and mobile_layout.turn.has_point(m):
+			press = 2
+			_turn()
+		elif press != 2 and Rect2(Vector2(0, SCREEN.y), SCREEN).has_point(m):
+			press = 1
 			touching = true
 			tp = Vector2i(int(m.x * 256.0 / SCREEN.x), int((m.y - SCREEN.y) * 192.0 / SCREEN.y))
-	in_match = (core.frame(down, held, tp.x, tp.y, (1 if touching else 0) | (el << 1)) & 1) != 0
+	else:
+		press = 0
+	if pad_close:      # 바깥을 눌러 닫을 때 열려 있던 작전판도 같이 닫는다
+		down |= NDS_B
+		pad_close = false
+	state = core.frame(down, held, tp.x, tp.y, (1 if touching else 0) | (el << 1))
+	in_match = (state & 1) != 0
+	if state & 32:
+		_turn()
+	if land:
+		_slide_pad(el / 60.0)
+
+
+func _turn_shown() -> bool:
+	return gpu and in_match and not (state & 16)
+
+
+## 가로에서 중계를 화면 가득 보여 주는 때
+func _wide() -> bool:
+	return in_match
+
+
+## 감독 화면을 꺼내거나 넣는다. 지시 카드처럼 꼭 골라야 할 때는 넣지 않는다
+func _toggle_pad() -> void:
+	if state & 4 or state & 16 or over_t > 2.5:
+		return
+	if pad_open or state & 8:
+		pad_open = false
+		pad_close = (state & 8) != 0
+	else:
+		pad_open = true
+
+
+func _slide_pad(dt: float) -> void:
+	if not _wide():
+		pad_open = false
+		pad_t = 0.0
+		mobile_layout.side_by_side()
+		return
+	over_t = over_t + dt if state & 64 else 0.0
+	var on := (pad_open or over_t > 2.5 or (state & 12) != 0) and not (state & 16)
+	pad_t = move_toward(pad_t, 1.0 if on else 0.0, dt / 0.18)
+	mobile_layout.slide(1.0 - pow(1.0 - pad_t, 3.0))
+
+
+func _saved_land() -> bool:
+	if OS.get_name() == "iOS" or not shots.is_empty():
+		return false
+	var c := ConfigFile.new()
+	c.load(LAYOUT_FILE)
+	return c.get_value("screen", "land", not mobile)      # 처음에는 PC 는 가로, 휴대폰은 세로
+
+
+func _turn() -> void:
+	if not gpu:
+		return
+	_set_land(not land)
+	_apply_layout()
+
+
+func _set_land(on: bool) -> void:
+	land = on
+	if not shots.is_empty():
+		return
+	var c := ConfigFile.new()
+	c.set_value("screen", "land", land)
+	c.save(LAYOUT_FILE)
+	press = 2      # 단추를 누른 손가락이 바뀐 화면을 또 누르지 않게
+
+
+## PC: 창을 길쭉하게 줄이면 세로, 넓히면 가로
+func _window_changed() -> void:
+	var s := get_window().size
+	if not mobile and gpu and size_hold == 0 and s.x > 0 and (s.x > s.y * 1.15) != land:
+		_set_land(s.x > s.y * 1.15)
+		_scale_mode()
+	_update_mobile_layout()
+
+
+func _scale_mode() -> void:
+	var w := get_window()
+	w.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND if land or mobile else Window.CONTENT_SCALE_ASPECT_KEEP
+	w.content_scale_size = Vector2i(1024, 576) if land else Vector2i(512, 768)
+
+
+func _apply_layout() -> void:
+	var w := get_window()
+	size_hold = 30
+	_scale_mode()
+	if OS.get_name() == "Android":
+		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE if land else DisplayServer.SCREEN_PORTRAIT)
+	elif w.mode == Window.MODE_WINDOWED and DisplayServer.get_name() != "headless":
+		var use := DisplayServer.screen_get_usable_rect(w.current_screen)
+		var dot := maxf(1.0, DisplayServer.screen_get_scale(w.current_screen)) if OS.get_name() == "macOS" else 1.0
+		var want := (land_size if land else Vector2(512, 768)) * (dot if land else 1.0)
+		want *= minf(1.0, minf(use.size.x * 0.95 / want.x, use.size.y * 0.92 / want.y))
+		w.size = Vector2i(want)
+		w.position = use.position + (use.size - Vector2i(want)) / 2
+	_update_mobile_layout()
 
 
 func _process(delta: float) -> void:
@@ -326,6 +489,24 @@ func _process(delta: float) -> void:
 	for k in KEYMAP:
 		if Input.is_physical_key_pressed(k):
 			held |= KEYMAP[k]
+	for f in test_taps:
+		if frame_no == f or frame_no == f + 6:
+			var ev := InputEventMouseButton.new()
+			ev.button_index = MOUSE_BUTTON_LEFT
+			ev.pressed = frame_no == f
+			ev.position = Vector2(get_window().size) * test_taps[f]
+			ev.global_position = ev.position
+			Input.parse_input_event(ev)
+			test_at = get_viewport_rect().size * test_taps[f]
+	var tab := Input.is_physical_key_pressed(KEY_TAB)
+	if tab and not tab_prev and land and _wide():
+		_toggle_pad()
+	tab_prev = tab
+	var v := Input.is_physical_key_pressed(KEY_V)
+	if (v and not v_prev) or frame_no in test_turns:
+		_turn()
+	v_prev = v
+	size_hold = maxi(size_hold - 1, 0)
 	# NDS 처럼 1/60초 단위로 진행 (창 주사율이 달라도 게임 속도는 같다)
 	acc = minf(acc + delta, 4.0 / 60.0)
 	# 밀린 프레임은 한 번에 진행하고 한 번만 그린다 (예전엔 최대 4번 따로 진행하며 매번 다시 그려 한 번 밀리면 더 밀렸다)
@@ -367,13 +548,87 @@ func _exit_tree() -> void:
 
 
 func _draw() -> void:
+	if land and gpu and top_vp and bot_tex:
+		_draw_land()
+		return
 	if gpu and top_vp:
 		draw_texture_rect(top_vp.get_texture(), mobile_layout.top if mobile else Rect2(Vector2.ZERO, SCREEN), false)
 	elif top_tex:
 		draw_texture_rect(top_tex, mobile_layout.top if mobile else Rect2(Vector2.ZERO, SCREEN), false)
 	if bot_tex:
 		draw_texture_rect(bot_tex, mobile_layout.bottom if mobile else Rect2(Vector2(0, SCREEN.y), SCREEN), false)
+	if _turn_shown():
+		_draw_turn()
 
+
+
+const NAVY := Color(0.043, 0.063, 0.133)
+
+
+## 가로: 중계(또는 나란한 두 장) 위에 감독 화면과 단추
+func _draw_land() -> void:
+	var tex := top_vp.get_texture()
+	var k := float(scale_k)
+	var mid := Rect2((mobile_layout.wide - 256) * 0.5 * k, 0, 256 * k, 192 * k)      # 256 폭으로 그린 가운데
+	var court: Rect2 = mobile_layout.court
+	if not _wide():
+		draw_rect(get_viewport_rect(), NAVY)      # 글이 많은 화면이라 뒤에는 아무것도 깔지 않는다
+		draw_texture_rect_region(tex, mobile_layout.top, mid)
+		draw_texture_rect(bot_tex, mobile_layout.bottom, false)
+		return
+	if state & 16 or hud_w == 256:      # 컷신은 원래 비율로
+		_backdrop(tex, mid)
+		var size := Vector2(256, 192) * (court.size.y / 192.0)
+		draw_texture_rect_region(tex, Rect2(court.position + Vector2((court.size.x - size.x) * 0.5, 0), size), mid)
+		return
+	draw_texture_rect(tex, court, false)
+	var pad: Rect2 = mobile_layout.bottom
+	if pad_t > 0.0:
+		draw_rect(court, Color(NAVY, 0.35 * pad_t))      # 고르는 동안 코트는 한 걸음 물러난다
+		draw_rect(Rect2(pad.position - Vector2(2, 2), pad.size + Vector2(2, 2)), Color.WHITE)
+		draw_texture_rect(bot_tex, pad, false)
+		if not (state & 4) and over_t <= 2.5:      # 꼭 골라야 할 때는 닫을 수 없다
+			var c: Rect2 = mobile_layout.close
+			_plate(c)
+			for d in [Vector2(1, 1), Vector2(1, -1)]:
+				draw_line(c.get_center() - d * c.size * 0.16, c.get_center() + d * c.size * 0.16, Color.WHITE, c.size.x * 0.07, true)
+		return
+	var tw := state >> 8      # 숨어 있어도 알림 글은 보여 준다 (아래 화면의 그 상자만 떼어 온다)
+	if tw > 0:
+		var u := court.size.y / 192.0
+		draw_texture_rect_region(bot_tex, Rect2(court.position + Vector2(court.size.x * 0.5 - tw * 0.5 * u, 26 * u), Vector2(tw, 14) * u), Rect2(128 - tw / 2, 150, tw, 14))
+	var b: Rect2 = mobile_layout.button
+	var ink := _plate(b)
+	for i in 3:
+		draw_rect(Rect2(b.position + b.size * Vector2(0.27, 0.29 + 0.175 * i), b.size * Vector2(0.46, 0.07)), ink)
+	_draw_turn()
+
+
+## 남는 자리: 검게 비우지 않고 지금 그림을 크게, 아주 어둡게 깐다
+func _backdrop(tex: Texture2D, src: Rect2) -> void:
+	var a := get_viewport_rect()
+	var s := Rect2(src.position + Vector2(0, src.size.y * 0.2), Vector2(src.size.x, src.size.x * a.size.y / a.size.x))
+	draw_texture_rect_region(tex, a, s, Color(0.2, 0.22, 0.32))
+
+
+## 단추 판: 점수판과 같은 사선. 평소에는 흐리고 마우스를 올리면 또렷해진다. 그 위에 그릴 색을 돌려준다
+func _plate(r: Rect2) -> Color:
+	var on := not mobile and r.has_point(get_local_mouse_position())
+	var e := r.size.x * 0.14
+	draw_colored_polygon(PackedVector2Array([r.position + Vector2(e, 0), Vector2(r.end.x, r.position.y), r.end - Vector2(e, 0), Vector2(r.position.x, r.end.y)]), Color(0.17, 0.2, 0.38, 0.95) if on else Color(NAVY, 0.7))
+	return Color(1, 1, 1, 1.0 if on else 0.8)
+
+
+## 돌리기 단추: 누르면 될 모양을 그린다 (세로는 위아래 두 장, 가로는 넓은 한 장)
+func _draw_turn() -> void:
+	var t: Rect2 = mobile_layout.turn
+	var ink := _plate(t)
+	var w := t.size.x * 0.055
+	if land:
+		draw_rect(Rect2(t.position + t.size * Vector2(0.34, 0.2), t.size * Vector2(0.32, 0.6)), ink, false, w)
+		draw_line(t.position + t.size * Vector2(0.34, 0.5), t.position + t.size * Vector2(0.66, 0.5), ink, w)
+	else:
+		draw_rect(Rect2(t.position + t.size * Vector2(0.2, 0.31), t.size * Vector2(0.6, 0.38)), ink, false, w)
 
 
 func _update_mobile_layout() -> void:
@@ -384,5 +639,14 @@ func _update_mobile_layout() -> void:
 		if safe.size.x > 0 and safe.size.y > 0 and window_size.x > 0 and window_size.y > 0:
 			var ratio := area.size / window_size
 			area = Rect2(Vector2(safe.position) * ratio, Vector2(safe.size) * ratio).intersection(area)
-	mobile_layout.update(area)
+	if not mobile and not land:
+		area = Rect2(0, 0, 512, 768)
+	mobile_layout.update(area, land)
+	core.wide(mobile_layout.wide, 1 if land else 0)
+	if top_vp:
+		top_vp.size = Vector2i(mobile_layout.wide * scale_k, 192 * scale_k)
+		var pad: float = (mobile_layout.wide - 256) * 0.5
+		top_vp.get_node("World").position.x = pad * scale_k
+		back_rect.position.x = -pad
+		back_rect.size.x = mobile_layout.wide * 2      # 왼쪽으로 밀릴 때도 비지 않게
 	queue_redraw()

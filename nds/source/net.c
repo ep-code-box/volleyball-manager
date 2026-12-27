@@ -304,12 +304,16 @@ static int n_rally, n_point;
 static int guest_ready;                      // 손님이 다 본 랠리 번호 (-1: 아직)
 static Decision guest_dec; static bool guest_dec_on;
 
-uint32_t net_tag(void) {      // 버전 글자와 표를 함께 섞는다: 엔진에 칸이 늘면 저절로 달라진다
+// 온라인 규격 번호: 게임 버전과 따로 간다 (2026-12-27 사용자 "네트웍 호환성이랑 ui는 별도니깐").
+// 화면·소리·그림만 바뀐 새 버전은 그대로 두어 옛 버전과도 붙는다. 주고받는 약속이나 팀·선수 자료가 바뀌었을 때만 올린다
+// (net-check 가 알려 준다). 값이 "v0.6.0" 인 것은 그 판이 게임 버전 글자를 섞어 썼기 때문: 이미 나간 판과 계속 붙게 이어 쓴다
+#define NET_VERSION "v0.6.0"
+uint32_t net_tag(void) {      // 규격 번호와 표를 함께 섞는다: 엔진에 칸이 늘면 저절로 달라진다
     static const struct { const Fld *f; int n; } ALL[] = {{TAB(PLAYER_F)}, {TAB(COACH_F)}, {TAB(TEAM_F)}, {TAB(ORDER_F)}, {TAB(PLAN_F)}, {TAB(MATCH_F)}, {TAB(MOVE_F)}, {TAB(BEAT_F)}, {TAB(RALLY_F)},
                                                           {TAB(EVENT_F)}, {TAB(CARD_F)}, {TAB(DEC_F)}, {TAB(SHEET_F)}};
     uint32_t h = 2166136261u;
 #define MIX(v) h = (h ^ (uint32_t)(v)) * 16777619u
-    for (const char *s = GAME_VERSION_TEXT; *s; s++) MIX((uint8_t)*s);
+    for (const char *s = NET_VERSION; *s; s++) MIX((uint8_t)*s);
     for (unsigned i = 0; i < sizeof(ALL) / sizeof(ALL[0]); i++) for (int k = 0; k < ALL[i].n; k++) { MIX(ALL[i].f[k].type); MIX(ALL[i].f[k].n); MIX(ALL[i].f[k].lo); MIX(ALL[i].f[k].hi); }
 #undef MIX
     return h & 0x7fffffffu;

@@ -5,6 +5,7 @@
 
 void host_init(int scale, uint32_t seed);   // scale: 위 화면 3D 해상도 배수 (1~4)
 int host_scale(void);
+void host_wide(int w, bool land);           // 가로 모드: 중계 화면 폭 (256~456)
 void host_set_save_path(const char *path);   // Godot의 user:// 절대 경로 (안드로이드)
 // 한 프레임 (1/60초). down: 이번에 눌린 키, held: 누르고 있는 키 (KEY_* 비트), 터치는 아래 화면 좌표
 int host_frame(uint32_t down, uint32_t held, int tx, int ty, bool touching);

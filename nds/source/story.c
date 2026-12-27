@@ -136,6 +136,7 @@ static void result_take(void);
 static void result_open(bool win);
 static void result_next(void);
 
+void story_redraw(void) { dirty = true; }
 bool story_take_dirty(void) {
     bool d = dirty || S.toast_t > 0 || S.fx_t > 0;
     dirty = false;
@@ -842,6 +843,7 @@ static void save_ending(int n) {
 // 타이틀 메뉴는 자리가 고정된 두 줄이다 (2026-12-27 사용자 "처음부터 이어하기 한줄. 대전하기 온라인 한줄.").
 #define TITLE_N 4
 #define TITLE_H 50
+#define TURN_X 186      // 세로·가로 단추 (PC·안드로이드 판만)
 static int title_x(int i) { return i & 1 ? 129 : 8; }
 static int title_y(int i) { return 48 + i / 2 * 56; }
 static int title_w(int i) { return i & 1 ? 119 : 121; }
@@ -1003,6 +1005,9 @@ void story_update(uint32_t down, uint32_t held, int tx, int ty, bool touched, fl
         if (down & KEY_A) pick = S.title_sel;
         if (touched) for (int i = 0; i < TITLE_N; i++) if (title_can(i) && hit(tx, ty, title_x(i), title_y(i), title_w(i), TITLE_H)) pick = S.title_sel = i;
         if (S.title_sel != was) S.title_ask = false;
+#ifdef SPIKE_HOST
+        if ((down & KEY_SELECT) || (touched && hit(tx, ty, TURN_X, 0, 256 - TURN_X, 26))) { plat_turn(); return; }
+#endif
         if (pick < 0) return;
         if (pick == TM_NEW && save_info.ok && !S.title_ask) { S.title_ask = true; return; }
         if (pick == TM_CONT) continue_story();
@@ -2367,6 +2372,10 @@ static void draw_net(Canvas *c) {
 
 static void draw_title_sub(Canvas *c) {
     header(c, "SPIKE MANAGER  ·  여자배구 감독 시뮬레이션");
+#ifdef SPIKE_HOST
+    cv_para(c, TURN_X, 1, 66, 13, 1, C_BTN);
+    cv_text_c(c, &FONT_COND, TURN_X, 66, 1, view_land ? "세로 화면" : "가로 화면", C_WHITE);
+#endif
     char cont[24] = "저장이 없다";
     if (save_info.ok) snprintf(cont, sizeof(cont), "%d화부터", save_info.ep);
     const char *T[4] = {"처음부터", "이어하기", "대전하기", "온라인"};

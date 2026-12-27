@@ -2378,7 +2378,7 @@ HOT static RP rc_point(V3 p, Col c) {
 }
 HOT static void rc_face(const RP *a, const RP *b, const RP *c, const RP *d) {
     if (a->near_ && b->near_ && c->near_ && d->near_) {
-        if ((a->s.x < 0 && b->s.x < 0 && c->s.x < 0 && d->s.x < 0) || (a->s.x > 256 && b->s.x > 256 && c->s.x > 256 && d->s.x > 256) || (a->s.y < 0 && b->s.y < 0 && c->s.y < 0 && d->s.y < 0) || (a->s.y > 192 && b->s.y > 192 && c->s.y > 192 && d->s.y > 192)) return;
+        if ((a->s.x < VX0 && b->s.x < VX0 && c->s.x < VX0 && d->s.x < VX0) || (a->s.x > VX1 && b->s.x > VX1 && c->s.x > VX1 && d->s.x > VX1) || (a->s.y < 0 && b->s.y < 0 && c->s.y < 0 && d->s.y < 0) || (a->s.y > 192 && b->s.y > 192 && c->s.y > 192 && d->s.y > 192)) return;
         r3_quad_g(a->s, b->s, c->s, d->s, a->c, b->c, c->c, d->c); return;
     }
     V3 p[4] = {a->w, b->w, c->w, d->w}; Col k[4] = {a->c, b->c, c->c, d->c}; rc_quad(p, k, 31);
@@ -2399,7 +2399,7 @@ static bool rc_line(V3 a, V3 b, V2 *p, V2 *q) {
     RP s = rc_point(a, (Col){0}), t = rc_point(b, (Col){0});
     if (!s.near_ || !t.near_) return rc_seg(a, b, p, q);
     *p = s.s; *q = t.s;
-    return !((p->x < 0 && q->x < 0) || (p->x > 256 && q->x > 256) || (p->y < 0 && q->y < 0) || (p->y > 192 && q->y > 192));
+    return !((p->x < VX0 && q->x < VX0) || (p->x > VX1 && q->x > VX1) || (p->y < 0 && q->y < 0) || (p->y > 192 && q->y > 192));
 }
 static void quad3(V3 a, V3 b, V3 c, V3 d, Col col, int alpha) {
     if (rc.on && alpha >= 31) { RP p[4] = {rc_point(a, col), rc_point(b, col), rc_point(c, col), rc_point(d, col)}; rc_face(&p[0], &p[1], &p[2], &p[3]); return; }
@@ -2423,7 +2423,7 @@ static Col lit(Col base, float x, float z, float amb) {
 static inline int16_t fx(float v) { int i = (int)(v * R3_FX); return (int16_t)(i > 32000 ? 32000 : i < -32000 ? -32000 : i); }
 // 가로줄 두 개 사이의 칸들: 같은 줄의 점은 y 가 같아서 화면 밖 판정도 칸마다 x 두 개씩만 본다
 HOT static void floor_row(const int16_t *x0, int y0, const int16_t *x1, int y1, int i, Col a, Col b, Col c, Col d) {
-    if ((x0[i + 1] < 0 && x1[i + 1] < 0) || (x0[i] > 256 * R3_FX && x1[i] > 256 * R3_FX)) return;
+    if ((x0[i + 1] < VX0 * R3_FX && x1[i + 1] < VX0 * R3_FX) || (x0[i] > VX1 * R3_FX && x1[i] > VX1 * R3_FX)) return;
     int16_t q[8] = {x0[i], (int16_t)y0, x0[i + 1], (int16_t)y0, x1[i + 1], (int16_t)y1, x1[i], (int16_t)y1};
     r3_quad_gxy(q, a, b, c, d);
 }
@@ -2508,7 +2508,7 @@ HOT static void draw_floor(void) {
         if (!row_out(y0, y1))
             for (int i = 0; i < 20; i++) {   // 한 판 = 3m, 이음매 0.1m (60m 를 600 으로 나눈 자리)
                 int a0 = xa + wa * (i * 30) / 600, a1 = xa + wa * (i * 30 + 29) / 600, b0 = xb + wb * (i * 30) / 600, b1 = xb + wb * (i * 30 + 29) / 600;
-                if ((a1 < 0 && b1 < 0) || (a0 > 256 * R3_FX && b0 > 256 * R3_FX)) continue;
+                if ((a1 < VX0 * R3_FX && b1 < VX0 * R3_FX) || (a0 > VX1 * R3_FX && b0 > VX1 * R3_FX)) continue;
                 int16_t q[8] = {(int16_t)a0, (int16_t)y0, (int16_t)a1, (int16_t)y0, (int16_t)b1, (int16_t)y1, (int16_t)b0, (int16_t)y1};
                 Col c = col_hex(VENUE[venue].ad[ADC[i % 6]]);
                 Col dk = (Col){(uint8_t)(c.r / 2), (uint8_t)(c.g / 2), (uint8_t)(c.b / 2)};
@@ -2540,7 +2540,7 @@ HOT static void draw_floor(void) {
         Col g = col_hex(0x3f8a6a), y = col_hex(0xe8d070);
         for (int e = -1; e <= 1; e += 2) {
             float in = p2(v3(e * 5.8f, 0, 6.3f)).x;
-            if (in < 0 || in > 256) continue;   // 화면 밖 쪽은 재지 않는다
+            if (in < VX0 || in > VX1) continue;   // 화면 밖 쪽은 재지 않는다
             line3(v3(e * 11.5f, 0, 2.7f), v3(e * 5.8f, 0, 2.7f), 0.7f, g, 13);
             line3(v3(e * 11.5f, 0, 6.3f), v3(e * 5.8f, 0, 6.3f), 0.7f, g, 13);
             line3(v3(e * 5.8f, 0, 2.7f), v3(e * 5.8f, 0, 6.3f), 0.7f, g, 13);
@@ -2584,10 +2584,10 @@ static void __attribute__((noinline)) draw_floor_rc(void) {
             if (i > 0) {
                 Col c = col_hex(VENUE[venue].ad[ADC[(i - 1) % 6]]), d = col_mul(c, 0.5f);
                 lo.c = l1.c = d; hi.c = h1.c = c; rc_face(&lo, &l1, &h1, &hi);
-                V2 s = hi.s, t = h1.s; bool on = hi.near_ && h1.near_ ? !((s.x < 0 && t.x < 0) || (s.x > 256 && t.x > 256)) : rc_seg(hi.w, h1.w, &s, &t);
+                V2 s = hi.s, t = h1.s; bool on = hi.near_ && h1.near_ ? !((s.x < VX0 && t.x < VX0) || (s.x > VX1 && t.x > VX1)) : rc_seg(hi.w, h1.w, &s, &t);
                 if (on) {
                     r3_line(s.x, s.y, t.x, t.y, 1, col_hex(VENUE[venue].ad_line), 31);
-                    float ax = clampf(s.x, 0, 256), bx = clampf(t.x, 0, 256), dx = t.x - s.x, m = absf(dx) > 0.5f ? (t.y - s.y) / dx : 0;      // 화면 안에 보이는 부분의 높이만 본다
+                    float ax = clampf(s.x, VX0, VX1), bx = clampf(t.x, VX0, VX1), dx = t.x - s.x, m = absf(dx) > 0.5f ? (t.y - s.y) / dx : 0;      // 화면 안에 보이는 부분의 높이만 본다
                     low = maxf(low, maxf(s.y + (ax - s.x) * m, s.y + (bx - s.x) * m));
                 }
             }
@@ -2621,8 +2621,8 @@ HOT static void draw_shadows(void) {
         for (int pi = 0; pi < MAX_ROSTER; pi++) {
             if (!ps[t][pi].on) continue;
             V3 f = foot_p[t][pi] = proj(v3(ps[t][pi].pos.x, 0, ps[t][pi].pos.z));
-            seen += f.x + 1.6f * f.z > 0 && f.x - 1.6f * f.z < 256;
-            if (rc.on && (f.x < -40 || f.x > 296 || f.y < -20 || f.y > 230 || rc_near(ps[t][pi].pos))) continue;
+            seen += f.x + 1.6f * f.z > VX0 && f.x - 1.6f * f.z < VX1;
+            if (rc.on && (f.x < VX0 - 40 || f.x > VX1 + 40 || f.y < -20 || f.y > 230 || rc_near(ps[t][pi].pos))) continue;
 #if defined(M3D) && defined(SPIKE_HOST)
             if (r3_models) continue;          // PC 판: draw_player 가 선수 모습 그대로의 그림자를 끼운다
 #endif
@@ -3429,19 +3429,19 @@ static void draw_hud(Canvas *c) {
         cv_text(c, &FONT_COND, X + sw + 7, Y + RH + 1, buf, C_BLACK, 0);
     }
     // 중계 표시
-    cv_para(c, 214, 4, 34, 12, 1, C_HUD);
-    cv_circle(c, 223, 10, 2, ((int)(tm_ * 2)) % 2 == 0 ? C_LIVE : C_T0D);
-    cv_text(c, &FONT_COND, 229, 4, "LIVE", C_WHITE, 0);
+    cv_para(c, view_w - 42, 4, 34, 12, 1, C_HUD);
+    cv_circle(c, view_w - 33, 10, 2, ((int)(tm_ * 2)) % 2 == 0 ? C_LIVE : C_T0D);
+    cv_text(c, &FONT_COND, view_w - 27, 4, "LIVE", C_WHITE, 0);
     if (speed > 1) {
         char buf[16];
         snprintf(buf, sizeof(buf), "▶▶ x%d", (int)speed);
-        cv_text_r(c, &FONT_COND, 252, 19, buf, C_GOLD);
+        cv_text_r(c, &FONT_COND, view_w - 4, 19, buf, C_GOLD);
     }
     // 하단 자막: 왼쪽 팀 색 사선 + 어두운 띠, 오른쪽 끝도 같은 각도
     if (caption[0] && caption_t < 2.6f && phase != PH_SETBREAK && phase != PH_END) {
-        const Font *cf = text_w(&FONT_REG, caption) + 22 <= 256 ? &FONT_REG : &FONT_COND;      // 이름이 긴 선수 둘이면 좁은 글꼴로
+        const Font *cf = text_w(&FONT_REG, caption) + 22 <= view_w ? &FONT_REG : &FONT_COND;      // 이름이 긴 선수 둘이면 좁은 글꼴로
         int cw = text_w(cf, caption) + 22;
-        if (cw > 256) cw = 256;
+        if (cw > view_w) cw = view_w;
         int slide = (int)((1 - clampf(caption_t / 0.15f, 0, 1)) * (cw + 8));
         cv_sash(c, -slide, 174, cw, 16, C_HUD, 0);
         uint8_t sc = caption_gold ? C_GOLD : (caption_team == 0 ? C_T0 : (caption_team == 1 ? C_T1 : C_GRAY));
@@ -3449,16 +3449,16 @@ static void draw_hud(Canvas *c) {
         cv_text(c, cf, 18 - slide, cf == &FONT_REG ? 176 : 177, caption, caption_gold ? C_GOLD : C_WHITE, cw - 18);
     }
     // 배너: 화면을 가로지르는 띠, 위아래 흰 코트 선, 양 끝에 두 팀 색
-    if (nbanner > 0) {
+    if (nbanner > 0 && !(view_w > 256 && view_deciding())) {      // 가로에서는 감독 화면이 띠를 덮고, 같은 말이 카드 위에 있다
         bool big = text_w(&FONT_REG, banner[0]) * 2 <= 200;
         int th = big ? 30 : 20, bh = th + (nbanner - 1) * 16 + 8, by = (192 - bh) / 2;
-        cv_rect(c, 0, by, 256, bh, C_HUD);
-        cv_rect(c, 0, by, 256, 1, C_LINE); cv_rect(c, 0, by + bh - 1, 256, 1, C_LINE);
+        cv_rect(c, 0, by, view_w, bh, C_HUD);
+        cv_rect(c, 0, by, view_w, 1, C_LINE); cv_rect(c, 0, by + bh - 1, view_w, 1, C_LINE);
         cv_sash(c, 0, by + 1, 6, bh - 2, C_T0, C_T0D);
-        cv_para(c, 250 - bh / 2, by + 1, 80, bh - 2, 1, C_T1);
-        if (big) cv_text_big(c, &FONT_REG, 128 - text_w(&FONT_REG, banner[0]), by + 4, banner[0], C_WHITE, 0, 2);
-        else cv_text_c(c, &FONT_REG, 0, 256, by + 6, banner[0], C_WHITE);
-        for (int i = 1; i < nbanner; i++) cv_text_c(c, &FONT_COND, 0, 256, by + th + 1 + (i - 1) * 16, banner[i], i == 1 ? C_GOLD : C_DIM);
+        cv_para(c, view_w - 6 - bh / 2, by + 1, 80, bh - 2, 1, C_T1);
+        if (big) cv_text_big(c, &FONT_REG, view_w / 2 - text_w(&FONT_REG, banner[0]), by + 4, banner[0], C_WHITE, 0, 2);
+        else cv_text_c(c, &FONT_REG, 0, view_w, by + 6, banner[0], C_WHITE);
+        for (int i = 1; i < nbanner; i++) cv_text_c(c, &FONT_COND, 0, view_w, by + th + 1 + (i - 1) * 16, banner[i], i == 1 ? C_GOLD : C_DIM);
     }
 }
 
@@ -3565,7 +3565,23 @@ static void rc_shot(V3 at) {
 }
 static void rc_off(void) { rc.on = false; float th = CAM_DEG * 0.01745329f; cos_t = cosf(th); sin_t = sinf(th); vz_ = CAM_Z; vh_ = CAM_H; }
 
+bool view_cutting(void) { return !stage_on && phase == PH_CUT; }
+#ifdef SPIKE_HOST
+int view_w = 256; bool view_land;
+static int wide_w = 256;
+void view_set_wide(int w, bool land) { wide_w = w < 256 ? 256 : w > VIEW_W_MAX ? VIEW_W_MAX : w & ~1; view_land = land; }
+// 스토리 화면과 컷신은 256 폭 그대로, 중계만 넓게
+static void wide_fit(Canvas *hud) {
+    view_w = stage_on || phase == PH_CUT ? 256 : wide_w;
+    if (hud->w == view_w) return;
+    hud->w = view_w; memset(hud->px, 0, (size_t)view_w * 192);
+}
+#endif
+
 void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
+#ifdef SPIKE_HOST
+    wide_fit(hud);
+#endif
     if (stage_on) { stage_draw(hud, crowd, crowd_dirty); return; }
     static PState replay_saved[2][MAX_ROSTER];
     V3 live_ball=ball; float live_ball_angle=ball_ang,live_ball_axis=ball_axis;int live_phase=phase;
@@ -3660,18 +3676,18 @@ void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty) {
         draw_hud(hud); PF(6);
     }
     if(replay_on) {
-        cv_rect(hud,205,3,48,14,C_HUD);
-        cv_text(hud,&FONT_COND,209,3,"리플레이",C_GOLD,0);
+        cv_rect(hud,view_w-51,3,48,14,C_HUD);
+        cv_text(hud,&FONT_COND,view_w-47,3,"리플레이",C_GOLD,0);
         if (rc.bg && replay_pass == 2 && replay_team >= 0) {      // 얼굴 컷: 누가 했나
             static const char *const WHAT[3] = {"득점", "블로킹", "디그"};
             const Player *d = &M.teams[replay_team].roster[replay_player]; char b[48];
             snprintf(b, sizeof(b), "%d  %s  %s", d->num, d->name, replay_kind == BK_BLOCK ? WHAT[1] : replay_kind == BK_DIG ? WHAT[2] : replay_team == after_w ? WHAT[0] : "");
             int cw = text_w(&FONT_REG, b) + 26;
             cv_sash(hud, 0, 172, cw, 18, C_HUD, 0); cv_sash(hud, 0, 172, 6, 18, replay_team ? C_T1 : C_T0, replay_team ? C_T1 : C_T0); cv_text(hud, &FONT_REG, 17, 175, b, C_WHITE, 0);
-        } else cv_text(hud,&FONT_COND,190,176,"A 건너뛰기",C_WHITE,0);
+        } else cv_text(hud,&FONT_COND,view_w-66,view_w>256?156:176,"A 건너뛰기",C_WHITE,0);
     }
     if (replay_wipe > 0 && r3_models) {      // 넘김 띠: 왼쪽에서 들어와 덮고 오른쪽으로 빠진다
-        int t = replay_team > 0 ? 1 : 0, w = 380, x = (int)lerpf(284, -w - 96, replay_wipe / (2 * WIPE_T));
+        int t = replay_team > 0 ? 1 : 0, w = view_w + 124, x = (int)lerpf(view_w + 28, -w - 96, replay_wipe / (2 * WIPE_T));
         cv_para(hud, x, 0, w, 192, 1, C_HUD); cv_para(hud, x + 24, 0, w - 48, 192, 1, t ? C_T1 : C_T0); cv_para(hud, x + 70, 0, w - 140, 192, 1, C_HUD);
     }
     r3_end();

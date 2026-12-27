@@ -910,6 +910,8 @@ void ui_update(uint32_t down, uint32_t held, int tx, int ty, bool touched) {
         }
 }
 
+int ui_state(void) { return (dec_on ? 1 : 0) | (board_on ? 2 : 0) | (view_over() ? 4 : 0) | (toast_t > 0 && !dec_on ? (text_w(&FONT_COND, toast) + 10) << 8 : 0); }
+
 uint32_t ui_dbg[3];
 void ui_draw(Canvas *c) {
     uint32_t t0 = cpuGetTiming();

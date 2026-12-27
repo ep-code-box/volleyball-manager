@@ -20,3 +20,4 @@ void story_update(uint32_t down, uint32_t held, int tx, int ty, bool touched, fl
 void story_draw_top(Canvas *hud);      // 무대 위에 얹는 글자 (제목 카드 등)
 void story_draw_sub(Canvas *c);        // 아래 화면
 bool story_take_dirty(void);
+void story_redraw(void);

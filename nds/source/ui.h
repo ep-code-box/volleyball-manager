@@ -15,3 +15,4 @@ void ui_hide_card(void);
 void ui_update(uint32_t down, uint32_t held, int tx, int ty, bool touched);
 void ui_draw(Canvas *c);
 bool ui_take_dirty(void);
+int ui_state(void);      // 가로 모드가 감독 화면을 꺼낼지 본다: 비트0 꼭 골라야 한다, 비트1 작전판이 열려 있다, 비트2 경기가 끝났다, 비트8~ 알림 글 상자의 폭 (없으면 0)

@@ -16,13 +16,14 @@
 #include "r3d.h"
 #include "view.h"
 #include "story.h"
+#include "ui.h"
 
 uint16_t host_pal_main[256], host_pal_sub[256];
 int host_vcount;
 extern int r3_scale;
 float *r3_host_fb(int *w, int *h);
 
-static uint8_t buf_hud[256 * 192], buf_crowd[256 * 192], buf_sub[256 * 192];
+static uint8_t buf_hud[VIEW_W_MAX * 192], buf_crowd[256 * 192], buf_sub[256 * 192];
 static Canvas hud = {buf_hud, 256, 192}, crowd = {buf_crowd, 256, 192}, sub = {buf_sub, 256, 192};
 static bool touch_used;
 
@@ -105,6 +106,11 @@ void host_init(int scale, uint32_t seed) {
 
 int host_scale(void) { return r3_scale; }
 
+// 가로 모드 (2026-12-27): 중계 폭을 화면 비율에 맞춘다
+static int turn_ask;
+void plat_turn(void) { turn_ask = 1; }
+void host_wide(int w, bool land) { if (land != view_land) story_redraw(); view_set_wide(w, land); }
+
 // el: 이번에 진행할 프레임 수 (1~4). 밀렸을 때 여러 번 따로 그리지 않고 한 번에 진행·한 번만 그린다 (NDS 판과 같은 방식)
 int host_frame_el(uint32_t down, uint32_t held, int tx, int ty, bool touching, int el);
 int host_frame(uint32_t down, uint32_t held, int tx, int ty, bool touching) { return host_frame_el(down, held, tx, ty, touching, 1); }
@@ -120,7 +126,8 @@ int host_frame_el(uint32_t down, uint32_t held, int tx, int ty, bool touching, i
     bool was_match = story_match_mode();
     GameFrame gf = game_frame(&hud, &crowd, &sub, down, held, tx, ty, touched, el);   // 3D 시작·끝은 view.c 가 부른다
     if (gf.in_match != was_match) touch_used = true;
-    return (gf.in_match ? 1 : 0) | (gf.sub_dirty ? 2 : 0);
+    int us = ui_state(), turn = turn_ask; turn_ask = 0;
+    return (gf.in_match ? 1 : 0) | (gf.sub_dirty ? 2 : 0) | (us & 1 ? 4 : 0) | (us & 2 ? 8 : 0) | (gf.in_match && view_cutting() ? 16 : 0) | (turn ? 32 : 0) | (gf.in_match && us & 4 ? 64 : 0) | (us >> 8 << 8);
 }
 
 static inline void c15(uint16_t c, uint8_t *o) {
@@ -172,24 +179,26 @@ void host_bottom(uint8_t *out) {
     for (int i = 0; i < 256 * 192; i++) c15(host_pal_sub[buf_sub[i]], out + i * 4);
 }
 
-// GPU 모드용 위 화면 층 (2026-11-30): 관중석·HUD 를 256x192 RGBA 로(0번 색은 투명), 이어서 배경색 RGBA 4바이트,
-// 카메라 줌·관중석 좌상단(관중석 텍셀 좌표) float 3개. 합성(배경 → 관중석 → 3D → HUD)은 Godot 가 GPU 로 한다
+// GPU 모드용 위 화면 층 (2026-11-30): 관중석 256x192 RGBA(0번 색은 투명), 배경색 RGBA 4바이트,
+// 카메라 줌·관중석 좌상단(관중석 텍셀 좌표) float 3개, HUD 폭 int, HUD 폭x192 RGBA. 합성(배경 → 관중석 → 3D → HUD)은 Godot 가 GPU 로 한다
 int host_layers(uint8_t *out, int cap) {
-    int need = 2 * 256 * 192 * 4 + 4 + 12;
+    int need = 256 * 192 * 4 + 20 + hud.w * 192 * 4;
     if (cap < need) return 0;
-    uint8_t *c = out, *h = out + 256 * 192 * 4;
+    uint8_t *c = out, *b = out + 256 * 192 * 4, *h = b + 20;
     for (int i = 0; i < 256 * 192; i++) {
         uint8_t v = buf_crowd[i];
         if (v) c15(host_pal_main[v], c + i * 4); else memset(c + i * 4, 0, 4);
-        v = buf_hud[i];
+    }
+    for (int i = 0; i < hud.w * 192; i++) {
+        uint8_t v = buf_hud[i];
         if (v) c15(host_pal_main[v], h + i * 4); else memset(h + i * 4, 0, 4);
     }
-    uint8_t *b = out + 2 * 256 * 192 * 4;
     c15(host_pal_main[0], b);
     float cam[3];
     view_cam(&cam[0], &cam[1], &cam[2]);
     if (cam[0] < 1.0f) cam[0] = 1.0f;
     memcpy(b + 4, cam, 12);
+    memcpy(b + 16, &hud.w, 4);
     return need;
 }
 

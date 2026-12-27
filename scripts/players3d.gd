@@ -49,7 +49,8 @@ float number(vec2 uv) {
 }
 vec4 cloth(sampler2D m, vec2 uv) { return textureGrad(m, vec2(uv.x, (kit + clamp(uv.y, 0.003, 0.997)) / KITS_N), dFdx(uv) / vec2(1.0, KITS_N), dFdy(uv) / vec2(1.0, KITS_N)); }
 vec2 tile(vec2 uv) { return (vec2(float(mood %% 3), float(mood / 3)) + clamp(uv, 0.002, 0.998)) / vec2(3.0, 2.0); }
-void vertex() { wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz; }
+BEND_FN
+void vertex() { BEND wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz; }
 void fragment() {
 	vec4 t = texture(tex, UV);
 	if (part == 4 && mood > 0) t = textureGrad(face_eye, tile(UV), dFdx(UV) / vec2(3.0, 2.0), dFdy(UV) / vec2(3.0, 2.0));
@@ -85,11 +86,42 @@ const LINE_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_front;
 uniform float width = 0.004;
-void vertex() { VERTEX += NORMAL * width; }
+BEND_FN
+void vertex() { BEND VERTEX += NORMAL * width; }
 void fragment() { ALBEDO = vec3(0.004, 0.003, 0.005); }
 """
 
+# 경기 선수는 뼈에 맞춰 몸을 구부리는 계산을 셰이더 안에서 한다 (2026-12-27).
+# 엔진의 방식(호환 렌더러의 transform feedback)은 부위마다 그래픽을 멈췄다 가서, 열두 명이면 맥에서 한 장의 80%가 기다림이었다 (15~29장)
+# 뼈 행렬은 그림 한 장에 담는다: 한 줄이 한 사람, 세 칸이 뼈 하나 (행렬의 가로줄 셋). 컷신 선수(cut3d.gd)는 엔진 방식 그대로다
+const BONE_ROWS := 32
+const BEND_FN := """
+uniform sampler2D bones : filter_nearest, repeat_disable;
+uniform int row = -1;
+void bend(vec4 id, vec4 w, inout vec3 v, inout vec3 n) {
+	vec4 a = vec4(0.0), b = vec4(0.0), c = vec4(0.0);
+	for (int i = 0; i < 4; i++) {
+		if (w[i] <= 0.0) continue;
+		int x = int(id[i] + 0.5) * 3;
+		a += texelFetch(bones, ivec2(x, row), 0) * w[i];
+		b += texelFetch(bones, ivec2(x + 1, row), 0) * w[i];
+		c += texelFetch(bones, ivec2(x + 2, row), 0) * w[i];
+	}
+	vec4 p = vec4(v, 1.0);
+	v = vec3(dot(a, p), dot(b, p), dot(c, p));
+	n = normalize(vec3(dot(a.xyz, n), dot(b.xyz, n), dot(c.xyz, n)));
+}
+"""
+const BEND := "bend(CUSTOM0, CUSTOM1, VERTEX, NORMAL);"
+
+class Rig:                   # 머리 모양 하나의 겉면과, 그 겉면이 쓰는 뼈 (모두가 같이 쓴다)
+	var meshes := []         # 셰이더로 구부리는 겉면
+	var bone := PackedInt32Array()
+	var bind: Array[Transform3D] = []
+
 class Body:
+	var rig: Rig
+	var row := -1            # 뼈 그림의 줄 (-1 이면 엔진이 구부린다)
 	var root: Node3D
 	var sk: Skeleton3D
 	var mats := []           # [재질, 부위]
@@ -125,6 +157,12 @@ var line_mat: ShaderMaterial
 var shaders := {}
 var buf := PackedByteArray()
 var tick := 0
+var rigs := {}
+var bone_img: ImageTexture
+var bone_buf := PackedFloat32Array()
+var bone_w := 0
+var bend_shaders := {}
+var bend_line: Shader
 
 
 func setup(px_per_m: float) -> bool:
@@ -176,10 +214,15 @@ func setup(px_per_m: float) -> bool:
 	hero_cam.current = true
 	for k in ["cull_back", "cull_disabled"]:
 		var s := Shader.new()
-		s.code = (SHADER % k).replace("KITS_N", "%.1f" % KITS)
+		var code := (SHADER % k).replace("KITS_N", "%.1f" % KITS)
+		s.code = _bend(code, false)
 		shaders[k] = s
+		bend_shaders[k] = Shader.new()
+		bend_shaders[k].code = _bend(code, true)
 	var ls := Shader.new()
-	ls.code = LINE_SHADER
+	ls.code = _bend(LINE_SHADER, false)
+	bend_line = Shader.new()
+	bend_line.code = _bend(LINE_SHADER, true)
 	line_mat = ShaderMaterial.new()
 	line_mat.shader = ls
 	line_mat.set_shader_parameter("width", LINE)
@@ -243,9 +286,77 @@ func _load_motion(path: String) -> bool:
 	return true
 
 
-func _new_body(style: int) -> Body:
+static func _bend(code: String, on: bool) -> String:
+	return code.replace("BEND_FN", BEND_FN if on else "").replace("BEND ", (BEND + " ") if on else "")
+
+
+## 겉면에서 뼈 번호·무게를 셰이더가 읽는 자리(CUSTOM0·1)로 옮긴 사본. 실제로 쓰는 뼈만 센다
+func _rig(style: int, body: Body) -> Rig:
+	if rigs.has(style):
+		return rigs[style]
+	var r := Rig.new()
+	for m: MeshInstance3D in body.root.find_children("*", "MeshInstance3D", true, false):
+		var slot := {}      # 이 겉면의 뼈 번호 → 뼈 그림의 칸
+		var out := ArrayMesh.new()
+		for i in m.mesh.get_surface_count():
+			var arr := m.mesh.surface_get_arrays(i)
+			var ids: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+			var ws: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+			var per := ids.size() / (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+			var ci := PackedFloat32Array()
+			var cw := PackedFloat32Array()
+			for v in ids.size() / per:
+				for j in 4:
+					var id := ids[v * per + j]
+					var w := ws[v * per + j]
+					if w > 0.0 and not slot.has(id):
+						var sb := m.skin.get_bind_bone(id)
+						if sb < 0:
+							sb = body.sk.find_bone(m.skin.get_bind_name(id))
+						slot[id] = r.bone.size()
+						r.bone.append(sb)
+						r.bind.append(m.skin.get_bind_pose(id))
+					ci.append(slot.get(id, 0))
+					cw.append(w)
+			arr[Mesh.ARRAY_BONES] = null
+			arr[Mesh.ARRAY_WEIGHTS] = null
+			arr[Mesh.ARRAY_CUSTOM0] = ci
+			arr[Mesh.ARRAY_CUSTOM1] = cw
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT))
+			out.surface_set_material(i, m.mesh.surface_get_material(i))
+		r.meshes.append(out)
+	rigs[style] = r
+	if r.bone.size() * 3 > bone_w:      # 뼈가 더 많은 모델이 처음 나오면 그림을 넓힌다
+		bone_w = r.bone.size() * 3
+		bone_buf.resize(bone_w * BONE_ROWS * 4)
+		bone_buf.fill(0.0)
+		var im := Image.create_from_data(bone_w, BONE_ROWS, false, Image.FORMAT_RGBAF, bone_buf.to_byte_array())
+		if bone_img == null:
+			bone_img = ImageTexture.create_from_image(im)
+		else:
+			bone_img.set_image(im)
+	return r
+
+
+## 지금 자세의 뼈 행렬을 그 사람의 줄에 적는다
+func _write_bones(b: Body) -> void:
+	var o := b.row * bone_w * 4
+	for i in b.rig.bone.size():
+		var t := b.sk.get_bone_global_pose(b.rig.bone[i]) * b.rig.bind[i]
+		var x := t.basis.x
+		var y := t.basis.y
+		var z := t.basis.z
+		var p := t.origin
+		bone_buf[o] = x.x; bone_buf[o + 1] = y.x; bone_buf[o + 2] = z.x; bone_buf[o + 3] = p.x
+		bone_buf[o + 4] = x.y; bone_buf[o + 5] = y.y; bone_buf[o + 6] = z.y; bone_buf[o + 7] = p.y
+		bone_buf[o + 8] = x.z; bone_buf[o + 9] = y.z; bone_buf[o + 10] = z.z; bone_buf[o + 11] = p.z
+		o += 12
+
+
+func _new_body(style: int, row := -1) -> Body:
 	var b := Body.new()
 	b.style = style
+	b.row = row
 	b.root = scenes[style].instantiate()
 	add_child(b.root)
 	b.sk = b.root.find_children("*", "Skeleton3D", true, false)[0]
@@ -255,13 +366,30 @@ func _new_body(style: int) -> Body:
 		hips = b.sk.find_bone(&"J_Bip_C_Hips")
 	b.rot.resize(bone_ids.size())
 	b.from_rot.resize(bone_ids.size())
+	var line := line_mat
+	var nth := 0
+	if row >= 0:
+		b.rig = _rig(style, b)
+		line = ShaderMaterial.new()
+		line.shader = bend_line
+		line.set_shader_parameter("width", LINE)
+		line.set_shader_parameter("bones", bone_img)
+		line.set_shader_parameter("row", row)
 	for m: MeshInstance3D in b.root.find_children("*", "MeshInstance3D", true, false):
 		m.extra_cull_margin = 4.0
+		if row >= 0:
+			m.mesh = b.rig.meshes[nth]
+			m.skin = null
+			m.skeleton = NodePath()
+			nth += 1
 		for i in m.mesh.get_surface_count():
 			var src := m.mesh.surface_get_material(i) as BaseMaterial3D
 			var nm := src.resource_name
 			var sm := ShaderMaterial.new()
-			sm.shader = shaders["cull_disabled" if src.cull_mode == BaseMaterial3D.CULL_DISABLED else "cull_back"]
+			sm.shader = (bend_shaders if row >= 0 else shaders)["cull_disabled" if src.cull_mode == BaseMaterial3D.CULL_DISABLED else "cull_back"]
+			if row >= 0:
+				sm.set_shader_parameter("bones", bone_img)
+				sm.set_shader_parameter("row", row)
 			sm.set_shader_parameter("tex", src.albedo_texture)
 			sm.set_shader_parameter("sun", sun)
 			sm.set_shader_parameter("digits", digits)
@@ -272,7 +400,7 @@ func _new_body(style: int) -> Body:
 			var flat := nm.contains("Face_00") or nm.contains("Eye") or nm.contains("FaceMouth")
 			sm.set_shader_parameter("shade", Vector3.ONE if flat else Vector3(0.99, 0.89, 0.87) if part == 1 or part == 5 else Vector3.ONE if part == 3 else Vector3(0.8, 0.8, 0.8))
 			if not (nm.contains("Eye") or nm.contains("FaceMouth") or nm.contains("HairBack")):
-				sm.next_pass = line_mat
+				sm.next_pass = line
 			m.set_surface_override_material(i, sm)
 			b.mats.append([sm, part])
 	return b
@@ -316,7 +444,7 @@ func update_actors(core, dt: float) -> void:
 			b.root.queue_free()
 			b = null
 		if b == null:
-			b = _new_body(style)
+			b = _new_body(style, id)
 			bodies[id] = b
 		_dress(b, clampi(int(a[o + 3]), 0, 2), int(a[o + 14]), Vector3(a[o + 7], a[o + 8], a[o + 9]), int(a[o + 12]), clampi(int(a[o + 15]), 0, 5))
 		var c := int(a[o + 1])
@@ -340,6 +468,7 @@ func update_actors(core, dt: float) -> void:
 			b.rot[k] = q
 			b.sk.set_bone_pose_rotation(bone_ids[k], q)
 		b.sk.set_bone_pose_position(hips, b.pos)
+		_write_bones(b)
 		var cx := (i % 4 - 1.5) * CELL.x
 		var cy := (1.5 - i / 4) * CELL.y - CELL.y * 0.5 + UNDER
 		b.root.basis = Basis(right, a[o + 13]) * Basis(Vector3.UP, a[o + 11])   # 움직이는 쪽으로 돌아서고, 하이라이트 카메라가 높거나 낮으면 그만큼 기울여 보인다
@@ -348,6 +477,8 @@ func update_actors(core, dt: float) -> void:
 		if a[o + 16] > 0.5:
 			star = i
 			hero_cam.look_at_from_position(right * cx + up * (cy - UNDER + CELL.y * 0.5) - look_dir * 30.0, right * cx + up * (cy - UNDER + CELL.y * 0.5), Vector3.UP)
+	if n > 0 and bone_img:
+		bone_img.update(Image.create_from_data(bone_w, BONE_ROWS, false, Image.FORMAT_RGBAF, bone_buf.to_byte_array()))
 	hero.render_target_update_mode = SubViewport.UPDATE_ALWAYS if star >= 0 else SubViewport.UPDATE_DISABLED
 	for id in bodies:
 		if bodies[id].seen != tick:

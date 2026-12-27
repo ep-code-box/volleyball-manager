@@ -29,8 +29,28 @@ static int cover(const char *name, int size, const Fld *f, int nf, const Skip *s
 #define COVER(S, T, ...) do { static const Skip k[] = {__VA_ARGS__}; bad += cover(#S, sizeof(S), TAB(T), k, sizeof(k) / sizeof(k[0])); } while (0)
 static uint32_t rs = 77; static uint32_t rnd(void) { rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; return rs; }
 
+// 온라인 규격 지문. 이 둘이 이미 나간 판과 같아야 서로 붙는다 (게임 버전 번호와는 상관없다)
+#define EXPECT_TAG  0x5568be8eu      // 규격 번호와 표
+#define EXPECT_DATA 0x5b4ac20cu      // 양쪽이 각자 갖고 있는 팀·선수 자료와 번호 약속
+static uint32_t data_print(void) {
+    static uint8_t m[MSG_MAX]; static Team t[OPP_COUNT + 1]; static Match a; uint32_t h = 2166136261u;
+#define H(v) h = (h ^ (uint32_t)(v)) * 16777619u
+#define HS(s) for (const char *q = (s); *q; q++) H((uint8_t)*q)
+    build_story_team(&t[0]); for (int i = 0; i < OPP_COUNT; i++) build_story_opp(&t[i + 1], i);
+    for (int i = 0; i <= OPP_COUNT; i++) {
+        match_init_teams(&a, &t[i], &t[(i + 1) % (OPP_COUNT + 1)], 7);
+        Buf w = {m, 0, MSG_MAX, false}; put_match(&w, &a); for (int k = 0; k < w.n; k++) H(m[k]);
+        HS(t[i].short_name); for (int k = 0; k < MAX_ROSTER; k++) HS(t[i].roster[k].name);
+    }
+    const int n[] = {NET_MAGIC, MS_SKIP, O_COUNT, H_COUNT, SK_COUNT, BK_LAND, MV_DUMP, EV_ORDER, ROUTE_COUNT, CRS_COUNT, OPP_COUNT, MAX_ROSTER, TXT_LEN};
+    for (unsigned i = 0; i < sizeof(n) / sizeof(n[0]); i++) H(n[i]);
+    return h;
+}
+
 int main(void) {
     int bad = 0;
+    printf("온라인 규격 %s, 표 %08x, 자료 %08x\n", NET_VERSION, net_tag(), data_print());
+    if (net_tag() != EXPECT_TAG || data_print() != EXPECT_DATA) { printf("이미 나간 판과 못 붙는다 (기대 %08x, %08x). 일부러 바꾼 것이면 net.c 의 NET_VERSION 을 올리고 여기 두 숫자를 새 값으로 적는다. 아니면 실수다\n", EXPECT_TAG, EXPECT_DATA); return 1; }
     COVER(Player, PLAYER_F, SK(Player, name), SK(Player, tag));
     COVER(Coach, COACH_F, SK(Coach, name));
     COVER(Team, TEAM_F, SK(Team, name), SK(Team, short_name), SK(Team, roster), SK(Team, coach), SK(Team, staff_desc));

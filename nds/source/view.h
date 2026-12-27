@@ -4,6 +4,17 @@
 #include "gfx.h"
 
 extern Match M;
+#ifdef SPIKE_HOST
+#define VIEW_W_MAX 456
+void view_set_wide(int w, bool land);
+extern int view_w;       // 중계 화면 폭. PC·안드로이드 가로 모드에서는 256 보다 넓다 (높이는 언제나 192, 늘어난 만큼 양옆이 더 보인다)
+extern bool view_land;   // 지금 가로 모드인가 (타이틀의 화면 단추 이름)
+void plat_turn(void);    // 세로 ↔ 가로 (Godot 이 바꾼다)
+#else
+#define view_w 256
+#endif
+#define VX0 (-(view_w - 256) / 2)      // 보이는 왼쪽·오른쪽 끝 (화면 가운데는 언제나 128)
+#define VX1 (256 + (view_w - 256) / 2)
 extern int view_me;   // 이 화면의 감독이 맡은 팀 (혼자 할 때와 방을 만든 쪽 0, 온라인 손님 1)
 
 enum { VENUE_ARENA, VENUE_RBT, VENUE_PNK, VENUE_GRN, VENUE_STW, VENUE_HGE, VENUE_PN2, VENUE_HBU, VENUE_FINAL, VENUE_PAS, VENUE_N };   // 경기장: 중립(오픈컵), 팀마다 홈, 결승
@@ -23,6 +34,7 @@ void view_toggle_cut(void);
 const char *view_debug(void);
 void view_init_teams(const Team *a, const Team *b, uint32_t seed);
 bool view_over(void);
+bool view_cutting(void);   // 컷신: 256 폭에 맞춘 그림이라 가로 모드에서도 넓히지 않는다
 
 // 무대: 스토리 장면·허브·훈련 (위 화면에 배경 + 인물을 크게)
 enum { BG_BLACK, BG_GYM, BG_OFFICE, BG_LOCKER, BG_COURT, BG_NIGHT, BG_TITLE, BG_COUNT };
