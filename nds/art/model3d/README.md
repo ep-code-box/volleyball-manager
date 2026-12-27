@@ -10,7 +10,7 @@
 | `player_v16.glb` | **지금 게임에 쓰는 완성 모델** (새 유니폼 상의, 새 초상에 맞춘 눈매·눈썹. 2026-12-22) | `tools/model3d.py build` |
 | `jobs.json` | 동작별 렌더 설정(카메라·선 굵기·장면 수)과 머리·앞머리 짝 | 손으로 고친다 |
 
-자세는 `tools/blender/poses/*.json`, 머리 모양 다섯 가지는 모델이 아니라 `tools/blender/hair.py` 코드다.
+자세는 `tools/blender/poses/*.json`, 머리 모양 열여덟 가지는 모델이 아니라 `tools/blender/hair.py` 코드다.
 
 ## 고치는 차례
 ```
@@ -25,7 +25,17 @@ python3 tools/model3d.py check                 # 저장된 모델과 같은지 �
 python3 tools/model3d.py jobs /작업폴더/hs_bob bob   # 렌더 설정 쓰기 → 설정마다 blender … toon.py -- jk_이름.json
 python3 tools/mk3d.py hs_bob,hs_short,hs_bun,hs_long,hs_braid   # 다섯 벌을 DS 그림으로
 ```
-PC 머리별 모델: `python3 tools/model3d.py jobs /작업폴더` → 머리마다 `hair_export.py -- player_v16.glb 머리 앞머리 /작업폴더/pc_hair/머리.json` → `python3 tools/mk3d_pc.py /작업폴더 --model-only`.
+PC 모델: 몸과 얼굴은 `model_0.bin` 하나, 머리는 겉면만 `hair_0~17.bin` (모양마다 몸을 통째로 두면 한 벌에 4.4MB).
+
+## 머리 모양이나 장비를 바꿀 때
+1. 머리 모양: `tools/blender/hair.py` 의 `STYLES` (순서가 `source/look.h` 의 HAIR_ 번호). 머리마다 `hair_export.py -- player_v16.glb 머리 = /작업폴더/pc_hair/머리.json` (`=` 은 STYLES 에 적힌 앞머리)
+2. `python3 tools/mk3d_pc.py /작업폴더 --model-only` → PC 의 `model_0.bin`·`hair_N.bin`
+3. `python3 tools/ds_headwrap.py` → `ds_head.npz`. DS 머리선·묶은 다발은 `tools/ds_head.py` 의 `LINE_`·`TAIL`·`STYLE`
+4. `HAIRS="새머리" ONLYHAIR=1 zsh tools/cut3d/build.sh` → DS 컷신용 가벼운 머리
+5. 묶기: `mkds3d.py` → `/usr/bin/python3 mkkit_pc.py` → `mkcut3d.py` → `mkhero.py`, 그다음 두 판 빌드
+
+장비 자리는 두 곳에 있다: DS 는 `ds_body.py` 의 `LEGZ`·`ARMZ`(토막)와 `mkds3d.py` 의 `LEGM`·`ARMM`(토막에 입히는 천), PC 는 `scripts/players3d.gd` 의 `LEG`·`ARM`. 누가 하는지는 `source/look.c`.
+DS 는 선수마다 몸 96색 + 머리 32색 색표를 쓰고, 머리 그림은 그 경기에 나오는 모양만 올린다.
 
 ## 규칙
 - 모델을 바꾸면 번호를 올린다 (`player_v17.glb`, `model3d.py` 의 `FINAL`). 예전 완성본은 git 기록에 있으니 폴더에는 지금 것 하나만 둔다

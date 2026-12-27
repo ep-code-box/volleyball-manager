@@ -10,7 +10,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True); scene = bpy.context.scene
 bpy.ops.import_scene.gltf(filepath=glb, bone_heuristic="TEMPERANCE")
 varm = next(o for o in scene.objects if o.type == "ARMATURE"); ms = [o for o in scene.objects if o.type == "MESH" and o.vertex_groups]
 sys.path.insert(0, R + "nds/tools/blender"); import hair
-hair.apply(varm, ms, style, None if bangs == "-" else bangs)
+hair.apply(varm, ms, style, hair.BANGS[style] if bangs == "=" else None if bangs == "-" else bangs)
 varm.data.pose_position = "REST"; bpy.context.view_layer.update()
 # 원래 모델의 삼각형을 모두 모은다: 자리·UV·그림·뼈 무게
 IMG = {}

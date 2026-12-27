@@ -4,6 +4,7 @@
 → assets/player3d/kits.bin      팀 색 (kits.json 순서 = live3d_data.h L3_KIT 순서)
   assets/player3d/kit_top.bin   상의 무늬 일곱 장을 세로로. 빨강 둘째 색, 초록 셋째 색, 파랑 옆판
   assets/player3d/kit_bot.bin   몸 그림에서 반바지 자리. 빨강 띠1, 초록 띠2, 파랑 반바지
+  assets/player3d/gear.bin      보조 장비를 칠할 자리 (다리 높이·팔 거리)
   assets/player3d/face_eye.bin  눈 여섯 표정 (가로 셋, 세로 둘), face_mouth.bin 입 자리만 잘라 여섯"""
 import io, json, struct
 from pathlib import Path
@@ -47,6 +48,19 @@ pant = (D.max(2) < 110) & (near[0] < 5); print('반바지 점', pant.sum(), '몸
 for k in KITS:
     I = shorts(k['pat'], pos.reshape(-1, 3)).reshape(S, S); soft = np.clip((130 - D.max(2)) / 60., 0, 1) * (near[0] < 5); bot.append(np.stack([(I == 1) * 255., (I == 2) * 255., soft * 255], -1))
 save(np.concatenate(bot), 'kit_bot.bin')
+# 보조 장비: 몸 그림의 점마다 다리는 높이(빨강), 팔은 몸 가운데에서 거리(초록)를 적어 두면 셰이더가 그 구간에 천을 칠한다 (players3d.gd LEG·ARM)
+gp = np.zeros((S, S, 3)); gh = np.zeros((S, S), bool)
+for me in g['meshes']:
+    for p in me['primitives']:
+        if 'Body_00_SKIN' not in g['materials'][p['material']]['name']: continue
+        P, T, X = acc(p['attributes']['POSITION']), acc(p['attributes']['TEXCOORD_0']), acc(p['indices']).reshape(-1, 3)
+        for t in X:
+            q = T[t] % 1.0001 * S - .5; w = P[t]; x0, y0 = np.floor(q.min(0)).astype(int); x1, y1 = np.ceil(q.max(0)).astype(int); yy, xx = np.mgrid[max(0, y0):min(S, y1 + 1), max(0, x0):min(S, x1 + 1)]
+            a, b, c = q; e = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+            if abs(e) < 1e-9: continue
+            l1 = ((xx - a[0]) * (c[1] - a[1]) - (yy - a[1]) * (c[0] - a[0])) / e; l2 = ((b[0] - a[0]) * (yy - a[1]) - (b[1] - a[1]) * (xx - a[0])) / e; l0 = 1 - l1 - l2; m = (l0 > -.02) & (l1 > -.02) & (l2 > -.02)
+            gp[yy[m], xx[m]] = l0[m, None] * w[0] + l1[m, None] * w[1] + l2[m, None] * w[2]; gh[yy[m], xx[m]] = True
+ix = distance_transform_edt(~gh, return_distances=False, return_indices=True); gp = gp[ix[0], ix[1]]; save(np.stack([np.where(gp[..., 1] < .95, gp[..., 1], 0), np.where((abs(gp[..., 0]) > .15) & (gp[..., 1] > 1.2), abs(gp[..., 0]), 0), gp[..., 0] * 0], -1).clip(0, 1) * 255, 'gear.bin')
 # 표정
 def trim(im):      # 눈 판 가장자리의 어두운 번짐을 안쪽 색으로 덮는다
     a = np.asarray(im).copy(); ok = distance_transform_edt(np.pad(a[..., 3] > 250, 1))[1:-1, 1:-1] > 6; ix = distance_transform_edt(~ok, return_distances=False, return_indices=True)
@@ -57,4 +71,4 @@ for i, e in enumerate(E):
     mou[r * mh:(r + 1) * mh, c * mw:(c + 1) * mw] = np.asarray(Image.open(F / f'f_{e}.png').convert('RGB').crop((674, 1421, 674 + mw, 1421 + mh)))
 save(eye, 'face_eye.bin'); save(mou, 'face_mouth.bin')
 json.dump([dict(sn=k['sn'], main=k['main'], libero=k['libero'], ink=k['ink'], ink_libero=k['ink_libero']) for k in KITS], open(OUT / 'kits.bin', 'w'))
-for f in ('kits', 'kit_top', 'kit_bot', 'face_eye', 'face_mouth'): print(f, (OUT / f'{f}.bin').stat().st_size // 1024, 'KB')
+for f in ('kits', 'gear', 'kit_top', 'kit_bot', 'face_eye', 'face_mouth'): print(f, (OUT / f'{f}.bin').stat().st_size // 1024, 'KB')

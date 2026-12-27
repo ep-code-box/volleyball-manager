@@ -4,7 +4,7 @@ DS 전용 몸(ds_body.py)·머리(ds_head.py) + 동작(assets/player3d/motion.bi
 → nds/nitrofs_3d/live3d.bin, nds/source/live3d_data.h"""
 import json,struct,io,sys,numpy as np
 from pathlib import Path; from PIL import Image
-R=Path(__file__).resolve().parents[2]; N=R/'nds'; L=N/'art/model3d/low'; KITS=json.load(open(N/'art/kits.json')); EXPR=['focus','shout','grit','oh','smile','sad']; STY=5
+R=Path(__file__).resolve().parents[2]; N=R/'nds'; L=N/'art/model3d/low'; KITS=json.load(open(N/'art/kits.json')); EXPR=['focus','shout','grit','oh','smile','sad']
 # ── 원래 모델: 뼈와 그림
 d=(R/'assets/player3d/model_0.bin').read_bytes(); n=struct.unpack('<I',d[12:16])[0]; G=json.loads(d[20:20+n]); B=d[28+n:]
 def acc(i):
@@ -51,7 +51,7 @@ for lp,a in CL:
         s=(Q[-1]*Q[0]).sum(-1)<0
     hp=ix[FULL[0]]; pm=rest(par[hp]); pos=a[:,1:4]@pm[:3,:3].T+pm[:3,3]; clips.append((len(KEY),nk,lp)); KEY+=[(a[k,0],pos[k],Q[k]) for k in range(nk)]
 # ── 모델
-LODS='lh'      # l 보통(열두 명 모두), h 공을 다루는 선수·앞쪽 선수
+LODS='l'       # 경기에서는 모두 같은 보통 모델 (좋은 모델은 컷신과 하이라이트 주인공에만: mkcut3d.py·mkhero.py)
 # ── 옷 무늬 (scripts/players3d.gd 의 motif·shorts 와 같은 식)
 band=lambda v,a,b:(v>=a)&(v<b)
 def motif(pat,u,v):      # 0 바탕 1 둘째 2 셋째
@@ -91,8 +91,8 @@ def srctri():      # 원본 몸·옷·신발의 삼각형 (굵기를 재는 데�
             if any(k in G['materials'][p['material']]['name'] for k in ('Body_00','CLOTH')): o.append(acc(p['attributes']['POSITION'])[acc(p['indices']).ravel()].reshape(-1,3,3).astype(float))
     return np.concatenate(o)
 import ds_head
-TH=ds_head.SIZE
-_t=[ds_body.paint(k['pat'],motif,shorts) for k in KITS]; BT={l:_t for l in LODS}; HT={l:[[ds_head.paint(s,e,l) for e in EXPR] for s in range(STY)] for l in LODS}
+TH=ds_head.SIZE; STY=len(ds_head.STYLE)
+_t=[ds_body.paint(k['pat'],motif,shorts) for k in KITS]; BT={l:_t for l in LODS}; HT={l:[[ds_head.paint(s,e,l) for e in EXPR] for s in range(ds_head.NTEX)] for l in LODS}      # 머리 그림은 모양 열여덟이 열두 벌을 나눠 쓴다 (ds_head.STYLE)
 _s=srctri(); BODY={k:ds_body.build(_s,k=='h',{b:i for i,b in enumerate(BN)}) for k in LODS}
 MESH=[('body_'+k,BODY[k]) for k in LODS]+[(f'head{q}_{k}',ds_head.build(q,k,{b:i for i,b in enumerate(BN)})) for q in range(STY) for k in LODS]
 def corner(c,size):      # 꼭짓점 하나를 3D 칩에 보낼 정수로: (뼈, 자리, 법선, 그림 자리)
@@ -191,7 +191,7 @@ def write():
     add(b''.join(struct.pack('<2HI',f,k,l) for f,k,l in clips))
     add(b''.join(struct.pack('<h3h',int(round((t if clips_loop(i) else t)*(16384 if clips_loop(i) else 4096))),*[int(round(x*4096)) for x in p])+np.round(q*16384).clip(-32767,32767).astype('<i2').tobytes() for i,(t,p,q) in enumerate(KEY)))
     add(np.round(np.array([RP[i]-(RP[PAR[i]] if PAR[i]>=0 else 0) for i in range(NB)])*4096).astype('<i2').tobytes()+np.round(RP*4096).astype('<i2').tobytes())
-    for i,(_,t) in enumerate(MESH): add(dlist(t,TH[LODS[i&1]] if i>1 else TB_,tail=i<2))
+    for i,(_,t) in enumerate(MESH): add(dlist(t,TH['l'] if i else TB_,tail=i<1))
     add(b''.join(pack8(t) for l in LODS for t in BT[l])); add(b''.join(pack8(t) for l in LODS for q in HT[l] for t in q))
     def front(c,j,ms):      # 카메라를 보는 면과, 그 면들이 차지하는 꼭짓점 (DS 한도 2048·6144)
         M,P=pose(c,KEY[clips[c][0]+j][0]); nf=nv=0; I16=lambda x:(x&65535)-((x&32768)<<1)
@@ -203,13 +203,15 @@ def write():
                     continue
                 for k in range(len(vs)-2): a,b,c_=X[k:k+3]; see=(cr(a,b,c_)>0)!=bool(k&1); nf+=see; nv+=(1 if on else 3) if see else 0; on=see
         return nf,nv
-    big={k:max(range(STY),key=lambda q:len(MESH[2+q*2+k][1]))*2+2+k for k in (0,1)}; STR={m:strips(MESH[m][1],TH[LODS[m&1]] if m>1 else TB_) for m in (0,1,*big.values())}      # 머리는 면이 가장 많은 모양으로 잰다
-    FR=[np.max([front(c,clips[c][1]//2,(k,big[k])) for c in range(0,len(clips),2)],0) for k in (0,1)]
+    big=max(range(STY),key=lambda q:len(MESH[1+q][1]))+1; STR={m:strips(MESH[m][1],TH['l'] if m else TB_) for m in (0,big)}      # 머리는 면이 가장 많은 모양으로 잰다
+    FR=np.max([front(c,clips[c][1]//2,(0,big)) for c in range(0,len(clips),2)],0)
     h=struct.pack('<II',0x3344534C,len(secs))+b''.join(struct.pack('<II',a+8+8*len(secs),b) for a,b in secs); (N/'nitrofs_3d/live3d.bin').write_bytes(h+bytes(blob))
     kc=lambda k:'{'+', '.join('{%d,%d,%d}'%(c>>16,c>>8&255,c&255) for c in (int(x,16) for x in k))+'}'
-    H=['// 자동 생성: tools/mkds3d.py','#pragma once','#include <stdint.h>',f'#define L3_BONES {NB}',f'#define L3_KEYS {len(KEY)}',f'#define L3_CLIPS {len(clips)}',f'#define L3_KITS {len(KITS)}',f'#define L3_EXPR {len(EXPR)}',f'#define L3_STYLES {STY}','#define L3_LODS 2',f'#define L3_FRONT0 {FR[0][0]}   // 한 명이 쓰는 면 (보통·고급)',f'#define L3_FRONT1 {FR[1][0]}',f'#define L3_VERT0 {FR[0][1]}    // 한 명이 쓰는 꼭짓점',f'#define L3_VERT1 {FR[1][1]}','#define L3_SEC_BODY 3','#define L3_SEC_HEAD 5',f'#define L3_SEC_TEX {3+len(MESH)}',f'#define L3_BODY_BYTES {TB_[0]*TB_[1]}',*[f'#define L3_HEAD_BYTES{i} {TH[k][0]*TH[k][1]}' for i,k in enumerate(LODS)],
-       *[f'#define L3_{n}_FMT ({int(np.log2(z[0]))-3}u << 20 | {int(np.log2(z[1]))-3}u << 23 | 4u << 26)' for n,z in (('BODY',TB_),('HEAD0',TH['l']),('HEAD1',TH['h']))],
+    H=['// 자동 생성: tools/mkds3d.py','#pragma once','#include <stdint.h>',f'#define L3_BONES {NB}',f'#define L3_KEYS {len(KEY)}',f'#define L3_CLIPS {len(clips)}',f'#define L3_KITS {len(KITS)}',f'#define L3_EXPR {len(EXPR)}',f'#define L3_STYLES {STY}',f'#define L3_HEADS {ds_head.NTEX}   // 머리 그림 벌 수',f'#define L3_FRONT {FR[0]}   // 한 명이 쓰는 면',f'#define L3_VERT {FR[1]}    // 한 명이 쓰는 꼭짓점','#define L3_SEC_BODY 3','#define L3_SEC_HEAD 4',f'#define L3_BODY_COLS {len(ds_body.PAL)}',f'#define L3_ZONE0 {ds_body.ZONE0}   // 장비 구역의 첫 색 번호, 구역마다 {ds_body.ZLV}단계',f'#define L3_SEC_TEX {3+len(MESH)}',f'#define L3_BODY_BYTES {TB_[0]*TB_[1]}',f'#define L3_HEAD_BYTES {TH["l"][0]*TH["l"][1]}',
+       *[f'#define L3_{n}_FMT ({int(np.log2(z[0]))-3}u << 20 | {int(np.log2(z[1]))-3}u << 23 | 4u << 26)' for n,z in (('BODY',TB_),('HEAD',TH['l']))],
        *['#define L3_L%s %.5ff'%(a,b) for a,b in zip('XYZ',-(CAM@SUN)*.98)],'#define L3_CAMI {'+', '.join('{'+', '.join(str(int(round(x*4096))) for x in r)+'}' for r in CAM)+'}   // 1/4096','#define L3_CAM {'+', '.join('{'+', '.join('%.6ff'%x for x in r)+'}' for r in CAM)+'}',f'#define L3_HEAD_COLS {len(ds_head.COL)}','#define L3_HEAD_PAL {'+', '.join('{%d,%d,%d,%d}'%(k,*c) for k,c in zip(ds_head.KIND,ds_head.COL))+'}   // 종류(1 피부색 2 머리색)·색','#define L3_BODY_PAL {'+', '.join('{%d,%d,%d,%d,%d}'%(v[0],*((v[1:4]) if v[0]>=8 else [int(round(x*128)) for x in v[1:4]]),0 if v[0]>=8 else v[4]) for v in ds_body.PAL)+'}   // 재질(0 피부 1~7 팀색 8·9 그대로)·곱(1/128) 또는 색·더하기',
+       f'static const uint8_t L3_HEAD_OF[L3_STYLES] = {{{",".join(str(a) for a,_ in ds_head.STYLE)}}};      // 머리 모양 → 머리 그림',
+       '// 장비 [종류][구역][단계] → 그 자리에 쓸 몸 색 번호 (mkds3d.py wear)',*[f'static const uint8_t {n}[{len(T)}][{len(T[0])}][{ds_body.ZLV}] = {{'+','.join('{'+','.join('{'+','.join(str(ds_body.FIRST[int(m)][0]+l) for l in LVL[int(m)])+'}' for m in q)+'}' for q in T)+'};' for n,T in (('L3_LEG',LEGM),('L3_ARM',ARMM))],
        'static const int8_t L3_PAR[L3_BONES] = {'+','.join(map(str,PAR))+'};','// 팀 옷: 팀 줄임말, 바탕·둘째·셋째·옆판·반바지·띠1·띠2 (앞은 선수, 뒤는 리베로)','typedef struct { char sn[4]; uint8_t c[2][7][3]; } L3Kit;',
        'static const L3Kit L3_KIT[L3_KITS] = {']+['    {"%s", {%s, %s}},'%(k['sn'],kc(k['main']),kc(k['libero'])) for k in KITS]+['};']
     (N/'source/live3d_data.h').write_text('\n'.join(H)+'\n'); print('live3d.bin',len(h)+len(blob),[b for _,b in secs],'동작 열쇠',len(KEY),'면',[(a,len(t)) for a,t in MESH])
@@ -220,10 +222,21 @@ def pose(c,t):
     for i in range(1,NB): P[i]=P[PAR[i]]+M[PAR[i]]@(RP[i]-RP[PAR[i]])
     return M,P
 HAIRC=[(64,54,88),(120,72,40),(196,150,84),(40,28,26),(92,52,36)]      # 미리보기 머리색
-def draw(img,zb,cx,cy_,ppm,c,t,st,ex,kit,lib,turn=0,lod=0):
+# 장비: 구역마다 입는 천 (live3d_data.h 로 나가서 live3d.c 도 이 표를 쓴다. 줄 순서는 look.h 의 LEG_·ARM_, 칸 순서는 ds_body.LEGZ·ARMZ). 0 맨살 1 팀 색 2 팀 둘째 색 8 흰 천 9 검정
+LEGM=['00000000','01999990','00008110','00008188','99900000']; ARMM=['0800','0000','9999','8888','0001']; LVL={0:(0,1,2,3,4),1:(0,1,2,3,4),2:(0,0,1,2,3),8:(0,1,1,2,3),9:(0,0,1,1,2)}
+def wear(b,h,kit,leg,arm,band):
+    for z,m in enumerate(LEGM[leg]+ARMM[arm]):
+        for l in range(ds_body.ZLV): b[ds_body.ZONE0+z*ds_body.ZLV+l]=b[ds_body.FIRST[int(m)][0]+LVL[int(m)][l]]
+    if band:
+        c=np.array(kit[0] if band==2 else (54,52,66) if band==3 else (250,248,246),float); K=(.74,.86,.95,1.)
+        for i in range(4): h[25+i]=c*K[i]
+        if band==1:
+            for i in range(3): h[29+i]=c*(.80,.92,1.)[i]
+    return b,h
+def draw(img,zb,cx,cy_,ppm,c,t,st,ex,kit,lib,turn=0,lod=0,look=(0,0,0)):
     M,P=pose(c,t); K=KITS[kit]['libero' if lib else 'main']; K=[np.array([int(x,16)>>16,int(x,16)>>8&255,int(x,16)&255]) for x in K]; kk=K
-    BP=[ds_body.rgb(i,(250,222,206),kk) for i in range(32)]; HPP=[ds_head.rgb(i,(250,222,206),HAIRC[(st*3+kit)%len(HAIRC)]) for i in range(32)]; RY=np.array([[np.cos(turn),0,np.sin(turn)],[0,1,0],[-np.sin(turn),0,np.cos(turn)]]); C=CAM@RY
-    for nm,T,tx,pal in (('b',MESH[lod][1],BT[LODS[lod]][kit],BP),('h',MESH[2+st*2+lod][1],HT[LODS[lod]][st][ex],HPP)):
+    BP,HPP=wear([ds_body.rgb(i,(250,222,206),kk) for i in range(len(ds_body.PAL))],[ds_head.rgb(i,(250,222,206),HAIRC[(st*3+kit)%len(HAIRC)]) for i in range(32)],kk,*look); RY=np.array([[np.cos(turn),0,np.sin(turn)],[0,1,0],[-np.sin(turn),0,np.cos(turn)]]); C=CAM@RY
+    for nm,T,tx,pal in (('b',MESH[0][1],BT['l'][kit],BP),('h',MESH[1+st][1],HT['l'][ds_head.STYLE[st][0]][ex],HPP)):
         for tr in T:
             X=[C@(M[b]@(p-RP[b])+P[b]) for b,p,_,_,_ in tr]; nn=[(C@M[b]@q)@(CAM@SUN) for b,_,q,_,_ in tr]; S=[(cx+x[0]*ppm,cy_-x[1]*ppm,x[2]) for x in X]; ar=(S[1][0]-S[0][0])*(S[2][1]-S[0][1])-(S[2][0]-S[0][0])*(S[1][1]-S[0][1])
             if ar>=0: continue
@@ -241,11 +254,21 @@ if __name__=='__main__':
                 z2=np.full(im.shape[:2],-99.); draw(im,z2,x,y,ppm,c,t,st,e,kit,0,tn,lod); on=z2>-90; ed=np.zeros_like(on)
                 for q in ((0,1),(0,-1),(1,0),(-1,0)): ed|=on&~np.roll(on,q,(0,1))
                 im[ed]=[56,40,64]
-            for i in range(12): one(70+i*140,940 if 0 else int(150+1.36*440),440,31,.3,[3,0,1,2,4,3][i%6],i%6,i%7,-.9 if i<6 else 0)
+            for i in range(0): one(70+i*140,940 if 0 else int(150+1.36*440),440,31,.3,[3,0,1,2,4,3][i%6],i%6,i%7,-.9 if i<6 else 0)
             im[250:]=[70,96,170]
             Y=[(31,.3,0,0),(0,0,1,0),(12,0,2,0),(14,0,3,0),(34,.1,4,0),(36,.1,5,0),(5,0,0,0)]
             for i,(c,t,e,tn) in enumerate(Y): one(120+i*240,600,130,c,t,i%5,e,i,tn)
             for i,(c,t,e,tn) in enumerate(Y): one(60+i*110,860,60,c,t,i%5,e,i,tn)
             for i,(c,t,e,tn) in enumerate(Y): one(860+i*70,860,34,c,t,i%5,e,i,tn)
             return Image.fromarray(im.clip(0,255).astype('uint8'))
-        a,b=sheet(0),sheet(1); o=Image.new('RGB',(1680,1800)); o.paste(a,(0,0)); o.paste(b,(0,900)); o.save(sys.argv[1])
+        sheet(0).save(sys.argv[1])
+        im=np.zeros((1080,1720,3))+[86,118,190]; P=[(31,.3),(0,0),(12,0),(14,0),(34,.1),(36,.1)]
+        def man(x,y,ppm,c,t,st,kit,tn,look):
+            z=np.full(im.shape[:2],-99.); draw(im,z,x,y,ppm,c,t,st,0,kit,0,tn,0,look); on=z>-90; ed=np.zeros_like(on)
+            for q in ((0,1),(0,-1),(1,0),(-1,0)): ed|=on&~np.roll(on,q,(0,1))
+            im[ed]=[56,40,64]
+        for i in range(STY): man(50+i*95,int(150+1.0*220),220,31,.3,i,i%8,-.75,(0,0,0)); im[290:]=[86,118,190]
+        for i in range(STY): man(50+i*95,int(440+1.0*220),220,31,.3,i,i%8,1.1,(0,0,i%5)); im[580:]=[86,118,190]
+        for i in range(STY): man(50+i*95,840,130,31,.3,i,i%8,-.6,(i%5,(i*3+i//5)%5,(0,1,0,2,0,3,4)[i%7]))
+        for i in range(STY): man(60+i*92,1000,38,*P[i%6],i,i%8,0,(0,0,0)); man(60+i*92,1070,38,*P[i%6],i,i%8,0,(i%5,(i*3+i//5)%5,(0,1,0,2,0,3,4)[i%7]))
+        Image.fromarray(im.clip(0,255).astype('uint8')).save(sys.argv[1].replace('.png','_look.png'))

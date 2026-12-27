@@ -26,12 +26,18 @@ uniform vec3 wear[7];      // 바탕·둘째·셋째·옆판·반바지·띠1·�
 uniform vec3 ink = vec3(0.965, 0.96, 0.95);
 uniform sampler2D face_eye : filter_linear_mipmap, repeat_disable;      // 표정 여섯 (가로 셋, 세로 둘)
 uniform sampler2D face_mouth : filter_linear, repeat_disable;
+uniform sampler2D gear : filter_linear_mipmap, repeat_disable;      // 빨강 다리 높이, 초록 팔 거리 (m)
+uniform vec3 band_r[11];      // 장비 띠: 어디부터, 어디까지, 0 다리 1 팔
+uniform vec4 band_c[11];      // 색. w 가 1 이면 맨살
+uniform int bands = 0;
+uniform vec4 headband = vec4(0.0);      // 색, 반너비(m). 0 이면 없음
 uniform int mood = 0;      // 표정: 0 집중 1 기합 2 이 악물기 3 놀람 4 웃음 5 아쉬움
 uniform vec3 shade = vec3(0.8);
 uniform sampler2D digits : filter_linear_mipmap;      // 등번호 숫자 0~9 (한 줄)
 uniform int num = 0;       // 등번호. 음수면 그림이 좌우로 뒤집혀 붙으므로 숫자를 미리 뒤집어 둔다
 uniform vec3 sun = vec3(0.0, 1.0, 0.0);
 varying vec3 wn;
+varying vec3 rp;      // 선 자세에서의 자리
 vec3 lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
 // 상의 그림(wear.py): 왼쪽 반이 앞판, 오른쪽 반이 뒤판. 번호 칸 = 가운데 세로, 높이, 한 글자 폭
 float number(vec2 uv) {
@@ -50,7 +56,7 @@ float number(vec2 uv) {
 vec4 cloth(sampler2D m, vec2 uv) { return textureGrad(m, vec2(uv.x, (kit + clamp(uv.y, 0.003, 0.997)) / KITS_N), dFdx(uv) / vec2(1.0, KITS_N), dFdy(uv) / vec2(1.0, KITS_N)); }
 vec2 tile(vec2 uv) { return (vec2(float(mood %% 3), float(mood / 3)) + clamp(uv, 0.002, 0.998)) / vec2(3.0, 2.0); }
 BEND_FN
-void vertex() { BEND wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz; }
+void vertex() { rp = VERTEX; BEND wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz; }
 void fragment() {
 	vec4 t = texture(tex, UV);
 	if (part == 4 && mood > 0) t = textureGrad(face_eye, tile(UV), dFdx(UV) / vec2(3.0, 2.0), dFdy(UV) / vec2(3.0, 2.0));
@@ -63,6 +69,12 @@ void fragment() {
 	if (part == 5) {
 		vec4 k = cloth(kit_bot, UV);
 		c = mix(c * skin, mix(mix(wear[4], wear[5], k.r), wear[6], k.g), k.b);
+		vec4 g = texture(gear, UV);
+		for (int i = 0; i < bands; i++) {
+			float x = band_r[i].z < 0.5 ? g.r : g.g;
+			float e = max(fwidth(x) * 0.7, 0.0015);
+			if (x > 0.02) c = mix(c, mix(band_c[i].rgb, vec3(251.0, 228.0, 217.0) / 255.0 * skin, band_c[i].w), smoothstep(band_r[i].x - e, band_r[i].x + e, x) * (1.0 - smoothstep(band_r[i].y - e, band_r[i].y + e, x)));
+		}
 	}
 	else if (part == 1 || part == 6) c *= skin;
 	else if (part == 2) c *= hair;
@@ -77,6 +89,11 @@ void fragment() {
 		float m = smoothstep(0.04, 0.07, c.r - c.b) * (1.0 - smoothstep(0.06, 0.09, c.g - c.b)) * smoothstep(0.5, 0.6, c.r);
 		c = mix(c, c * skin, m);
 	}
+	if (headband.w > 0.0 && (part == 1 || part == 2 || part == 6)) {      // 이마 위에서 뒤통수 아래로 조금 기운 띠
+		vec3 q = rp - vec3(0.0, 1.598, -0.022);
+		float y = abs(q.y - 0.042 - q.z * 0.16);
+		if (length(q) < 0.135 && y < headband.w) c = y > headband.w * 0.8 ? headband.rgb * 0.72 : headband.rgb;
+	}
 	vec3 n = normalize(wn) * (FRONT_FACING ? 1.0 : -1.0);
 	c *= mix(shade, vec3(1.0), smoothstep(0.10, 0.16, dot(n, sun)));   // 두 단 명암
 	ALBEDO = clamp(c, 0.0, 1.0);
@@ -90,6 +107,16 @@ BEND_FN
 void vertex() { BEND VERTEX += NORMAL * width; }
 void fragment() { ALBEDO = vec3(0.004, 0.003, 0.005); }
 """
+
+# 보조 장비 (nds/source/look.h 의 LEG_·ARM_ 순서). [어디부터, 어디까지(m), 0 다리 1 팔, 색 0 맨살 1 검정 2 흰색 3 팀 색 4 둘째 색 5 솔기]
+const BLACK := Vector3(0.10, 0.10, 0.14)
+const WHITE := Vector3(0.96, 0.96, 0.95)
+const LEG := [[],
+	[[.19, .70, 0, 1], [.480, .636, 0, 1], [.688, .702, 0, 3], [.19, .204, 0, 3], [.466, .472, 0, 5], [.644, .650, 0, 5]],
+	[[.19, .43, 0, 3], [.416, .43, 0, 2], [.19, .204, 0, 2]],
+	[[.14, .425, 0, 2], [.385, .402, 0, 3], [.352, .369, 0, 3]],
+	[[.64, .90, 0, 1]]]
+const ARM := [[], [[.27, .41, 1, 0]], [[.27, .41, 1, 0], [.225, .535, 1, 1], [.225, .238, 1, 3]], [[.27, .41, 1, 0], [.225, .535, 1, 2], [.225, .238, 1, 3]], [[.27, .41, 1, 0], [.495, .545, 1, 3]]]
 
 # 경기 선수는 뼈에 맞춰 몸을 구부리는 계산을 셰이더 안에서 한다 (2026-12-27).
 # 엔진의 방식(호환 렌더러의 transform feedback)은 부위마다 그래픽을 멈췄다 가서, 열두 명이면 맥에서 한 장의 80%가 기다림이었다 (15~29장)
@@ -133,12 +160,13 @@ class Body:
 	var rot := []
 	var pos := Vector3.ZERO
 	var seen := -1
-	var style := 0           # 머리 모양 (선수 hair_style 0~4)
+	var style := 0           # 머리 모양 (nds/source/look.h 0~17)
 
 var bodies := {}
 var scene: PackedScene
-var scenes: Array[PackedScene] = []   # 머리 모양별 모델 (model_0.bin … 없으면 기본 model.bin)
-const STRIDE := 17                    # 선수 한 명이 넘어오는 수 (r3d.h R3Actor)
+const HAIRS := 18                     # 머리 모양 가짓수 (look.h LOOK_HAIRS)
+var hair_mesh := {}                   # 머리 모양 → 겉면 (hair_N.bin). 몸과 얼굴은 모두 같은 모델을 쓴다
+const STRIDE := 20                    # 선수 한 명이 넘어오는 수 (r3d.h R3Actor)
 var digits: ImageTexture
 var hero: SubViewport                 # 주인공 한 칸: 같은 세상을 가까이 비추는 둘째 카메라
 var hero_cam: Camera3D
@@ -168,13 +196,9 @@ var bend_line: Shader
 func setup(px_per_m: float) -> bool:
 	if not _load_motion("res://assets/player3d/motion.bin"):
 		return false
-	scene = _load_model("res://assets/player3d/model.bin")
+	scene = _load_model("res://assets/player3d/model_0.bin")
 	if scene == null:
 		return false
-	for i in 5:
-		var p := "res://assets/player3d/model_%d.bin" % i
-		var sc: PackedScene = _load_model(p) if FileAccess.file_exists(p) else null
-		scenes.append(sc if sc else scene)
 	size = Vector2i(int(CELL.x * 4 * px_per_m), int(CELL.y * 4 * px_per_m))
 	own_world_3d = true
 	transparent_bg = true
@@ -231,7 +255,7 @@ func setup(px_per_m: float) -> bool:
 		im.generate_mipmaps()
 		digits = ImageTexture.create_from_image(im)
 	kits = JSON.parse_string(FileAccess.get_file_as_string("res://assets/player3d/kits.bin"))
-	for k in ["kit_top", "kit_bot", "face_eye", "face_mouth"]:
+	for k in ["gear", "kit_top", "kit_bot", "face_eye", "face_mouth"]:
 		var ki := Image.new()
 		if ki.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/player3d/%s.bin" % k)) == OK:
 			ki.generate_mipmaps()
@@ -288,6 +312,62 @@ func _load_motion(path: String) -> bool:
 
 static func _bend(code: String, on: bool) -> String:
 	return code.replace("BEND_FN", BEND_FN if on else "").replace("BEND ", (BEND + " ") if on else "")
+
+
+## 머리 모양의 겉면 (nds/tools/mk3d_pc.py hair_bin 이 적은 순서대로 읽는다)
+func _hair(style: int, m: MeshInstance3D, sk: Skeleton3D) -> Mesh:
+	if hair_mesh.has(style):
+		return hair_mesh[style]
+	var f := FileAccess.open("res://assets/player3d/hair_%d.bin" % style, FileAccess.READ)
+	if f == null:
+		return m.mesh
+	var at := {}      # 뼈 이름 → 이 겉면의 뼈 번호
+	for i in m.skin.get_bind_count():
+		var bn := m.skin.get_bind_bone(i)
+		at[String(m.skin.get_bind_name(i)) if bn < 0 else sk.get_bone_name(bn)] = i
+	var mat := {}
+	for i in m.mesh.get_surface_count():
+		mat[m.mesh.surface_get_material(i).resource_name] = m.mesh.surface_get_material(i)
+	var nb := f.get_32()
+	var np := f.get_32()
+	var id := PackedInt32Array()
+	for i in nb:
+		id.append(at.get(f.get_buffer(32).get_string_from_ascii(), 0))
+	var out := ArrayMesh.new()
+	for k in np:
+		var nm := f.get_buffer(40).get_string_from_ascii()
+		var nv := f.get_32()
+		var ni := f.get_32()
+		var d := f.get_buffer(nv * 32)
+		var x := f.get_buffer((ni + ni % 2) * 2)
+		var pos := PackedVector3Array()
+		var nor := PackedVector3Array()
+		var uv := PackedVector2Array()
+		var bo := PackedInt32Array()
+		var we := PackedFloat32Array()
+		var ix := PackedInt32Array()
+		for i in nv:
+			var o := i * 32
+			pos.append(Vector3(d.decode_float(o), d.decode_float(o + 4), d.decode_float(o + 8)))
+			uv.append(Vector2(d.decode_float(o + 12), d.decode_float(o + 16)))
+			nor.append(Vector3(d.decode_s8(o + 20), d.decode_s8(o + 21), d.decode_s8(o + 22)).normalized())
+			for j in 4:
+				bo.append(id[d[o + 24 + j]])
+				we.append(d[o + 28 + j] / 255.0)
+		for i in range(0, ni, 3):      # glTF 와 Godot 은 면이 도는 방향이 반대다
+			ix.append(x.decode_u16(i * 2)); ix.append(x.decode_u16(i * 2 + 4)); ix.append(x.decode_u16(i * 2 + 2))
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = pos
+		arr[Mesh.ARRAY_NORMAL] = nor
+		arr[Mesh.ARRAY_TEX_UV] = uv
+		arr[Mesh.ARRAY_BONES] = bo
+		arr[Mesh.ARRAY_WEIGHTS] = we
+		arr[Mesh.ARRAY_INDEX] = ix
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		out.surface_set_material(k, mat[nm])
+	hair_mesh[style] = out
+	return out
 
 
 ## 겉면에서 뼈 번호·무게를 셰이더가 읽는 자리(CUSTOM0·1)로 옮긴 사본. 실제로 쓰는 뼈만 센다
@@ -357,9 +437,14 @@ func _new_body(style: int, row := -1) -> Body:
 	var b := Body.new()
 	b.style = style
 	b.row = row
-	b.root = scenes[style].instantiate()
+	b.root = scene.instantiate()
 	add_child(b.root)
 	b.sk = b.root.find_children("*", "Skeleton3D", true, false)[0]
+	for m: MeshInstance3D in b.root.find_children("*", "MeshInstance3D", true, false):
+		for i in m.mesh.get_surface_count():
+			if m.mesh.surface_get_material(i).resource_name.contains("Bangs"):
+				m.mesh = _hair(style, m, b.sk)
+				break
 	if bone_ids.is_empty():
 		for n in bone_names:
 			bone_ids.append(b.sk.find_bone(n))
@@ -395,7 +480,7 @@ func _new_body(style: int, row := -1) -> Body:
 			sm.set_shader_parameter("digits", digits)
 			var part := 2 if nm.contains("HAIR") else 5 if nm.contains("Body_00_SKIN") else 6 if nm.contains("Face_00_SKIN") else 1 if nm.contains("SKIN") or nm.contains("FaceMouth") else 3 if nm.contains("CLOTH_01") else 4 if nm.contains("EyeWhite") else 0
 			sm.set_shader_parameter("part", part)
-			for k in ([] if part < 3 else ["kit_top"] if part == 3 else ["kit_bot"] if part == 5 else ["face_eye"] if part == 4 else ["face_mouth"]):
+			for k in ([] if part < 3 else ["kit_top"] if part == 3 else ["kit_bot", "gear"] if part == 5 else ["face_eye"] if part == 4 else ["face_mouth"]):
 				sm.set_shader_parameter(k, art.get(k))
 			var flat := nm.contains("Face_00") or nm.contains("Eye") or nm.contains("FaceMouth")
 			sm.set_shader_parameter("shade", Vector3.ONE if flat else Vector3(0.99, 0.89, 0.87) if part == 1 or part == 5 else Vector3.ONE if part == 3 else Vector3(0.8, 0.8, 0.8))
@@ -406,8 +491,8 @@ func _new_body(style: int, row := -1) -> Body:
 	return b
 
 
-func _dress(b: Body, skin: int, kit: int, hair: Vector3, num: int, mood := 0) -> void:
-	var key := "%d %d %s %d %d" % [skin, kit, hair, num, mood]
+func _dress(b: Body, skin: int, kit: int, hair: Vector3, num: int, mood := 0, leg := 0, arm := 0, band := 0) -> void:
+	var key := "%d %d %s %d %d %d %d %d" % [skin, kit, hair, num, mood, leg, arm, band]
 	if b.look == key:
 		return
 	b.look = key
@@ -419,8 +504,23 @@ func _dress(b: Body, skin: int, kit: int, hair: Vector3, num: int, mood := 0) ->
 		var c := Color(h)
 		wear.append(Vector3(c.r, c.g, c.b))
 	var ic := Color(kd["ink_libero" if lib else "ink"])
+	var bs: Array = LEG[leg] + ARM[arm]
+	var br := PackedVector3Array()
+	var bc := PackedVector4Array()
+	for q in bs:
+		var c: Vector3 = [Vector3.ONE, BLACK, WHITE, wear[0], wear[1], BLACK * 2.6][q[3]]
+		br.append(Vector3(q[0], q[1], q[2]))
+		bc.append(Vector4(c.x, c.y, c.z, 1.0 if q[3] == 0 else 0.0))
+	br.resize(11)
+	bc.resize(11)
+	var hb: Vector3 = wear[0] if band == 2 else BLACK * 1.3 if band == 3 else WHITE
 	for m in b.mats:
 		m[0].set_shader_parameter("skin", sk)
+		m[0].set_shader_parameter("headband", Vector4(hb.x, hb.y, hb.z, [0.0, 0.018, 0.012, 0.012, 0.007][band]))
+		if m[1] == 5:
+			m[0].set_shader_parameter("band_r", br)
+			m[0].set_shader_parameter("band_c", bc)
+			m[0].set_shader_parameter("bands", bs.size())
 		m[0].set_shader_parameter("wear", wear)
 		m[0].set_shader_parameter("kit", float(kit % 8))
 		m[0].set_shader_parameter("ink", Vector3(ic.r, ic.g, ic.b))
@@ -438,7 +538,7 @@ func update_actors(core, dt: float) -> void:
 	for i in n:
 		var o := i * STRIDE
 		var id := int(a[o])
-		var style := clampi(int(a[o + 10]), 0, 4)
+		var style := clampi(int(a[o + 10]), 0, HAIRS - 1)
 		var b: Body = bodies.get(id)
 		if b != null and b.style != style:   # 교체로 같은 자리에 머리가 다른 선수가 들어왔다
 			b.root.queue_free()
@@ -446,7 +546,7 @@ func update_actors(core, dt: float) -> void:
 		if b == null:
 			b = _new_body(style, id)
 			bodies[id] = b
-		_dress(b, clampi(int(a[o + 3]), 0, 2), int(a[o + 14]), Vector3(a[o + 7], a[o + 8], a[o + 9]), int(a[o + 12]), clampi(int(a[o + 15]), 0, 5))
+		_dress(b, clampi(int(a[o + 3]), 0, 2), int(a[o + 14]), Vector3(a[o + 7], a[o + 8], a[o + 9]), int(a[o + 12]), clampi(int(a[o + 15]), 0, 5), clampi(int(a[o + 17]), 0, 4), clampi(int(a[o + 18]), 0, 4), clampi(int(a[o + 19]), 0, 4))
 		var c := int(a[o + 1])
 		var an := clips[c]
 		var t := a[o + 2] if looped[c] else a[o + 2] + 10.0

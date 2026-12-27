@@ -402,28 +402,28 @@ void r3_cut_free(void) {
     cut_on = false;
 }
 static bool rd(FILE *f, uint32_t off, void *d, uint32_t n) { return fseek(f, (long)off, SEEK_SET) == 0 && fread(d, 1, n, f) == n; }
-bool r3_cut_load(int kind, int style, const uint8_t jersey[3], const uint8_t hair[3], int skin, int num, int kit) {
-    (void)num;
+bool r3_cut_load(int kind, const uint8_t jersey[3], const uint8_t hair[3], int skin, int num, int kit, const Look *look) {
+    (void)num; int style = look->hair;
     r3_cut_free();
     FILE *f = fopen("nitro:/cut3d.bin", "rb");
     if (!f) return false;
     setvbuf(f, NULL, _IONBF, 0);
-    uint32_t h[20];
+    uint32_t h[6 + 3 * LOOK_HAIRS];      // 표지·장수·뼈·자세 자리, 옷 표, 장비 구역 그림, 모델 표
     bool ok = rd(f, 0, h, sizeof(h)) && h[0] == 0x44335443;
     if (ok) { cnf = CUT_KIND_FRAMES; cnb = (int)h[2]; ok = (cfr = malloc((size_t)cnf * CFR_SIZE)) && rd(f, h[3] + (uint32_t)(kind * cnf * CFR_SIZE), cfr, (uint32_t)(cnf * CFR_SIZE)); }
     int maxv = 0;
     for (int m = 0; ok && m < 3; m++) {
         uint32_t q[5];
-        ok = rd(f, h[4 + style * 3 + m], q, 20) && q[4] <= 4;
+        ok = rd(f, h[6 + style * 3 + m], q, 20) && q[4] <= 4;
         if (!ok) break;
         CutModel *c = &cm[m];
         c->nv = (int)q[0]; c->nt = (int)q[1]; c->np = (int)q[4];
         maxv = maxi(maxv, c->nv);
         ok = (c->v = malloc((size_t)c->nv * sizeof(CutVert))) && (c->t = malloc((size_t)c->nt * 3 * sizeof(CutCorner))) && rd(f, q[2], c->v, (uint32_t)c->nv * sizeof(CutVert)) &&
-             rd(f, q[3], c->t, (uint32_t)c->nt * 3 * sizeof(CutCorner)) && rd(f, h[4 + style * 3 + m] + 20, c->part, (uint32_t)c->np * sizeof(CutPart));
+             rd(f, q[3], c->t, (uint32_t)c->nt * 3 * sizeof(CutCorner)) && rd(f, h[6 + style * 3 + m] + 20, c->part, (uint32_t)c->np * sizeof(CutPart));
     }
     ok = ok && (cpos = malloc((size_t)maxv * 12)) && (cmat = malloc((size_t)cnb * 24));
-    uint8_t *tmp = ok ? malloc(8192) : NULL;
+    uint8_t *tmp = ok ? malloc(16384) : NULL;      // 뒤쪽 절반은 장비 구역
     if (!tmp) { fclose(f); r3_cut_free(); return false; }
     setBrightness(1, 16); swiWaitForVBlank();      // 뱅크를 갈아 끼우는 동안 앞 화면의 선수가 깨져 보인다: 하얗게 번쩍여 덮고 첫 장면을 낼 때 걷는다
     cut_wait = 2;
@@ -443,24 +443,55 @@ bool r3_cut_load(int kind, int style, const uint8_t jersey[3], const uint8_t hai
             uint32_t src = q->off;
             if (p == 0 && m != CUT_EYE) {      // 몸: 팀 무늬를 그려 둔 그림으로 (mkcut3d.py 의 옷 표: 무늬 일곱 × 전신·상반신)
                 struct { uint32_t off; uint8_t pal[16][4]; } w;
-                ok = rd(f, h[19] + (uint32_t)(((kit & 7) * 2 + (m == CUT_BUST)) * sizeof(w)), &w, sizeof(w));
+                ok = rd(f, h[4] + (uint32_t)(((kit & 7) * 2 + (m == CUT_BUST)) * sizeof(w)), &w, sizeof(w));
                 src = w.off; memcpy(q->pal, w.pal, sizeof(w.pal));
             }
-            for (uint32_t o = 0; o < n && ok; o += 8192) { uint32_t k = n - o < 8192 ? n - o : 8192; ok = rd(f, src + o, tmp, k); DC_FlushRange(tmp, k); dmaCopyWords(3, tmp, dst + o, k); }
+            int rgb[16][3];
+            for (int i = 0; i < 16; i++) {
+                const uint8_t *c = q->pal[i];
+                int r = c[1], g = c[2], bb = c[3];
+                if (c[0] == 1 || c[0] == 2) { const uint8_t *k = c[0] == 1 ? jersey : hair; r = k[0] * c[1] >> 7; g = k[1] * c[1] >> 7; bb = k[2] * c[1] >> 7; }
+                else if (c[0] == 3) { const uint8_t *k = SK[skin % 3]; r = r * k[0] / 255; g = g * k[1] / 255; bb = bb * k[2] / 255; }
+                else if (c[0] == 12) { static const uint8_t DARK[3] = {40, 38, 50}, WHITE[3] = {250, 248, 246}; const uint8_t *k = look->band == BAND_TEAM ? L3_KIT[kit & 7].c[kit >> 3][0] : look->band == BAND_BLACK ? DARK : WHITE; r = k[0] * c[1] >> 7; g = k[1] * c[1] >> 7; bb = k[2] * c[1] >> 7; }
+                else if (c[0] >= 4) { const uint8_t *k = L3_KIT[kit & 7].c[kit >> 3][c[0] - 4]; r = k[0] * c[1] >> 7; g = k[1] * c[1] >> 7; bb = k[2] * c[1] >> 7; }
+                rgb[i][0] = r; rgb[i][1] = g; rgb[i][2] = bb;
+                VRAM_E[(CUT_PAL0 + np * 32) / 2 + i] = (uint16_t)((mini(255, r) >> 3) | ((mini(255, g) >> 3) << 5) | ((mini(255, bb) >> 3) << 10));
+            }
+            // 장비: 팔다리 토막(mkcut3d.py 의 구역 그림)에 든 점을, 그 토막에 입을 천과 가장 가까운 색 번호로 바꾼다
+            int8_t sub[13]; bool wear = p == 0 && m != CUT_EYE, band = look->band && q->pal[14][0] == 12;
+            int edge = look->band == BAND_TOWEL ? 3 : look->band == BAND_THIN ? 1 : 2;      // 헤어밴드 너비
+            for (int z = 0; wear && z < 12; z++) {
+                int id = z < 8 ? L3_LEG[look->leg][z][3] : L3_ARM[look->arm][z - 8][3], best = 1 << 30;
+                static const int BASE[3][3] = {{251, 228, 217}, {240, 238, 238}, {34, 34, 44}};
+                sub[z + 1] = -1;
+                if (z < 8 && id < 5) continue;      // 맨다리는 그대로
+                for (int i = 0; i < 16; i++) {
+                    int d = 0;
+                    for (int a = 0; a < 3; a++) { int c = id < 5 ? BASE[0][a] * SK[skin % 3][a] / 255 : id < 10 ? L3_KIT[kit & 7].c[kit >> 3][0][a] : BASE[id < 28 ? 1 : 2][a]; d += (c - rgb[i][a]) * (c - rgb[i][a]); }
+                    if (d < best) { best = d; sub[z + 1] = (int8_t)i; }
+                }
+            }
+            for (uint32_t o = 0; o < n && ok; o += 8192) {
+                uint32_t k = n - o < 8192 ? n - o : 8192;
+                ok = rd(f, src + o, tmp, k) && (!wear || rd(f, h[5] + (m == CUT_BUST ? n : 0) + o, tmp + 8192, k)) && (!band || rd(f, src + n + o / 2, tmp + 8192, k / 2));
+                for (uint32_t i = 0; band && i < k * 2; i++) {      // 띠 자리의 점(2비트)을 띠 색으로, 가장자리는 어둡게
+                    int z = tmp[8192 + (i >> 2)] >> ((i & 3) * 2) & 3;
+                    if (z && z <= edge) { int v = z == edge && edge > 1 ? 15 : 14, s = (i & 1) * 4; tmp[i >> 1] = (uint8_t)((tmp[i >> 1] & ~(15 << s)) | v << s); }
+                }
+                for (uint32_t i = 0; wear && i < k; i++) {
+                    int z = tmp[8192 + i];
+                    if (!z) continue;
+                    if ((z & 15) && sub[z & 15] >= 0) tmp[i] = (uint8_t)((tmp[i] & 0xF0) | sub[z & 15]);
+                    if ((z >> 4) && sub[z >> 4] >= 0) tmp[i] = (uint8_t)((tmp[i] & 0x0F) | sub[z >> 4] << 4);
+                }
+                DC_FlushRange(tmp, k); dmaCopyWords(3, tmp, dst + o, k);
+            }
             int ls = 0, lt = 0;
             while ((8 << ls) < q->tw) ls++;
             while ((8 << lt) < q->th) lt++;
             cm[m].fmt[p] = ((b * 0x20000u + used[b]) >> 3) | ((uint32_t)ls << 20) | ((uint32_t)lt << 23) | (3u << 26);
             used[b] += (n + 7) & ~7u;
             cm[m].pal[p] = (CUT_PAL0 + np * 32) >> 4;
-            for (int i = 0; i < 16; i++) {
-                const uint8_t *c = q->pal[i];
-                int r = c[1], g = c[2], bb = c[3];
-                if (c[0] == 1 || c[0] == 2) { const uint8_t *k = c[0] == 1 ? jersey : hair; r = k[0] * c[1] >> 7; g = k[1] * c[1] >> 7; bb = k[2] * c[1] >> 7; }
-                else if (c[0] == 3) { const uint8_t *k = SK[skin % 3]; r = r * k[0] / 255; g = g * k[1] / 255; bb = bb * k[2] / 255; }
-                else if (c[0] >= 4) { const uint8_t *k = L3_KIT[kit & 7].c[kit >> 3][c[0] - 4]; r = k[0] * c[1] >> 7; g = k[1] * c[1] >> 7; bb = k[2] * c[1] >> 7; }
-                VRAM_E[(CUT_PAL0 + np * 32) / 2 + i] = (uint16_t)((mini(255, r) >> 3) | ((mini(255, g) >> 3) << 5) | ((mini(255, bb) >> 3) << 10));
-            }
         }
     free(tmp); fclose(f);
     vramSetBankB(VRAM_B_TEXTURE_SLOT0); vramSetBankD(VRAM_D_TEXTURE_SLOT1); vramSetBankE(VRAM_E_TEX_PALETTE);
@@ -560,7 +591,7 @@ void r3_cut_front(void) { zi = -8000; }
 #else
 const uint8_t *r3_kit_rgb(int kit, bool libero) { static const uint8_t z[3]; (void)kit; (void)libero; return z; }
 int r3_kit(const char *sn) { (void)sn; return 0; }
-bool r3_cut_load(int kind, int style, const uint8_t j[3], const uint8_t h[3], int skin, int num, int kit) { (void)kind; (void)style; (void)j; (void)h; (void)skin; (void)num; (void)kit; return false; }
+bool r3_cut_load(int kind, const uint8_t j[3], const uint8_t h[3], int skin, int num, int kit, const Look *look) { (void)kind; (void)look; (void)j; (void)h; (void)skin; (void)num; (void)kit; return false; }
 void r3_cut_char(int view, const CutView *v, const V2 *clip, int n) { (void)view; (void)v; (void)clip; (void)n; }
 bool r3_cut_ball(float f, float o[3]) { (void)f; (void)o; return false; }
 void r3_cut_front(void) {}

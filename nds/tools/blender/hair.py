@@ -3,7 +3,7 @@
 앞머리·얼굴 둘레는 그대로 두고, 묶은 다발(긴 조각 다섯)만 바꾼다. 가닥은 원래 모델처럼 납작한 다발을 겹쳐 만들어 같은 선이 그려진다."""
 import math
 import bmesh
-from mathutils import Vector
+from mathutils import Matrix, Vector
 ROOT = Vector((0, .112, 1.655))                       # 묶은 자리
 CHAIN = [("J_Bip_C_Head", 1.655), ("J_Sec_Hair2_03", 1.555), ("J_Sec_Hair3_03", 1.435), ("J_Sec_Hair4_03", 1.305), ("J_Sec_Hair5_03", 1.149)]
 
@@ -48,7 +48,8 @@ def blob(c, r, stretch=(1, 1, 1), nu=20, nv=12):
     return V, F
 
 
-def bob():
+def bob(end=(1.470, .005), top=(1.474, .007), curl_=1.0, ear=76):
+    """end·top 안·바깥 가닥이 끝나는 높이와 들쭉날쭉한 폭, curl_ 끝이 안으로 말리는 정도(음수면 바깥으로 뻗는다), ear 귀 위 가닥이 내려오는 각도"""
     C = Vector((0, .022, 1.598)); R = (.083, .102, .0865); parts = []
     ease = lambda t: t * t * (3 - 2 * t)
     def one(phi, lift, end, w, curl):
@@ -57,16 +58,16 @@ def bob():
             T = .56                                   # 앞 절반은 머리통을 타고 내려오고 나머지는 곧게 떨어진다
             if t < T:
                 a = math.radians(6 + 90 * t / T); return C + Vector(((R[0] + lift) * math.sin(a) * s, (R[1] + lift) * math.sin(a) * c, (R[2] + lift) * math.cos(a)))
-            u = (t - T) / (1 - T); p = path(T - 1e-6); q = 1 + .06 * math.sin(math.pi * u * .8) - curl * u * u
+            u = (t - T) / (1 - T); p = path(T - 1e-6); q = 1 + .06 * math.sin(math.pi * u * .8) - curl_ * curl * u * u
             return Vector((p.x * q, C.y + (p.y - C.y) * q, p.z + (end - p.z) * u))
         out = lambda t: Vector((s * .9, c, .25 if t < .4 else 0)) if t > .12 else Vector((s * .3, c * .3, 1))
         wid = lambda t: w * (.35 + .65 * ease(min(1, t / .45))) * (1 if t < .72 else max(.03, 1 - ((t - .72) / .28) ** 1.7))
         parts.append(strand(path, wid, lambda t: .0060 * min(1, .25 + t * 2.2) * (1 if t < .8 else max(.1, 1 - (t - .8) / .2)), out))
-    for i in range(13): one(math.radians(-76 + 152 * i / 12), .000, 1.470 + .005 * (i % 2), .023, .10)
-    for i in range(9): one(math.radians(-70 + 140 * i / 8), .0045, 1.474 + .007 * ((i * 7) % 3), .0165, .04)
+    for i in range(13): one(math.radians(-76 + 152 * i / 12), .000, end[0] + end[1] * (i % 2), .023, .10)
+    for i in range(9): one(math.radians(-70 + 140 * i / 8), .0045, top[0] + top[1] * ((i * 7) % 3), .0165, .04)
     for q in (-1, 1):                                  # 귀 위: 앞머리와 사이가 비지 않게 짧은 가닥으로 잇는다
         for i, p in enumerate((86, 98, 110)):
-            a0 = math.radians(q * p); path = lambda t, a0=a0, i=i: C + Vector(((R[0] + .001) * math.sin(math.radians(8 + (76 - 2 * i) * t)) * math.sin(a0), (R[1] - .012 * i) * math.sin(math.radians(8 + (76 - 2 * i) * t)) * math.cos(a0), (R[2] + .001) * math.cos(math.radians(8 + (76 - 2 * i) * t))))
+            a0 = math.radians(q * p); path = lambda t, a0=a0, i=i: C + Vector(((R[0] + .001) * math.sin(math.radians(8 + (ear - 2 * i) * t)) * math.sin(a0), (R[1] - .012 * i) * math.sin(math.radians(8 + (ear - 2 * i) * t)) * math.cos(a0), (R[2] + .001) * math.cos(math.radians(8 + (ear - 2 * i) * t))))
             parts.append(strand(path, lambda t: .018 * (.35 + .65 * min(1, t * 2)) * (1 if t < .75 else max(.05, 1 - ((t - .75) / .25) ** 1.6)), lambda t: .0055 * min(1, .2 + 2 * t), lambda t, path=path: path(t) - C))
     return parts
 
@@ -82,9 +83,9 @@ def bun():
     return parts
 
 
-def braid():
-    parts = []; L = .50
-    def axis(u): return ROOT + Vector((0, .020 + .055 * math.sin(min(1, u * 2.2) * math.pi / 2) - .030 * u, .012 * math.sin(min(1, u * 8) * math.pi) - L * u ** 1.05))
+def braid(root=ROOT, L=.50, out=(.020, .055)):
+    parts = []
+    def axis(u): return root + Vector((0, out[0] + out[1] * math.sin(min(1, u * 2.2) * math.pi / 2) - .030 * u, .012 * math.sin(min(1, u * 8) * math.pi) - L * u ** 1.05))
     for k in range(3):                                 # 세 갈래를 번갈아 엮는다
         ph = 2 * math.pi * k / 3; fat = lambda u: .021 * (1 - .35 * u)
         path = lambda t, ph=ph: axis(t) + Vector((fat(t) * .95 * math.sin(9.5 * math.pi * t + ph), fat(t) * .62 * math.sin(19 * math.pi * t + 2 * ph), 0)) * min(1, t * 14 + .2)
@@ -102,19 +103,39 @@ def braid():
     return parts
 
 
-def short():
+def short(root=ROOT, drop=1.0, back=1.0):
     """짧은 묶음: 묶은 자리에서 뒤로 살짝 솟았다가 목덜미 높이로 떨어지는 다발 아홉"""
     parts = []
     for i, (x, far, end, w) in enumerate([(0, .098, -.205, .027), (-.5, .090, -.200, .025), (.5, .090, -.195, .025), (-1, .074, -.180, .021), (1, .074, -.185, .021), (-.35, .062, -.190, .022), (.35, .060, -.180, .022), (-.7, .108, -.165, .014), (.65, .110, -.175, .014)]):
-        def path(t, x=x, far=far, end=end): return ROOT + Vector((x * .030 * math.sin(math.pi * min(1, .12 + t * .75)), far * math.sin(min(1, t * 1.5) * math.pi / 2) - .014 * max(0, t - .6) / .4, .030 * math.sin(math.pi * min(1, t * 2.6)) + end * t ** 1.7))
+        def path(t, x=x, far=far, end=end): return root + Vector((x * .030 * math.sin(math.pi * min(1, .12 + t * .75)), back * far * math.sin(min(1, t * 1.5) * math.pi / 2) - .014 * max(0, t - .6) / .4, .030 * math.sin(math.pi * min(1, t * 2.6)) + drop * end * t ** 1.7))
         def wid(t, w=w): return w * (.30 + .70 * min(1, t / .35)) * (1 if t < .55 else max(.02, 1 - ((t - .55) / .45) ** 1.35))
         parts.append(strand(path, wid, lambda t: .010 * (1 if t < .6 else max(.08, 1 - (t - .6) / .4)), lambda t, x=x: Vector((x * .5, .8, .5))))
-    parts.append(tie()); return parts
+    parts.append(tie(root)); return parts
 
 
-def tie():
+def tie(root=ROOT):
     ax = Vector((0, .75, .35)).normalized(); e1 = Vector((1, 0, 0)); e2 = ax.cross(e1)
-    return strand(lambda t: ROOT + ax * .012 + (e1 * math.cos(6.2 * t) + e2 * math.sin(6.2 * t)) * .017, lambda t: .007, lambda t: .005, lambda t: e1 * math.cos(6.2 * t) + e2 * math.sin(6.2 * t), 8)
+    return strand(lambda t: root + ax * .012 + (e1 * math.cos(6.2 * t) + e2 * math.sin(6.2 * t)) * .017, lambda t: .007, lambda t: .005, lambda t: e1 * math.cos(6.2 * t) + e2 * math.sin(6.2 * t), 8)
+
+
+def spin(parts, root, deg):
+    """묶은 자리를 중심으로 수평으로 돌린다 (양갈래)"""
+    M = Matrix.Rotation(math.radians(deg), 3, "Z"); return [([root + M @ (p - root) for p in V], F) for V, F in parts]
+
+
+def twin():
+    o = []
+    for q in (-1, 1): r = Vector((q * .066, .062, 1.640)); o += spin(short(r, 1.25), r, -q * 52)
+    return o
+
+
+CROP = dict(end=(1.552, .005), top=(1.560, .009), curl_=2.2, ear=58)      # 숏컷: 귀가 드러나고 목덜미가 짧다
+# 머리 모양 (2026-12-27 사용자 "헤어스타일도 더 늘리고 / 숏컷도 필요하다"). 번호는 source/look.c 의 표와 같다: 이름, 묶은 모양, 앞머리, 흔들리는 다발인가
+STYLES = [("bob", bob, "full", 0), ("short", short, "swept", 1), ("bun", bun, "curtain", 0), ("long", list, "part", 1), ("braid", braid, "curtain", 1),
+          ("bobcenter", bob, "curtain", 0), ("bobswept", bob, "swept", 0), ("bunslick", bun, None, 0), ("bunlocks", bun, "locks", 0), ("ponybangs", short, "full", 1), ("longbangs", list, "full", 1), ("longsweep", list, "sweep", 1),
+          ("crop", lambda: bob(**CROP), "swept", 0), ("spiky", lambda: bob((1.535, .007), (1.548, .014), -1.3, 62), "full", 0), ("cropback", lambda: bob(**CROP), None, 0),
+          ("half", lambda: bob((1.405, .006), (1.412, .009)) + short(ROOT + Vector((0, .004, -.005)), .75), "curtain", 0), ("low", lambda: short(Vector((0, .098, 1.535)), 1.45, .62), "part", 1), ("twin", twin, "full", 1)]
+SHAPE = {n: (f, w) for n, f, _, w in STYLES}; BANGS = {n: b for n, _, b, _ in STYLES}
 
 
 def fringe(kind):
@@ -172,8 +193,9 @@ def tone(me, mi, pts):
 
 def apply(varm, meshes, style, bangs=None):
     if style == "long" and not bangs: return
+    keep = SHAPE[style][0] is list      # 원래 모델의 긴 묶음을 그대로 쓴다
     o = next(m for m in meshes if m.name.startswith("Hair")); me = o.data; W = o.matrix_world.copy(); I = W.inverted()
-    tail = [g for g in islands(me) if style != "long" and min((W @ me.vertices[i].co).z for i in g) < 1.3]; print("HAIR", style, "묶은 다발", len(tail))
+    tail = [g for g in islands(me) if not keep and min((W @ me.vertices[i].co).z for i in g) < 1.3]; print("HAIR", style, "묶은 다발", len(tail))
     mi = next(i for i, m in enumerate(me.materials) if "Bangs" in m.name); idx = {i for g in tail for i in g}
     uv = me.uv_layers.active.data; pts = [tuple(uv[l].uv) for p in me.polygons if p.material_index == mi for l in p.loop_indices]; spot = tone(me, mi, pts)
     vg = {g.name: g for g in o.vertex_groups}
@@ -182,13 +204,13 @@ def apply(varm, meshes, style, bangs=None):
             try: g.remove([i])
             except RuntimeError: pass
         ch = [(n, h) for n, h in CHAIN if n in vg]
-        if style not in ("short", "braid") or z >= ch[0][1]: vg["J_Bip_C_Head"].add([i], 1, "REPLACE"); return
+        if not SHAPE[style][1] or z >= ch[0][1]: vg["J_Bip_C_Head"].add([i], 1, "REPLACE"); return
         for (a, za), (b, zb) in zip(ch, ch[1:] + [("", -1)]):
             if z > zb:
                 k = 0 if not b else min(1, max(0, (za - z) / (za - zb))); vg[a].add([i], 1 - k, "REPLACE")
                 if b and k > 0: vg[b].add([i], k, "REPLACE")
                 return
-    parts = dict(bob=bob, bun=bun, braid=braid, short=short, long=list)[style](); tailn = len(parts); parts += fringe(bangs) if bangs else []; n0 = len(me.vertices); bm = bmesh.new(); bm.from_mesh(me); mark = bm.verts.layers.int.new("hairnew"); bm.verts.ensure_lookup_table(); old = [bm.verts[i] for i in idx]; lay = bm.loops.layers.uv.active
+    parts = SHAPE[style][0](); tailn = len(parts); parts += fringe(bangs) if bangs else []; n0 = len(me.vertices); bm = bmesh.new(); bm.from_mesh(me); mark = bm.verts.layers.int.new("hairnew"); bm.verts.ensure_lookup_table(); old = [bm.verts[i] for i in idx]; lay = bm.loops.layers.uv.active
     new = []
     for pi, (V, F) in enumerate(parts):
         vs = [bm.verts.new(I @ p) for p in V]; new += [(v, 1 if pi < tailn else 2) for v in vs]; fs = []

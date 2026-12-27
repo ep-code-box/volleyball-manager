@@ -11,8 +11,8 @@ int r3_models;
 #include <math.h>
 #include "live3d_data.h"
 #include "hero3d_data.h"
+#include "look.h"
 #define NIDS 26
-#define L3_HI_MAX 0      // 경기에서 고급 모델로 그릴 수. 2026-12-23 사용자 결정: 좋은 모델은 컷신에서만, 경기는 모두 같은 보통 모델 (2026-12-24: 하이라이트 주인공은 좋은 모델, 아래 r3_hero_load)
 typedef struct { uint16_t first, n; uint32_t loop; } L3Clip;
 typedef struct { int16_t t, p[3], q[L3_BONES][4]; } L3Key;      // 시각(되풀이 1/16384 바퀴, 아니면 1/4096초), 골반 자리(1/4096m), 뼈마다 선 자세에서 돈 만큼(1/16384)
 typedef struct { int16_t q[L3_BONES][4], p[3]; int16_t clip; uint8_t w, expr; uint32_t seen; } L3Body;
@@ -24,12 +24,13 @@ static const int16_t (*boff)[3], (*brest)[3];
 static L3Body *bodies, *from;
 static uint32_t frame_no;
 static int kit_of[2];
-static uint16_t pal[NIDS * 64];      // 선수마다 몸 32색 + 머리 32색
-#define NTEX (2 * L3_LODS + L3_LODS * L3_STYLES * L3_EXPR)
-static uint32_t texaddr[NTEX];
+#define BPAL 96                     // 몸 색표 칸 (장비 구역까지, 16의 배수). 그 뒤 32칸이 머리
+#define PALN (BPAL + 32)
+static uint16_t pal[NIDS * PALN];   // 선수마다
+static uint32_t texbody[2], texhead[L3_HEADS][L3_EXPR];      // 머리 그림은 이번 경기에 나오는 모양만 올린다
+static uint8_t hair_of[NIDS];
 static int hero_id = -1, hero_now;      // 이번 화면에 주인공을 좋은 모델로 그렸나
-static int on_last, on_now, act_now, act_last, hi_now;      // 이번·지난 화면에 보인 선수, 그중 공을 다루는 선수, 고급 모델로 그린 수
-static bool want_hi;
+static int on_last, on_now;      // 이번·지난 화면에 보인 선수 수
 int r3_scene_vtx;      // 선수 말고 다른 것들이 쓴 꼭짓점 (r3d.c)
 static int scene_last;
 static bool tex_in;
@@ -63,17 +64,17 @@ void r3_live_vram(void) {
     if (!f || !tmp) { if (f) fclose(f); free(tmp); return; }
     setvbuf(f, NULL, _IONBF, 0);
     vramSetBankB(VRAM_B_LCD); vramSetBankD(VRAM_D_LCD);
-    uint32_t at = 0;
-    for (int i = 0; i < NTEX; i++) {
-        int j = i - 2 * L3_LODS, half = L3_STYLES * L3_EXPR;      // 몸: 단계 × 팀, 머리: 단계 × 머리 모양 × 표정
-        if (L3_HI_MAX == 0 && (j < 0 ? i >= 2 : j >= half)) { texaddr[i] = 0; continue; }      // 안 쓰는 고급 그림은 올리지 않는다: 그 자리에 하이라이트 주인공이 들어간다
-        uint32_t n = j < 0 ? L3_BODY_BYTES : j < half ? L3_HEAD_BYTES0 : L3_HEAD_BYTES1;
-        uint32_t off = j < 0 ? sec[L3_SEC_TEX][0] + (uint32_t)(i / 2 * L3_KITS + kit_of[i & 1]) * n : sec[L3_SEC_TEX + 1][0] + (j < half ? (uint32_t)j * n : (uint32_t)half * L3_HEAD_BYTES0 + (uint32_t)(j - half) * n);
-        texaddr[i] = at;
+    // 먼저 두 팀 옷, 그다음 머리. 선발부터 올려 뱅크 B 를 채우고, 넘치면 뱅크 D 끝의 빈자리(주인공이 쓰지 않는 40KB)에 둔다
+    uint32_t at = 0; uint8_t order[L3_HEADS], n = 0; bool seen[L3_HEADS] = {0};
+    for (int i = 0; i < 12; i++) for (int t = 0; t < 2; t++) { int h = L3_HEAD_OF[hair_of[t * 12 + i]]; if (!seen[h]) { seen[h] = true; order[n++] = (uint8_t)h; } }
+    for (int i = 0; i < 2 + n; i++) {
+        uint32_t size = i < 2 ? L3_BODY_BYTES : L3_HEAD_BYTES * L3_EXPR, off = i < 2 ? sec[L3_SEC_TEX][0] + (uint32_t)kit_of[i] * size : sec[L3_SEC_TEX + 1][0] + (uint32_t)order[i - 2] * size;
+        if (at < 0x20000 && at + size > 0x20000) at = 0x36000;
+        if (i < 2) texbody[i] = at; else for (int e = 0; e < L3_EXPR; e++) texhead[order[i - 2]][e] = at + (uint32_t)e * L3_HEAD_BYTES;
         uint8_t *dst = at < 0x20000 ? (uint8_t *)VRAM_B + at : (uint8_t *)VRAM_D + (at - 0x20000);
         fseek(f, (long)off, SEEK_SET);
-        for (uint32_t o = 0; o < n; o += 8192) { uint32_t k = n - o < 8192 ? n - o : 8192; fread(tmp, 1, k, f); DC_FlushRange(tmp, k); dmaCopyWords(3, tmp, dst + o, k); }
-        at += n;
+        for (uint32_t o = 0; o < size; o += 8192) { uint32_t k = size - o < 8192 ? size - o : 8192; fread(tmp, 1, k, f); DC_FlushRange(tmp, k); dmaCopyWords(3, tmp, dst + o, k); }
+        at += size;
     }
     vramSetBankB(VRAM_B_TEXTURE_SLOT0); vramSetBankD(VRAM_D_TEXTURE_SLOT1);
     free(tmp); fclose(f); tex_in = true;
@@ -96,7 +97,7 @@ void r3_hero_load(int id, int style, int kit) {
     for (int i = 0; ok && i < 4; i++) { fseek(f, (long)L[i], SEEK_SET); ok = fread(hero_buf + hero_l[i], 4, len[i] + 1, f) == len[i] + 1; }
     DC_FlushRange(hero_buf, sum);
     const uint32_t src[2] = {t[HERO_KIT] + (uint32_t)(kit & 7) * HERO_KIT_BYTES, t[HERO_HTEX]}, n[2] = {HERO_KIT_BYTES, HERO_HTEX_BYTES};
-    vramSetBankD(VRAM_D_LCD);      // 경기용 그림은 뱅크 B 안에 다 들어가므로(r3_live_vram) 화면은 깨지지 않는다
+    vramSetBankD(VRAM_D_LCD);      // 선발의 그림은 뱅크 B 에 있으므로(r3_live_vram) 화면은 깨지지 않는다
     for (int i = 0; ok && i < 2; i++) {
         fseek(f, (long)src[i], SEEK_SET);
         for (uint32_t o = 0; o < n[i] && ok; o += 8192) { ok = fread(tmp, 1, 8192, f) == 8192; DC_FlushRange(tmp, 8192); dmaCopyWords(3, tmp, (uint8_t *)VRAM_D + i * 0x10000 + o, 8192); }
@@ -111,19 +112,26 @@ const uint8_t *r3_kit_rgb(int kit, bool libero) { return L3_KIT[kit].c[libero][0
 int r3_kit(const char *sn) { for (int i = 0; i < L3_KITS; i++) if (!strncmp(sn, L3_KIT[i].sn, 3)) return i; return 0; }
 void r3_live_team(int team, const char *sn) { kit_of[team] = r3_kit(sn); }
 static uint16_t c5(int r, int g, int b) { if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255; return (uint16_t)(r >> 3 | (g >> 3) << 5 | (b >> 3) << 10); }
-void r3_live_player(int id, int team, bool libero, int skin, const uint8_t hair[3]) {
-    static const uint8_t SK[3][3] = {{250, 222, 206}, {222, 170, 132}, {146, 96, 68}}, HB[L3_HEAD_COLS][4] = L3_HEAD_PAL, BB[32][5] = L3_BODY_PAL;
-    uint16_t *b = &pal[id * 64], *h = b + 32;
+void r3_live_hair(int id, int hair) { hair_of[id] = (uint8_t)(hair % L3_STYLES); }
+void r3_live_player(int id, int team, bool libero, int skin, const uint8_t hair[3], const Look *lk) {
+    static const uint8_t SK[3][3] = {{250, 222, 206}, {222, 170, 132}, {146, 96, 68}}, HB[L3_HEAD_COLS][4] = L3_HEAD_PAL, BB[L3_BODY_COLS][5] = L3_BODY_PAL;
+    uint16_t *b = &pal[id * PALN], *h = b + BPAL;
     const uint8_t (*k)[3] = L3_KIT[kit_of[team]].c[libero];
     const uint8_t *s = SK[skin % 3];
-    for (int i = 0; i < 32; i++) {
+    for (int i = 0; i < L3_ZONE0; i++) {
         const uint8_t *m = BB[i], *c = m[0] == 0 ? s : m[0] < 8 ? k[m[0] - 1] : NULL;
         b[i] = c ? c5((c[0] * m[1] >> 7) + m[4], (c[1] * m[2] >> 7) + m[4], (c[2] * m[3] >> 7) + m[4]) : c5(m[1], m[2], m[3]);
     }
+    for (int z = 0; z < 12; z++) for (int l = 0; l < 5; l++) b[L3_ZONE0 + z * 5 + l] = b[z < 8 ? L3_LEG[lk->leg][z][l] : L3_ARM[lk->arm][z - 8][l]];      // 장비: 구역 색만 바꾼다
     for (int i = 0; i < L3_HEAD_COLS; i++) {
         const uint8_t *c = HB[i];
         int w = c[1] > 64 ? (c[1] - 64) * 29 >> 6 : 0;      // 밝은 단계에는 흰빛을 조금
         h[i] = c[0] == 1 ? c5(c[1] * s[0] / 252, c[2] * s[1] / 237, c[3] * s[2] / 231) : c[0] == 2 ? c5(c[1] * hair[0] / 64 + w, c[2] * hair[1] / 64 + w, c[3] * hair[2] / 64 + w) : c5(c[1], c[2], c[3]);
+    }
+    if (lk->band) {      // 헤어밴드: 25~28 가운데 띠, 29~31 은 넓은 수건만
+        static const uint8_t DARK[3] = {54, 52, 66}, WHITE[3] = {250, 248, 246}, K[7] = {95, 110, 122, 128, 102, 118, 128};
+        const uint8_t *c = lk->band == BAND_TEAM ? k[0] : lk->band == BAND_BLACK ? DARK : WHITE;
+        for (int i = 0; i < (lk->band == BAND_TOWEL ? 7 : 4); i++) h[25 + i] = c5(c[0] * K[i] >> 7, c[1] * K[i] >> 7, c[2] * K[i] >> 7);
     }
 }
 void r3_live_pal(void) {
@@ -134,9 +142,9 @@ void r3_live_expr(int id, int e) { if (id < NIDS && bodies) bodies[id].expr = (u
 void r3_live_begin(void) {
     if (!tex_in) return;
     frame_no++;
-    act_last = act_now; scene_last = r3_scene_vtx > 900 ? r3_scene_vtx : 900;      // 컷신에서 돌아온 첫 화면은 지난 값이 0 이다: 코트·네트 몫을 늘 남겨 둔다
+    scene_last = r3_scene_vtx > 900 ? r3_scene_vtx : 900;      // 컷신에서 돌아온 첫 화면은 지난 값이 0 이다: 코트·네트 몫을 늘 남겨 둔다
     on_last = on_now;
-    on_now = act_now = hi_now = hero_now = r3_scene_vtx = 0;
+    on_now = hero_now = r3_scene_vtx = 0;
     static const int T[2] = {RGB15(28, 25, 26), RGB15(31, 31, 31)};
     for (int i = 0; i < 32; i++) GFX_TOON_TABLE[i] = (uint16_t)T[i >= 5];
     glLight(0, RGB15(31, 31, 31), floattov10(L3_LX), floattov10(L3_LY), floattov10(L3_LZ));
@@ -180,9 +188,8 @@ static int zslot; void r3_live_depth(int *zi) { zslot = *zi; *zi += 1100; }
 uint32_t r3_live_us[2];
 static int expect = 12;
 void r3_live_expect(int n) { expect = n; }
-void r3_live_near(bool on) { want_hi = on; }
-int r3_live_polys(void) { return hero_now * (HERO_FRONT - L3_FRONT0) + on_now * L3_FRONT0 + hi_now * (L3_FRONT1 - L3_FRONT0) + r3_scene_vtx / 4; }
-int r3_live_verts(void) { return hero_now * (HERO_VERT - L3_VERT0) + on_now * L3_VERT0 + hi_now * (L3_VERT1 - L3_VERT0) + r3_scene_vtx; }
+int r3_live_polys(void) { return hero_now * (HERO_FRONT - L3_FRONT) + on_now * L3_FRONT + r3_scene_vtx / 4; }
+int r3_live_verts(void) { return hero_now * (HERO_VERT - L3_VERT) + on_now * L3_VERT + r3_scene_vtx; }
 // 뼈 자세 → 위치 행렬 (행 벡터 순서 4x3). 앞 선수의 묶음이 3D 칩에서 그려지는 동안 CPU 는 여기까지 미리 계산한다
 HOT __attribute__((noinline)) static void skeleton(const L3Body *b, int32_t T[L3_BONES][12]) {
     int P[L3_BONES][3], M[L3_BONES][9];
@@ -212,16 +219,7 @@ void r3_live_draw(const V2 q[4], bool flip, const R3Actor *a) {
     // 화면 밖이면 그리지 않는다 (칸은 4m 폭이라 몸이 닿을 수 있는 가운데만 본다)
     float mx = (q[0].x + q[1].x + q[2].x + q[3].x) * .25f, hw = (q[1].x - q[0].x) * .36f;
     if (mx + hw < 0 || mx - hw > 256 || q[3].y < 0 || q[0].y > 192) return;
-    // 고급 모델: 공을 다루는 선수 먼저, 그다음 카메라에 가까운 선수부터 (뒤에서 앞으로 그리므로 나중 순서). 면 2048·꼭짓점 6144 한도에서 남는 만큼만
-    static int room;
-    if (!on_now) {
-        int n = expect, f = (1960 - scene_last / 4 - n * L3_FRONT0) / (L3_FRONT1 - L3_FRONT0), v = (5900 - scene_last - n * L3_VERT0) / (L3_VERT1 - L3_VERT0);
-        room = f < v ? f : v; if (room > L3_HI_MAX) room = L3_HI_MAX;
-    }
-    on_now++; act_now += want_hi;
-    if (on_now > expect) room--;      // 어림보다 많이 나오면 그만큼 고급 모델을 줄인다
-    bool hi = hi_now < room && (want_hi || expect - on_now < room - act_last);
-    hi_now += hi;
+    on_now++;
     int32_t T[L3_BONES + HERO_PAIRS][12];
     pose(b, &from[id], c, a->t);
     skeleton(b, T);
@@ -231,7 +229,7 @@ void r3_live_draw(const V2 q[4], bool flip, const R3Actor *a) {
         static int shot, age, deny;
         if (shot != (int)a->hero) { shot = (int)a->hero; age = 0; deny = 0; }
         int rest = (age >= 2 && on_last < expect ? on_last : expect) - 1;      // 함께 그릴 선수: 어림(expect)은 넉넉하므로 지난 화면에 실제로 그린 수로. 장면이 막 바뀐 두 화면은 앞 장면의 수라서 어림을 쓴다
-        bool fit = 1960 - scene_last / 4 - rest * L3_FRONT0 >= HERO_FRONT && 6000 - scene_last - rest * L3_VERT0 >= HERO_VERT;
+        bool fit = 1960 - scene_last / 4 - rest * L3_FRONT >= HERO_FRONT && 6000 - scene_last - rest * L3_VERT >= HERO_VERT;
         if (++age > 4 && !fit) deny = 1;
         hero = fit && !deny;
     }
@@ -269,19 +267,19 @@ void r3_live_draw(const V2 q[4], bool flip, const R3Actor *a) {
     load_bones(T, hero ? L3_BONES + HERO_PAIRS : L3_BONES);
     glPolyFmt(POLY_ALPHA(31) | (flip ? POLY_CULL_FRONT : POLY_CULL_BACK) | POLY_ID(8 + id % 32) | POLY_TOON_HIGHLIGHT | POLY_FORMAT_LIGHT0);
     if (hero) {
-        GFX_TEX_FORMAT = L3_HEAD0_FMT | (texaddr[2 * L3_LODS + st * L3_EXPR + b->expr] >> 3); GFX_PAL_FORMAT = (PAL0 + id * 128 + 64) >> 4;
+        GFX_TEX_FORMAT = L3_HEAD_FMT | (texhead[L3_HEAD_OF[st]][b->expr] >> 3); GFX_PAL_FORMAT = (PAL0 + (id * PALN + BPAL) * 2) >> 4;
         list((const uint32_t *)(hero_buf + hero_l[0])); list((const uint32_t *)(hero_buf + hero_l[3])); r3_live_wait();      // 피부는 머리 색표를 함께 쓴다
-        GFX_PAL_FORMAT = (PAL0 + id * 128) >> 4;      // 몸·손의 그림 자리는 묶음 안에 들어 있다
+        GFX_PAL_FORMAT = (PAL0 + id * PALN * 2) >> 4;      // 몸·손의 그림 자리는 묶음 안에 들어 있다
         list((const uint32_t *)(hero_buf + hero_l[1])); list((const uint32_t *)(hero_buf + hero_l[2]));
         r3_live_us[1] += cpuGetTiming() - t1;
         return;
     }
     // 짧은 머리를 먼저 보내고 기다린 다음, 긴 몸은 보내 놓고 돌아간다. 몸 묶음 끝에 행렬을 되돌리는 명령까지 들어 있다
-    GFX_TEX_FORMAT = (hi ? L3_HEAD1_FMT : L3_HEAD0_FMT) | (texaddr[2 * L3_LODS + (hi * L3_STYLES + st) * L3_EXPR + b->expr] >> 3); GFX_PAL_FORMAT = (PAL0 + id * 128 + 64) >> 4;
-    list(S(L3_SEC_HEAD + st * L3_LODS + hi));
+    GFX_TEX_FORMAT = L3_HEAD_FMT | (texhead[L3_HEAD_OF[st]][b->expr] >> 3); GFX_PAL_FORMAT = (PAL0 + (id * PALN + BPAL) * 2) >> 4;
+    list(S(L3_SEC_HEAD + st));
     r3_live_wait();
-    GFX_TEX_FORMAT = L3_BODY_FMT | (texaddr[hi * 2 + (id >= 12)] >> 3); GFX_PAL_FORMAT = (PAL0 + id * 128) >> 4;
-    list(S(L3_SEC_BODY + hi));
+    GFX_TEX_FORMAT = L3_BODY_FMT | (texbody[id >= 12] >> 3); GFX_PAL_FORMAT = (PAL0 + id * PALN * 2) >> 4;
+    list(S(L3_SEC_BODY));
     r3_live_us[1] += cpuGetTiming() - t1;
 }
 #endif

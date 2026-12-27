@@ -1,6 +1,7 @@
 // 위 화면 3D 하드웨어로 2D 도형 그리기 (화면 좌표 직교 투영, 그린 순서대로 앞에 온다)
 #pragma once
 #include "common.h"
+#include "look.h"
 
 typedef struct { uint8_t r, g, b; } Col;
 static inline Col col_hex(uint32_t h) { Col c = {(h >> 16) & 255, (h >> 8) & 255, h & 255}; return c; }
@@ -45,7 +46,7 @@ void r3_sprite_bank(void);                          // 다음 r3_sprite 가 이�
 #define R3_CELL_W 4.0f      // 한 칸의 크기(m)와 바닥점의 자리: scripts/players3d.gd 와 같아야 한다
 #define R3_CELL_H 3.0f
 #define R3_CELL_UNDER 0.5f
-typedef struct { float id, clip, t, skin, jersey[3], hair[3], style, turn, num, pitch, kit, expr, hero; } R3Actor;   // 누가(팀*12+번호) 어떤 동작의 몇 초째인가, 피부·상의·머리색·머리 모양(0~4), 화면 안쪽으로 돌아선 각도(라디안), 등번호(좌우로 뒤집어 붙일 때는 음수), 팀 옷(r3_kit, 리베로는 +8), 표정(face_of), 하이라이트 주인공인가 (좋은 모델·큰 해상도로 그린다)
+typedef struct { float id, clip, t, skin, jersey[3], hair[3], style, turn, num, pitch, kit, expr, hero, leg, arm, band; } R3Actor;   // 누가(팀*12+번호) 어떤 동작의 몇 초째인가, 피부·상의·머리색·머리 모양(look.h), 화면 안쪽으로 돌아선 각도(라디안), 등번호(좌우로 뒤집어 붙일 때는 음수), 팀 옷(r3_kit, 리베로는 +8), 표정(face_of), 하이라이트 주인공인가 (좋은 모델·큰 해상도로 그린다)
 #if defined(SPIKE_HOST) || defined(M3D)
 extern int r3_models;       // 1 이면 모델로 그린다
 #else
@@ -58,7 +59,8 @@ int r3_kit(const char *short_name);                 // 팀 줄임말 → 옷 번
 #include <nds.h>
 bool r3_live_load(void);                           // 모델·동작을 읽는다 (한 번). 실패하면 예전 그림으로 그린다
 void r3_live_team(int team, const char *short_name); // 이번 경기 팀 옷을 올린다
-void r3_live_player(int id, int team, bool libero, int skin, const uint8_t hair[3]);
+void r3_live_player(int id, int team, bool libero, int skin, const uint8_t hair[3], const Look *look);
+void r3_live_hair(int id, int hair);                // 그 선수의 머리 모양 (r3_live_vram 전에)
 void r3_live_pal(void);
 void r3_live_expr(int id, int expr);               // 표정: 0 집중 1 기합 2 이 악물기 3 놀람 4 웃음 5 아쉬움
 void r3_live_vram(void);                           // 그림을 텍스처 뱅크에 올린다
@@ -69,8 +71,7 @@ void r3_hero_load(int id, int style, int kit);      // 하이라이트 주인공
 void r3_live_depth(int *zi);
 void r3_live_draw(const V2 q[4], bool flip, const R3Actor *a);
 extern uint32_t r3_live_us[2];
-void r3_live_near(bool on);                         // 다음 선수가 공을 다루는 중 (고급 모델 먼저)
-void r3_live_expect(int n);                         // 이번 화면에 보일 선수 수 (고급 모델 몫을 정한다)
+void r3_live_expect(int n);                         // 이번 화면에 보일 선수 수 (주인공 모델이 들어갈 자리를 정한다)
 int r3_live_polys(void);
 int r3_live_verts(void);
 extern int r3_hw[3];

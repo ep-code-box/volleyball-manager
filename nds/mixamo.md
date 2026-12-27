@@ -1,5 +1,7 @@
 # Mixamo 자료 (저장소에 없음)
 
+> **2026-12-27 폐기.** 새 동작은 실제 경기 영상과 원화에서 만든다 (`docs/VOLLEYBALL_RESEARCH.md` 5·6절). 아래는 지나온 기록이다.
+
 원본 FBX는 Mixamo 이용 조건상 재배포하지 않는다. 다시 렌더하려면 mixamo.com 에서 직접 받아 `nds/mixamo/` 에 아래 이름으로 넣는다.
 
 - 캐릭터: **Jennifer** → `jennifer.fbx` (FBX Binary, T-pose, With Skin)

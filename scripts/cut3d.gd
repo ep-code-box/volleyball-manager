@@ -4,6 +4,7 @@ extends Node
 ## NDS 판은 같은 움직임을 가벼운 모델로 DS 3D 칩이 직접 그린다.
 
 const FR := 19          # 한 장의 앞머리: 엉덩이 3, 카메라 12, 초점 1, 공 3 (r3d_host.c cut_fr)
+const HEAD := 14        # 몇 명, 머리 모양, 피부, 번호, 상의 3, 머리색 3, 옷, 장비 3
 const VIEW := 16        # r3d_host.c CutOut
 const WIDTH := [0.0062, 0.0011, 0.0030]      # 장면마다 외곽선 굵기(m): 전신·눈·상반신
 
@@ -50,7 +51,7 @@ func setup(core, a, px: Vector2i) -> bool:
 		c.current = true
 		cam.append(c)
 		line.append(actors.line_mat.duplicate())
-	buf.resize(4 * (11 + 2 * VIEW))
+	buf.resize(4 * (HEAD + 2 * VIEW))
 	return true
 
 
@@ -116,7 +117,7 @@ func update(core, mat: ShaderMaterial) -> void:
 	var shade := PackedVector4Array()
 	var ofs := PackedVector2Array()
 	for k in 2:
-		var o := 11 + k * VIEW
+		var o := HEAD + k * VIEW
 		fill.append(Vector4(a[o + 4] / 255.0, a[o + 5] / 255.0, a[o + 6] / 255.0, a[o + 3]))
 		rim.append(Vector4(a[o + 7] / 255.0, a[o + 8] / 255.0, a[o + 9] / 255.0, a[o + 10]))
 		shade.append(Vector4(a[o + 11] / 255.0, a[o + 12] / 255.0, a[o + 13] / 255.0, 1.0 if a[o + 14] != 0.0 else 0.0))
@@ -124,11 +125,11 @@ func update(core, mat: ShaderMaterial) -> void:
 		if a[o] < 0.5:
 			vp[k].render_target_update_mode = SubViewport.UPDATE_DISABLED
 			continue
-		var style := clampi(int(a[1]), 0, 4)
+		var style := clampi(int(a[1]), 0, actors.HAIRS - 1)
 		if body[k] == null or body[k].style != style:
 			_make(k, style)
 		var b = body[k]
-		actors._dress(b, clampi(int(a[2]), 0, 2), int(a[10]), Vector3(a[7], a[8], a[9]), int(a[3]))
+		actors._dress(b, clampi(int(a[2]), 0, 2), int(a[10]), Vector3(a[7], a[8], a[9]), int(a[3]), 0, int(a[11]), int(a[12]), int(a[13]))
 		_pose(k, b, a[o + 2])
 		line[k].set_shader_parameter("width", WIDTH[clampi(int(a[o + 1]), 0, 2)])
 		vp[k].render_target_update_mode = SubViewport.UPDATE_ALWAYS

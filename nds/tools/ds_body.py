@@ -101,6 +101,13 @@ RAMP=[(0,[(.80,.62,.60,0),(.89,.77,.75,0),(.955,.895,.875,0),_B,(1.01,1.04,1.06,
 PAL=[]; FIRST={}
 for _m,_l,_b in RAMP: FIRST[_m]=(len(PAL),len(_l),_b); PAL+=[(_m,*v) for v in _l]
 assert len(PAL)==32
+# 장비 구역 (2026-12-27): 팔다리의 맨살을 열두 토막으로 나누어 토막마다 색 번호를 따로 준다. 선수마다 색표만 바꾸면 보호대·슬리브·양말·토시가 되므로
+# 그림을 더 올리지 않는다. 어느 장비가 어느 토막에 무슨 천을 입히는지는 source/live3d.c 의 LEG_·ARM_ 표
+LEGZ=[(.720,.866),(.690,.720),(.646,.690),(.430,.468),(.405,.430),(.350,.385),(.190,.405),(.158,.190)]; ARMZ=[(.210,.284),(.284,.384),(.384,.485),(.485,.545)]; ZONE0=len(PAL); ZLV=5      # 높이, 몸 가운데에서 거리
+for _i in range(12): FIRST[10+_i]=(ZONE0+_i*ZLV,ZLV,3); PAL+=[(0,*v) for v in RAMP[0][1]]
+NM=len(FIRST)
+def zones(v,L,k0,c,free):      # 토막에 재질 번호를 매긴다 (나중 것이 이긴다: 줄무늬는 넓은 토막 위에)
+    for i in sorted(range(len(L)),key=lambda i:L[i][0]-L[i][1]): c[free&(v>L[i][0])&(v<=L[i][1])]=k0+i
 def rgb(i,skin,kit):      # 색 번호 → 색 (mkds3d.py 의 미리보기와 live3d.c 가 같은 식)
     v=PAL[i]; c=np.array(v[1:4],float)
     if v[0]>=8: return c
@@ -123,14 +130,14 @@ def paint(pat,motif,shorts):
     T+=-1.3*ss(1.022,1.004,y); T=np.where(q,-2.1*ss(.955,.985,y)+.8*g(b-.5,.25)-.9*g(side,.09),T); T=np.where(I==0,-1.6*ss(.030,.0,y-neck)*fr-.9*~fr,T); M[:ROWS*K]=I; S[:ROWS*K]=T
     yy,xx=np.mgrid[ROWS*K:TH_*K,0:TW*K]; row=(yy+.5)/K-L0-.5; X_=(xx+.5)/K; Q=np.zeros(row.shape,int); R=np.zeros(row.shape)
     def zone(p): x,w=PX[p]; return (X_>=x-1)&(X_<x+w+1),np.clip((X_-x-.5)/(w-1),0,1)*180      # 그 부위 칸인가, 접은 각도(0 앞·위 … 180 뒤·아래)
-    m,t=zone('leg'); h=LY[1]-row/71*(LY[1]-LY[0]); c=np.zeros(row.shape,int); pad=(h<=.646)&(h>.468); pant=h>.866; sock=h<.158; c[pant]=5; c[pant&(abs(t-90)<11)]=6; c[pant&(h<.880)]=6; c[pad]=9; c[sock]=8
+    m,t=zone('leg'); h=LY[1]-row/71*(LY[1]-LY[0]); c=np.zeros(row.shape,int); pad=(h<=.646)&(h>.468); pant=h>.866; sock=h<.158; c[pant]=5; c[pant&(abs(t-90)<11)]=6; c[pant&(h<.880)]=6; c[pad]=9; c[sock]=8; zones(h,LEGZ,10,c,c==0)
     k=np.where(pant,.9*g(t-45,34)-1.1*ss(115,165,t)+crease(h-(.915+.0005*(t-60)),.012,.8)*ss(110,60,t),0.); k=np.where(pad,1.6*g(t-22,34)*g(h-.590,.035)+.8*g(t-22,30)*g(h-.515,.020)-1.0*g(h-.548,.012)*ss(80,40,t)+.7*g(h-.632,.008)-1.0*ss(.482,.468,h),k)
     sk=~(pant|pad|sock); k=np.where(sk,1.1*g(t-34,30)*(g(h-.745,.060)+g(h-.345,.090))-1.5*ss(105,168,t)-2.2*ss(.828,.866,h)*(1-.5*ss(120,60,t))-1.2*ss(.672,.646,h)-2.4*ss(.430,.468,h)*(h<.47)-.8*g(t-150,30)*g(h-.375,.06),k); k=np.where(sock,-1.3*ss(100,160,t)-1.4*g(h-.146,.007)+.6*g(t-40,30),k); Q[m]=c[m]; R[m]=k[m]
-    m,t=zone('arm'); x=AX[0]+row/47*(AX[1]-AX[0]); c=np.zeros(row.shape,int); band=(x>.284)&(x<.384); c[band]=8; k=1.0*g(t,52)-2.0*ss(98,158,t)-.9*g(x-.090,.030)-1.3*ss(.412,.384,x)*(x>.384)-.7*g(x-.270,.014)+.6*g(x-.180,.04)*g(t-60,40)-.9*ss(.60,.66,x)*ss(60,110,t); k=np.where(band,.8*g(t-20,40)-1.4*ss(90,150,t)-1.0*g(x-.334,.008)*ss(130,40,t)-.6*g(x-.379,.006),k); Q[m]=c[m]; R[m]=k[m]
+    m,t=zone('arm'); x=AX[0]+row/47*(AX[1]-AX[0]); c=np.zeros(row.shape,int); zones(x,ARMZ,18,c,c==0); k=1.0*g(t,52)-2.0*ss(98,158,t)-.9*g(x-.090,.030)-1.3*ss(.412,.384,x)*(x>.384)-.7*g(x-.270,.014)+.6*g(x-.180,.04)*g(t-60,40)-.9*ss(.60,.66,x)*ss(60,110,t); Q[m]=c[m]; R[m]=k[m]
     m,t=zone('shoe'); z=row/17*.225-.09; c=np.full(row.shape,8); c[(t>42)&(t<112)&(abs(z-.004)<.013)]=1; k=.9*g(t-20,40)-2.2*ss(128,150,t)-1.1*g(z-.082,.010)*ss(120,70,t)-1.0*(g(z-.030,.006)+g(z-.050,.006))*ss(60,25,t)-.8*ss(-.05,-.09,z); mm=m&(row<19); Q[mm]=c[mm]; R[mm]=k[mm]
     m=(X_>=HU[0]-1)&(X_<HU[0]+HU[1]+1)&(row>=11)&(row<36); hx=np.clip((X_-HU[0]-.5)/(HU[1]-1),0,1); hy=np.clip((row-12)/(HV[1]-1),0,1)      # 손: hx 0 새끼 쪽 … 1 엄지 쪽, hy 0 손목 … 1 손끝
     k=.4*g(hy-.42,.16)-1.0*ss(.12,.0,hy)-.6*ss(.12,.0,hx)
     for q_,y0 in ((.27,.60),(.50,.55),(.73,.58)): k=k-3.6*g(hx-q_,.040)*ss(y0,y0+.10,hy)      # 손가락 사이
     k=k-1.1*g(hy-.50,.035)*(hx>.1)+.8*g(hy-.93,.06); Q[m]=0; R[m]=k[m]
-    M[ROWS*K:]=Q; S[ROWS*K:]=R; M=M.reshape(TH_,K,TW,K).transpose(0,2,1,3).reshape(TH_,TW,-1); S=S.reshape(TH_,K,TW,K).transpose(0,2,1,3).reshape(TH_,TW,-1); n=np.array([(M==j).sum(2)*(1.25 if j in (4,6) else 1) for j in range(10)]); j=n.argmax(0); mk=M==j[...,None]; sh=(S*mk).sum(2)/np.maximum(1,mk.sum(2))
-    F=np.array([FIRST[i] for i in range(10)]); f=F[j]; return (f[...,0]+np.clip(np.round(f[...,2]+sh),0,f[...,1]-1)).astype(np.uint8)
+    M[ROWS*K:]=Q; S[ROWS*K:]=R; M=M.reshape(TH_,K,TW,K).transpose(0,2,1,3).reshape(TH_,TW,-1); S=S.reshape(TH_,K,TW,K).transpose(0,2,1,3).reshape(TH_,TW,-1); n=np.array([(M==j).sum(2)*(1.25 if j in (4,6) else 1) for j in range(NM)]); j=n.argmax(0); mk=M==j[...,None]; sh=(S*mk).sum(2)/np.maximum(1,mk.sum(2))
+    F=np.array([FIRST[i] for i in range(NM)]); f=F[j]; return (f[...,0]+np.clip(np.round(f[...,2]+sh),0,f[...,1]-1)).astype(np.uint8)

@@ -13,7 +13,8 @@
 "track": true 면 카메라가 엉덩이를 앞뒤로 따라가고, 움직인 양(px)을 meta.json 셋째·넷째 칸에 적는다. 키의 "slide": true 는 그 키까지 발을 들지 않고 미끄러뜨린다
 "from": 시각 을 적으면 그 시각부터만 그린다 (되풀이 동작의 첫 바퀴는 머리카락을 흔들어 두는 데만 쓴다)
 job 의 "bones": true 면 그림 대신 뼈 움직임을 bones.json 으로 적는다 (PC 판 실시간 3D 모델용, tools/mk3d_pc.py)
-"mocap": {"file", "walk":[보행 파일, 섞는 비율], "grip"} 을 적으면 사람 동작 기록(mocap.py)을 그대로 옮긴다. walk 를 섞으면 가볍게 뛰기가 된다
+"spin": [[시각, 도], …] 를 적으면 바닥에 있는 몸을 통째로 옆으로 놓인 축 둘레로 굴린다 (롤링 디그, 뒤로 넘어가면 −). "slew": 그동안 몸을 위에서 볼 때 돌린 각도
+"bob": [키마다 골반 높이(m)] 을 적으면 발이 땅에서 떨어지는 되풀이 동작(달리기): 골반이 그 높이를 따르고 발은 바닥을 뚫지 않는다
 "clasp": false 면 주먹을 쥐어도 두 손을 모으지 않는다
 """
 import json, math, os
@@ -190,7 +191,11 @@ def run(arm, job, shoot, OUT):
             for nm, r0, to in (("UpperLeg", kn - up, knee - h), ("LowerLeg", foot - kn, end - knee)): q = (y @ r0).rotation_difference(to) @ y; D[B(f"{s}_{nm}")] = q.slerp(D[B(f"{s}_{nm}")], p["fk"][0]) if walk else q
         R, H = rig.solve(D)
         if walk and p["fk"][0] > 0:                                                     # 엎드린 몸: 바닥보다 내려간 만큼 들어 올린다
-            low += min(0.0, min(H[B(n)].z - low - r for n, r in FLOOR)) * p["fk"][0]
+            sp = pchip([a for a, _ in S["spin"]], [b for _, b in S["spin"]], t) if "spin" in S else 0
+            if sp or "slew" in S:                                                       # 통째로 굴린다: 관절 각도는 그대로, 골반을 지나는 축으로만
+                c = H[B("C_Hips")].copy(); q = Quaternion(Z, rad(pchip([a for a, _ in S["slew"]], [b for _, b in S["slew"]], t))) @ Quaternion(X, rad(sp))
+                up_ = {b.name for b in rig.b[B("C_Hips")].parent_recursive}; R = {n: r if n in up_ else q @ r for n, r in R.items()}; H = {n: h if n in up_ else c + q @ (h - c) for n, h in H.items()}
+            low += min(0.0, min(H[B(n)].z - low - r for n, r in FLOOR + ([("C_Head", 0.02), ("L_UpperArm", 0.06), ("R_UpperArm", 0.06), ("L_LowerLeg", 0.06)] if "spin" in S else []))) * p["fk"][0]
         return R, H, low, mid
 
     anchor = [None, None]
@@ -216,39 +221,18 @@ def run(arm, job, shoot, OUT):
         if t <= t0 or t >= t1: return -low
         u = (t - t0) / (t1 - t0); return -(g0 + (g1 - g0) * u) + 4 * height * u * (1 - u)   # 몸(엉덩이)이 포물선을 그린다
 
-    mo = S.get("mocap")
-    if mo:
-        C = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../mixamo", mo["file"]))); F = C["frames"]; T = S["from"]
-        leg = sum((rig.head[B("L_" + a)] - rig.head[B("L_" + b)]).length for a, b in (("UpperLeg", "LowerLeg"), ("LowerLeg", "Foot"))); k0 = leg / C["leg"]
-        nxt = {"UpperArm": "LowerArm", "LowerArm": "Hand", "UpperLeg": "LowerLeg", "LowerLeg": "Foot"}; fix = {}
-        for n, d in C["dirs"].items():                                      # 기본 자세의 팔다리 방향 차이를 없앤다
-            o, nm = n.split("_"); fix[n] = (rig.head[B(f"{o}_{nxt[nm]}")] - rig.head[B(n)]).rotation_difference(Vector(d))
-        for f in F: f["q"] = {n: (Quaternion(q) @ fix[n]) if n in fix else Quaternion(q) for n, q in f["rot"].items()}
-        wk = json.load(open(os.path.join(os.path.dirname(job["poses"]), mo["walk"][0]))) if mo.get("walk") else None; wr = mo["walk"][1] if wk else 0
-        for q in wk["keys"] if wk else (): q.setdefault("sway", [0]); q.setdefault("roll", [0, 0])
-        bob = mo.get("bob", 1.0); mean = sum(f["hip"][2] for f in F) / len(F)
+    if S.get("bob"):                                                                     # 달리기: 두 발이 다 뜨는 때가 있어 골반 높이를 따로 정한다
+        bt = [k["t"] for k in keys]; bob = lambda t: pchip(bt, S["bob"], t)
 
         def raw(t):
-            u = (t / T) % 1.0 * len(F); i = int(u) % len(F); s = u - int(u); a, b = F[i], F[(i + 1) % len(F)]
-            D = {B(n): a["q"][n].slerp(b["q"][n], s) for n in a["q"]}; h = [a["hip"][c] * (1 - s) + b["hip"][c] * s for c in range(3)]
-            if wk:
-                W0 = rig.deltas(sample(wk["keys"], (t / T) % 1.0 * wk["from"]))
-                for n in D: D[n] = D[n].slerp(W0[n], wr)
-            for s_, side in (("R", -1), ("L", 1)):
-                hand = D[B(f"{s_}_Hand")]
-                for fi, sp in (("Index", 3), ("Middle", 1), ("Ring", -2), ("Little", -4)):
-                    for k in (1, 2, 3): D[B(f"{s_}_{fi}{k}")] = hand @ Quaternion(Z, -side * rad(sp)) @ Quaternion(Y, side * rad(mo.get("grip", 34) * k * (1 + .12 * (fi in ("Ring", "Little")))))
-                for k in (1, 2, 3): D[B(f"{s_}_Thumb{k}")] = hand @ Quaternion(Z, side * rad(10 + 6 * k)) @ Quaternion(Y, side * rad(10 * k))
-            R, H = rig.solve(D)
-            foot = min((H[B(f"{s_}_{b}")] + R[B(f"{s_}_{b}")] @ Vector((0, dy, -rig.head[B(f"{s_}_{b}")].z))).z for s_ in "LR" for b, dy in (("Foot", 0.06), ("ToeBase", -0.05)))
-            return R, H, foot, Vector((h[0] * k0, 0, (h[2] - mean) * k0 * bob))
-        base = -min(q[2] + q[3].z for q in (raw(T * i / 72) for i in range(72)))      # 한 바퀴에서 가장 낮은 발이 바닥에 닿는 높이
+            R, H = rig.solve(rig.deltas(sample(keys, t)))
+            return R, H, min((H[B(f"{s_}_{b}")] + R[B(f"{s_}_{b}")] @ Vector((0, dy, -rig.head[B(f"{s_}_{b}")].z))).z for s_ in "LR" for b, dy in (("Foot", 0.06), ("ToeBase", -0.05)))
+        base = -min(raw(S["from"] * (1 + i / 48))[2] + bob(S["from"] * (1 + i / 48)) for i in range(48))      # 한 바퀴에서 가장 낮은 발이 바닥에 닿는 높이
 
         def pose(t):
-            R, H, foot, h = raw(t); return R, H, -max(base + h.z, -foot)                # 발이 바닥을 뚫지 않게
-        def shift(t): return Vector((raw(t)[3].x, 0, 0))
-        g0 = g1 = 0; print("CLEAR", *(f"{base + q[2] + q[3].z:.3f}" for q in (raw(T * i / 18) for i in range(18))))
-        shoot.fixed = (0.0, 0.0)
+            R, H, foot = raw(t); return R, H, -max(base + bob(t), -foot)
+        def shift(t): return Vector((-sample(keys, t)["sway"][0], 0, 0))
+        g0 = g1 = 0; shoot.fixed = (0.0, 0.0); print("CLEAR", *(f"{base + bob(S['from'] + S['from'] * i / 18) + raw(S['from'] + S['from'] * i / 18)[2]:.3f}" for i in range(18)))
     elif not plant and S.get("track"):
         shoot.fixed = (0.0, 0.0)
         def shift(t): return Vector((-sample(keys, t)["sway"][0], 0, 0))

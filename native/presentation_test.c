@@ -38,14 +38,14 @@ int main(void) {
     receiver.vx=2.2f;assert(!walking_frame(pick_frame(0,0,&receiver,&flip)));
     receiver.vx=1.9f;assert(walking_frame(pick_frame(0,0,&receiver,&flip)));
     for(int swap=0;swap<2;swap++)for(int t=0;t<2;t++)for(int d=-1;d<=1;d+=2) {
-        match_swap=swap;int face=dive_facing(t,v3(0,0,4),v3(d*3,0,7));
+        match_swap=view_swap=swap;int face=dive_facing(t,v3(0,0,4),v3(d*3,0,7));
         PState dive={.an=AN_DIVE,.at=0,.facing=face};
         assert(pick_frame(t,0,&dive,&flip)==FR_DIVE1);
         assert(flip==(d<0));
         float direction;contact_fr(t,&M.teams[t].roster[0],AN_DIVE,face,&direction);
         assert(direction==(float)d);
     }
-    match_swap=0;phase=PH_PLAY;R.beats[0].kind=BK_SET;
+    match_swap=view_swap=0;phase=PH_PLAY;R.beats[0].kind=BK_SET;
     memset(ps,0,sizeof(ps));ps[0][0]=(PState){.on=true,.pos={1,0,3.5f},.jt=-1,.jd=-1};
     M.teams[0].roster[0].height=180;M.teams[0].roster[0].hair_style=0;
     ball=v3(1,1.3f,4.5f);focus=ball;cam_x=0;zoom=2;camera_guard_x=camera_guard_y=0;

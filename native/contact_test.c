@@ -6,6 +6,7 @@
 #include "view.h"
 int main(int argc, char **argv) {
     int frames = argc > 1 ? atoi(argv[1]) : 20000;
+    r3_gpu = r3_models = 1;             // PC 판과 같게 (몸을 트는 각도까지) 재고, 소프트웨어 칠하기는 건너뛴다
     host_init(1, 777);
     for (int f = 0; f < frames; f++) {
         unsigned d = 0;

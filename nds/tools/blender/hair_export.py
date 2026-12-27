@@ -1,13 +1,13 @@
 """PC 판 머리 모양: hair.py 로 바꾼 머리 메시만 뽑아 json 으로 적는다 (mk3d_pc.py 가 원래 모델의 머리 메시와 바꿔 끼운다).
 
-blender -b --factory-startup -P tools/blender/hair_export.py -- 모델.glb 머리 앞머리 출력.json
+blender -b --factory-startup -P tools/blender/hair_export.py -- 모델.glb 머리 앞머리(= 이면 hair.py STYLES 대로) 출력.json
 
 모델 전체를 블렌더로 다시 내보내면 뼈 기준 방향이 바뀌어 동작(motion.bin)이 어긋날 수 있어서, 머리 메시의 점·면만 옮긴다.
 좌표는 glTF 기준 (블렌더 (x, y, z) → glTF (x, z, -y)), 뼈는 이름으로 적는다.
 """
 import bpy, sys, os, json
 argv = sys.argv[sys.argv.index("--") + 1:]
-glb, style, bangs, out = argv[0], argv[1], (argv[2] if argv[2] != "-" else None), argv[3]
+glb, style, bangs, out = argv[0], argv[1], (None if argv[2] == "-" else argv[2]), argv[3]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 before = set(scene.objects)
@@ -16,7 +16,7 @@ new = set(scene.objects) - before
 varm = next(o for o in new if o.type == "ARMATURE")
 vmeshes = [o for o in new if o.type == "MESH"]
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import hair
-hair.apply(varm, vmeshes, style, bangs)
+hair.apply(varm, vmeshes, style, hair.BANGS[style] if bangs == "=" else bangs)
 o = next(m for m in vmeshes if m.name.startswith("Hair")); me = o.data
 me.calc_loop_triangles()
 try: me.calc_normals_split()

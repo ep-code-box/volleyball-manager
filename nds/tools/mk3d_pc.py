@@ -3,14 +3,14 @@
 
   sh tools/bones_all.sh 렌더모음폴더 ; python3 tools/mk3d_pc.py 렌더모음폴더
 
-→ ../assets/player3d/model.bin  (게임에 안 쓰는 표정 모양·법선 그림·축소판을 뺀 모델)
+→ ../assets/player3d/model_0.bin (게임에 안 쓰는 표정 모양·법선 그림·축소판을 뺀 모델, 머리는 단발), hair_0~17.bin (머리 겉면만)
   ../assets/player3d/motion.bin  (동작마다의 뼈 회전. 동작 순서는 m3d_data.h 의 M3_ 번호와 같다)
 동작 목록·시각 맞추기는 mk3d.py 의 CLIPS 를 그대로 읽는다 (NDS 그림과 PC 모델이 같은 시각에 공을 친다).
 """
-import json, struct, sys, io
+import json, re, struct, sys, io
 from pathlib import Path
 from PIL import Image
-ROOT = Path(__file__).resolve().parents[1]; D = Path(sys.argv[1]); OUT = ROOT.parent / "assets/player3d"; OUT.mkdir(parents=True, exist_ok=True)
+ROOT = Path(__file__).resolve().parents[1]; D = Path(sys.argv[1] if len(sys.argv) > 1 else "."); OUT = ROOT.parent / "assets/player3d"; OUT.mkdir(parents=True, exist_ok=True)
 s = (ROOT / "tools/mk3d.py").read_text(); ns = {}; exec(s[s.index("CLIPS = {"):s.index("\n}\n") + 2], ns); CLIPS = ns["CLIPS"]
 
 
@@ -90,7 +90,6 @@ def motion():
     (OUT / "motion.bin").write_bytes(o); print("동작", len(clips), "개, 움직이는 뼈", len(names), "개,", len(o), "바이트", {c[0]: len(c[2]) for c in clips})
 
 
-# 머리 모양별 모델: model_0.bin … (선수 hair_style 번호 순서 = 단발·짧은 묶음·똥머리·긴 묶음·땋기). 머리 json 이 있는 것만
 def digits():
     """등번호 숫자 0~9 를 한 줄로 (칸마다 96×128). 셰이더가 선수 번호대로 골라 상의에 그린다"""
     from PIL import ImageDraw, ImageFont
@@ -100,10 +99,27 @@ def digits():
     f = io.BytesIO(); im.save(f, "PNG"); (OUT / "digits.bin").write_bytes(f.getvalue())
 
 
-digits()
-HAIRS = ["bob", "short", "bun", "long", "braid"]
-model()
-for i, h in enumerate(HAIRS):
-    p = D / "pc_hair" / f"{h}.json"
-    if p.exists(): model(str(p), f"model_{i}.bin")
-if "--model-only" not in sys.argv: motion()
+def hair_bin(src, name):
+    """머리 겉면만 (2026-12-27): 몸·얼굴 그림은 모두 같으므로 모양마다 통째로 두지 않는다. 뼈 이름표, 재질마다 [이름 40, 점 수, 번호 수, 점(자리 3f, 그림 자리 2f, 법선 3b+0, 뼈 4B, 무게 4B), 번호 H]"""
+    P = json.load(open(src)); names = sorted({b for p in P.values() for j in p["j"] for b in j if b}); o = bytearray(struct.pack("<II", len(names), len(P)))
+    for n in names: o += n.encode().ljust(32, b"\0")
+    for m, p in P.items():
+        o += m.replace(" (Instance)", "").encode().ljust(40, b"\0") + struct.pack("<II", len(p["pos"]), len(p["idx"]))
+        for a, u, n, j, w in zip(p["pos"], p["uv"], p["nor"], p["j"], p["w"]):
+            k = [int(round(x * 255)) for x in w]; k[0] += 255 - sum(k); o += struct.pack("<5f4b4B4B", *a, *u, *(max(-127, min(127, round(x * 127))) for x in n), 0, *(names.index(b) if b else 0 for b in j), *k)
+        o += struct.pack(f"<{len(p['idx'])}H", *p["idx"]) + bytes(len(p["idx"]) % 2 * 2)
+    (OUT / name).write_bytes(o); return len(o)
+def read_hair(path):
+    import numpy as np
+    d = Path(path).read_bytes(); nb, np_ = struct.unpack_from("<II", d); o = 8 + nb * 32; R = {}
+    for _ in range(np_):
+        nm = d[o:o + 40].split(b"\0")[0].decode(); nv, ni = struct.unpack_from("<II", d, o + 40); o += 48; V = np.frombuffer(d, np.dtype([("pos", "<f4", 3), ("uv", "<f4", 2), ("nor", "i1", 4), ("j", "u1", 4), ("w", "u1", 4)]), nv, o); o += nv * 32
+        R[nm] = dict(pos=V["pos"], uv=V["uv"], idx=np.frombuffer(d, "<u2", ni, o).astype(int).reshape(-1, 3)); o += (ni + ni % 2) * 2
+    return R
+
+
+if __name__ == "__main__":
+    digits()
+    H = D / "pc_hair"; HAIRS = re.findall(r'^ *STYLES = |\("(\w+)", ', (ROOT / "tools/blender/hair.py").read_text().split("\nSTYLES = ")[1].split("\nSHAPE")[0])      # 머리 모양 이름 (선수 머리 번호 순서: source/look.h)
+    model(str(H / "bob.json"), "model_0.bin"); print("머리", {h: hair_bin(H / f"{h}.json", f"hair_{i}.bin") // 1024 for i, h in enumerate(HAIRS)}, "KB")
+    if "--model-only" not in sys.argv: motion()
