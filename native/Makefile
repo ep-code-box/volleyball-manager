@@ -153,6 +153,20 @@ sub-check:
 	cc -O2 -std=gnu11 -I$(NDS) -I. -o /tmp/spike_sub_test sub_test.c $(NDS)/engine.c $(NDS)/data.c -lm && /tmp/spike_sub_test
 .PHONY: sub-check
 
+# 엔진 지문: 구조만 고쳤다면 경기 결과가 그대로인지. 일부러 고도화했으면 engine_print_test.c 의 EXPECT 를 새 숫자로 바꾼다
+engine-print:
+	cc -O2 -std=gnu11 -I$(NDS) -o /tmp/spike_engine_print engine_print_test.c $(NDS)/engine.c $(NDS)/data.c -lm && /tmp/spike_engine_print
+.PHONY: engine-print
+
+# 온라인 대전: 주고받는 자료 (빠진 칸·깨진 자료)
+net-check:
+	cc -O2 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -o /tmp/spike_net_test net_test.c $(NDS)/engine.c $(NDS)/data.c -lm && /tmp/spike_net_test
+# 게임 두 개를 붙여 한 경기, 그리고 중간에 끊긴 두 경우 (셋을 동시에)
+net-play-check:
+	cc -O2 -g -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -o /tmp/spike_net_play $(filter-out gdext.c,$(SRC)) net_play_test.c -lm
+	/tmp/spike_net_play 0 & a=$$!; /tmp/spike_net_play 1 & b=$$!; /tmp/spike_net_play 2 & c=$$!; wait $$a && wait $$b && wait $$c
+.PHONY: net-check net-play-check
+
 # 스토리 전체: 처음부터 엔딩까지 막힘 없이, 모든 대사가 나오고, 저장·이어하기가 맞는지
 story-run-check:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -o /tmp/spike_story_run $(filter-out gdext.c $(NDS)/story.c,$(SRC)) story_run_test.c -lm && /tmp/spike_story_run

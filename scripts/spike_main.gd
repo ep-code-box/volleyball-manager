@@ -66,6 +66,7 @@ var flat := false
 var actors: SubViewport
 var cut
 var sound
+var net
 var shots := {}   # 시험용 --shot=파일@프레임,…  (그 프레임의 창을 PNG 로 저장, 마지막 것을 찍으면 끝낸다)
 
 const TOP_SHADER := """
@@ -186,6 +187,9 @@ func _ready() -> void:
 	bot_buf.resize(256 * 192 * 4)
 	sound = preload("res://scripts/sound.gd").new()
 	add_child(sound)
+	net = preload("res://scripts/net.gd").new()
+	net.setup(core)
+	add_child(net)
 	_step(0)
 	if gpu:
 		_update_gpu()

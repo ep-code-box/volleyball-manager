@@ -5,6 +5,7 @@
 
 void ui_init(void);
 void ui_log(const char *s);
+void ui_toast(const char *s);
 void ui_clear_log(void);
 void ui_show_decision(const Decision *d);
 void ui_hide_decision(void);

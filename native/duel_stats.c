@@ -43,7 +43,7 @@ int main(int argc, char **argv) {
     for (int v = 0; v < 4; v++) for (int g = 0; g < games * 2; g++) {
         static Team a, b, t; build_teams(&a, &t); a.coach.route = ROUTE_AUTO; a.coach.block_commit = false; b = a;
         if (v == 1) a.coach.route = ROUTE_WING; if (v == 2) a.coach.block_commit = true;
-        match_init_teams(&m, &a, &b, 50u + g * 6007u); m.auto_human = true;
+        match_init_teams(&m, &a, &b, 50u + g * 6007u); m.human_mask = 0;
         while (!m.finished) {
             if (v == 3) m.orders[0][O_FAKE] = (Order){true, -1, -1, 5, 0, 0};
             match_sim_rally(&m, &r); match_apply_point(&m, r.winner); match_coach_decisions(&m, ev, 16);

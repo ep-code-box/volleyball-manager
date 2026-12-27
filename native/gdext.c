@@ -10,6 +10,8 @@
 #include <stdint.h>
 #include "gdextension_interface.h"
 #include "host.h"
+uint32_t net_tag(void);      // 온라인 대전 (net.h)
+void net_link(bool up);
 
 static GDExtensionClassLibraryPtr lib;
 static GDExtensionInterfaceGetProcAddress gp;
@@ -70,7 +72,7 @@ static void pin_all_spaces(void) {}
 #endif
 
 // ── 메서드: 인자는 int 또는 PackedByteArray, 반환은 int
-enum { M_INIT, M_FRAME, M_TOP, M_BOTTOM, M_SCALE, M_GPU, M_MESH, M_TEX, M_LAYERS, M_MODELS, M_ACTORS, M_CUTF, M_CUT, M_SND, M_SAVE };
+enum { M_INIT, M_FRAME, M_TOP, M_BOTTOM, M_SCALE, M_GPU, M_MESH, M_TEX, M_LAYERS, M_MODELS, M_ACTORS, M_CUTF, M_CUT, M_SND, M_SAVE, M_NCMD, M_NTAG, M_NLINK, M_NROOMS, M_NOUT, M_NIN };
 static int64_t run(int m, const int64_t *iv, uint8_t *buf, int64_t bufsize) {
     switch (m) {
     case M_SAVE: host_set_save_path((const char *)buf); return 1;   // UTF-8, 끝에 0을 붙인 경로
@@ -96,12 +98,18 @@ static int64_t run(int m, const int64_t *iv, uint8_t *buf, int64_t bufsize) {
     case M_CUTF: { float n; memcpy(&n, buf, 4); return r3_cut_frames(buf + 4, (int)n); }      // 3D 컷신의 카메라·공 (cut.bin 에서)
     case M_CUT: return r3_cut_export(buf);
     case M_SND: return host_sounds(buf);
+    case M_NCMD: return host_net_cmd();
+    case M_NTAG: return net_tag();
+    case M_NLINK: net_link(iv[0] != 0); return 0;
+    case M_NROOMS: return host_net_rooms(buf);
+    case M_NOUT: return host_net_out(buf);      // 버퍼는 4 + 65536 바이트
+    case M_NIN: return host_net_in(buf);
     case M_LAYERS: return host_layers(buf, 2 * 256 * 192 * 4 + 16);      // 관중석·HUD RGBA + 배경색 + 카메라
     }
     return 0;
 }
-static const int NARGS[] = {2, 5, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
-static const int IS_BUF[] = {0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1};
+static const int NARGS[] = {2, 5, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1};
+static const int IS_BUF[] = {0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1};
 
 static void call_v(void *ud, GDExtensionClassInstancePtr inst, const GDExtensionConstVariantPtr *args, GDExtensionInt argc, GDExtensionVariantPtr ret, GDExtensionCallError *err) {
     (void)inst;
@@ -135,9 +143,9 @@ static void call_p(void *ud, GDExtensionClassInstancePtr inst, const GDExtension
 }
 
 static void reg_method(const char *name, int m) {
-    static Opaque names[16], argn[16][5];
-    static GDExtensionPropertyInfo ainfo[16][5];
-    static GDExtensionClassMethodArgumentMetadata ameta[16][5];
+    static Opaque names[24], argn[24][5];
+    static GDExtensionPropertyInfo ainfo[24][5];
+    static GDExtensionClassMethodArgumentMetadata ameta[24][5];
     static GDExtensionPropertyInfo rinfo;
     rinfo = (GDExtensionPropertyInfo){GDEXTENSION_VARIANT_TYPE_INT, &SN_EMPTY, &SN_EMPTY, 0, &S_EMPTY, 6};
     for (int i = 0; i < NARGS[m]; i++) {
@@ -190,6 +198,12 @@ static void initialize(void *ud, GDExtensionInitializationLevel lv) {
     reg_method("read_cut", M_CUT);
     reg_method("read_sounds", M_SND);
     reg_method("save_path", M_SAVE);
+    reg_method("net_cmd", M_NCMD);
+    reg_method("net_tag", M_NTAG);
+    reg_method("net_link", M_NLINK);
+    reg_method("net_rooms", M_NROOMS);
+    reg_method("net_out", M_NOUT);
+    reg_method("net_in", M_NIN);
 }
 static void deinitialize(void *ud, GDExtensionInitializationLevel lv) { (void)ud; (void)lv; }
 

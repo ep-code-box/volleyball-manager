@@ -192,3 +192,45 @@ int host_layers(uint8_t *out, int cap) {
     memcpy(b + 4, cam, 12);
     return need;
 }
+
+// ── 온라인 대전: 게임 코드와 Godot 사이의 우편함 (전송 자체는 scripts/net.gd)
+#include "net.h"
+typedef struct { uint8_t b[1 << 18]; int r, w; } Mail;      // 메시지를 {길이 4바이트, 내용} 으로 이어 적은 고리
+static Mail mail_out, mail_in;
+static int net_todo = -1;
+static int mail_n(const Mail *m) { return (m->w - m->r) & ((int)sizeof(m->b) - 1); }
+static void mail_put(Mail *m, const uint8_t *p, int n) { for (int i = 0; i < n; i++) { m->b[m->w] = p[i]; m->w = (m->w + 1) & ((int)sizeof(m->b) - 1); } }
+static void mail_get(Mail *m, uint8_t *p, int n) { for (int i = 0; i < n; i++) { if (p) p[i] = m->b[m->r]; m->r = (m->r + 1) & ((int)sizeof(m->b) - 1); } }
+static bool mail_push(Mail *m, const uint8_t *p, int n) {
+    uint8_t h[4] = {(uint8_t)n, (uint8_t)(n >> 8), (uint8_t)(n >> 16), (uint8_t)(n >> 24)};
+    if (n <= 0 || mail_n(m) + n + 5 > (int)sizeof(m->b)) return false;
+    mail_put(m, h, 4); mail_put(m, p, n);
+    return true;
+}
+static int mail_pop(Mail *m, uint8_t *p, int cap) {
+    uint8_t h[4];
+    if (!mail_n(m)) return 0;
+    mail_get(m, h, 4);
+    int n = h[0] | h[1] << 8 | h[2] << 16 | h[3] << 24;
+    mail_get(m, n <= cap ? p : NULL, n);
+    return n <= cap ? n : 0;
+}
+void plat_net_cmd(int mode, int arg) { net_todo = mode | arg << 8; mail_in.r = mail_in.w = 0; if (mode != NM_OFF) mail_out.r = mail_out.w = 0; }      // 나갈 때 하는 인사는 남겨 둔다
+void plat_net_send(const uint8_t *msg, int len) { mail_push(&mail_out, msg, len); }
+int plat_net_recv(uint8_t *msg, int cap) { return mail_pop(&mail_in, msg, cap); }
+int host_net_cmd(void) { int c = net_todo; net_todo = -1; return c; }
+int host_net_out(uint8_t *out) {
+    int n = mail_pop(&mail_out, out + 4, 65536);
+    if (n) for (int i = 0; i < 4; i++) out[i] = (uint8_t)(n >> (8 * i));
+    return n ? n + 4 : 0;
+}
+int host_net_in(const uint8_t *in) {
+    int n = in[0] | in[1] << 8 | in[2] << 16 | in[3] << 24;
+    return n > 0 && n <= 65536 && mail_push(&mail_in, in + 4, n);
+}
+int host_net_rooms(const uint8_t *in) {
+    NetRoom r[NET_ROOMS]; int n = 0;
+    for (int i = 0; i < in[0] && n < NET_ROOMS; i++) if (in[1 + i * 2] < 8) r[n++] = (NetRoom){in[1 + i * 2], in[2 + i * 2] != 0};
+    net_found(r, n);
+    return n;
+}

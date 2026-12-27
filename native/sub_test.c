@@ -7,12 +7,12 @@ int main(void) {
     static Match m; static Rally r; static Event ev[16];
     int nsub = 0, planned[SK_COUNT] = {0}, back = 0, req = 0, denied = 0, pinch = 0; long srvpts = 0;
     for (int g = 0; g < 400; g++) {
-        match_init(&m, 500 + g); m.auto_human = g & 1; m.sub_manual = g & 2; m.human = 0;
+        match_init(&m, 500 + g); m.human_mask = !(g & 1); m.sub_manual[0] = g & 2;
         Team *tm = &m.teams[0];
         int cnt[2] = {0}, in[2][MAX_ROSTER] = {{0}}, set = m.set_no;
         for (int guard = 0; !m.finished; guard++) {
             assert(guard < 2000);
-            if (!m.auto_human && guard % 7 == 0) {                       // 아무 짝이나 요청·예약해 본다
+            if (m.human_mask && guard % 7 == 0) {                       // 아무 짝이나 요청·예약해 본다
                 int k = (guard / 7) % SK_COUNT, o = m.lineup[0][(guard / 3) % 6], b = (guard / 5 + g) % tm->n;
                 if (match_sub_check(&m, 0, o, b) != SUB_OK) denied++;
                 if (k == SK_NOW) { m.sub_req[0][0] = o + 1; m.sub_req[0][1] = b + 1; req++; }
@@ -29,7 +29,7 @@ int main(void) {
                 assert(ev[i].p_in != m.teams[t].libero && ev[i].p_out != m.teams[t].libero);
                 in[t][ev[i].p_in]++; assert(in[t][ev[i].p_in] <= 1);        // 한 세트에 코트로 들어오는 것은 한 사람 한 번
                 if (strstr(ev[i].text, "복귀")) back++;
-                if (strstr(ev[i].text, "(서브)")) { planned[SK_SERVE]++; assert(m.serving == t && m.lineup[t][0] == ev[i].p_in); if (t == 1 || m.auto_human) pinch++; }
+                if (strstr(ev[i].text, "(서브)")) { planned[SK_SERVE]++; assert(m.serving == t && m.lineup[t][0] == ev[i].p_in); if (t == 1 || !m.human_mask) pinch++; }
                 if (strstr(ev[i].text, "(블로킹)")) { planned[SK_BLOCK]++; assert(m.lineup[t][2] == ev[i].p_in || m.lineup[t][3] == ev[i].p_in); }
                 if (strstr(ev[i].text, "(수비)")) { planned[SK_DEF]++; assert(m.lineup[t][0] == ev[i].p_in || m.lineup[t][5] == ev[i].p_in); }
             }

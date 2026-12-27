@@ -4,6 +4,7 @@
 #include "gfx.h"
 
 extern Match M;
+extern int view_me;   // 이 화면의 감독이 맡은 팀 (혼자 할 때와 방을 만든 쪽 0, 온라인 손님 1)
 
 enum { VENUE_ARENA, VENUE_RBT, VENUE_PNK, VENUE_GRN, VENUE_STW, VENUE_HGE, VENUE_PN2, VENUE_HBU, VENUE_FINAL, VENUE_PAS, VENUE_N };   // 경기장: 중립(오픈컵), 팀마다 홈, 결승
 void view_set_venue(int k);

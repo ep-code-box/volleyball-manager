@@ -14,6 +14,7 @@
 #include "sound.h"
 #include "voice.h"
 #include "music.h"
+#include "net.h"
 #include "view.h"
 #include "portrait.h"
 #include "bg_data.h"
@@ -59,7 +60,7 @@ static inline float jump_curve(float u) { return u <= 0 || u >= 1 ? 0 : 4.0f * u
 #define ARENA_OFF (11.7f + 2040.0f * CAM_SIN / (8.5f * CAM_COS + 19.3f)) // 38도에서 60. 코트 끝 벽(z=13)이 그림의 광고판 아랫단에 오게
 //  // 경기 관중석 배경을 캔버스에서 내려 그리는 양 (view_cam 과 mkbg.py ARENA_SHIFT 가 함께 맞춘다)
 
-enum { PH_SETUP, PH_PLAY, PH_CUT, PH_AFTER, PH_SETBREAK, PH_TIMEOUT, PH_DECIDE, PH_END, PH_SUB };
+enum { PH_SETUP, PH_PLAY, PH_CUT, PH_AFTER, PH_SETBREAK, PH_TIMEOUT, PH_DECIDE, PH_END, PH_SUB, PH_WAIT };   // PH_WAIT: 온라인에서 상대가 다 보기를 기다린다
 
 typedef struct {
     bool on, run;
@@ -251,6 +252,8 @@ static float an_end(int an) {
 }
 
 Match M;
+int view_me;
+#define NET_THINK 20.0f   // 온라인에서 지시를 고르는 시간 (초)
 static Rally R;
 static PState ps[2][MAX_ROSTER];
 int dbg_catch, dbg_net_n, dbg_net_low; float dbg_catch_max, dbg_net_min;   // 계측: 접촉 맞추기가 최고 속력을 넘긴 횟수, 가장 빨랐던 속력 (native/contact_test.c)
@@ -513,9 +516,31 @@ static void set_rally_homes(void) {
             ps[t][R.lineup[t][pos]].home = match_world(t, BASE[pos].x, BASE[pos].y, 0);
 }
 
+#ifdef SPIKE_HOST
+static bool net_game, net_busy, net_late;      // 온라인으로 연 경기 / 상대가 지시를 고르는 중 / 점수 뒤 소식을 아직 못 받았다
+static float net_t;
+static void solo_from_net(void) {      // 연결이 끊겼다: 상대 팀은 AI 감독이 이어받는다
+    if (!net_game) return;
+    net_game = false;
+    M.human_mask = (uint8_t)(1 << view_me);
+    char buf[96];
+    snprintf(buf, sizeof(buf), "연결 끊김 · %s은(는) AI 감독이 이어받는다", M.teams[1 - view_me].short_name);
+    ui_log(buf); ui_toast("상대와 연결이 끊겼다 · AI 가 이어받는다");
+}
+#endif
+
 static void prepare_rally(bool teleport) {
     if (!replay_on && !replay_queued) replay_count = 0;
+#ifdef SPIKE_HOST
+    if (net_guest() && net_take_rally(&M, &R)) {}
+    else {   // 연결이 끊겨 받지 못했으면 이 기기가 이어서 계산한다
+        if (!net_on()) solo_from_net();
+        match_sim_rally(&M, &R);
+        if (net_host()) net_send_rally(&M, &R);
+    }
+#else
     match_sim_rally(&M, &R);
+#endif
     bi = 0; bt = 0;
     int s = R.serving;
     for (int t = 0; t < 2; t++) {
@@ -782,9 +807,7 @@ static void log_point(const Rally *r, PointInfo info) {
     if (info.set_end) { snprintf(buf, sizeof(buf), "▶ %d세트 종료", M.nsets); ui_log(buf); }
 }
 
-static void handle_events(void) {
-    Event ev[16];
-    int n = match_coach_decisions(&M, ev, 16);
+static void show_events(const Event *ev, int n) {
     for (int i = 0; i < n; i++) {
         char buf[120];
         snprintf(buf, sizeof(buf), " ▷ %s %s", M.teams[ev[i].team].short_name, ev[i].text);
@@ -795,6 +818,34 @@ static void handle_events(void) {
         else { snprintf(buf, sizeof(buf), "%s %s", M.teams[ev[i].team].short_name, ev[i].text); caption_set(buf, ev[i].team); }
     }
 }
+// 점수가 난 뒤 감독들의 판단: 교체·작전타임, 이어서 사람 감독에게 지시를 물을 차례인가
+static void bench_turn(bool ask) {
+    Event ev[16];
+    int n = match_coach_decisions(&M, ev, 16);
+    show_events(ev, n);
+    if (ask) decision_has = match_check_decision(&M, view_me, &decision);
+#ifdef SPIKE_HOST
+    if (net_host()) {
+        static Decision other;
+        bool has = ask && match_check_decision(&M, 1, &other);
+        net_busy = has;
+        net_send_point(&M, ev, n, decision_has, has ? &other : NULL);
+    }
+#endif
+}
+#ifdef SPIKE_HOST
+static void net_point_poll(void) {      // 손님: 방 주인의 판단이 도착하면 반영한다
+    if (!net_late) return;
+    if (net_guest()) {
+        Event ev[16]; int n;
+        if (net_take_point(&M, ev, &n, &net_busy, &decision_has, &decision)) { net_late = false; show_events(ev, n); return; }
+        if (net_on()) return;
+    }
+    net_late = false;
+    solo_from_net();
+    bench_turn(!pending.side_switch);
+}
+#endif
 
 // ─────────────────────────────── 진행
 
@@ -890,6 +941,11 @@ void view_init_teams(const Team *a, const Team *b, uint32_t seed) {
 
 static void crowd_cache(void);
 static void view_begin(void) {
+    view_me = 0;
+#ifdef SPIKE_HOST
+    net_game = net_on(); net_busy = net_late = false;
+    if (net_game) { view_me = net_guest(); M.human_mask = 3; }
+#endif
     crowd_force = true;   // 앞 화면(타이틀·이야기)이 관중석 자리에 그림을 남겼다: 경기마다 새로 그린다
     crowd_cache();
     float th = CAM_DEG * 3.14159265f / 180.0f;
@@ -920,7 +976,7 @@ static void view_begin(void) {
     char buf[120];
     snprintf(buf, sizeof(buf), "경기 시작 %s vs %s", M.teams[0].name, M.teams[1].name);
     ui_log(buf);
-    snprintf(buf, sizeof(buf), "당신은 %s 감독입니다", M.teams[0].name);
+    snprintf(buf, sizeof(buf), "당신은 %s 감독입니다", M.teams[view_me].name);
     ui_log(buf);
     vo_begin(&M);
 }
@@ -943,7 +999,7 @@ bool view_cut_enabled(void) { return cut_on; }
 bool view_deciding(void) { return phase == PH_DECIDE; }
 bool view_over(void) { return phase == PH_END; }
 int view_music(void) {      // 끝나면 승패 음악, 세트·매치 포인트부터는 막판 음악
-    if (phase == PH_END) return M.winner == M.human ? MU_WIN : MU_LOSE;
+    if (phase == PH_END) return M.winner == view_me ? MU_WIN : MU_LOSE;
     int a = M.score[0], b = M.score[1], hi = a > b ? a : b, goal = M.set_no >= 5 ? 14 : 24;
     return hi >= goal && phase != PH_SETBREAK ? MU_TENSE : MU_MATCH;
 }
@@ -1263,16 +1319,22 @@ static void start_beat(int i) {
     if (b->hl && cut_on && hl_ok(b)) { since_hl = 0; cut_queued = true; cut_w_kind = b->hl; cut_w_team = b->team; cut_w_pi = b->pi; }
 }
 
+#ifdef SPIKE_HOST
+static void gate(bool teleport);
+#endif
 static void to_decide(void) {
     snd(SND_CARD, 0.8f, 0);
     phase = PH_DECIDE; phase_t = 0;
-    int h = M.human;
+#ifdef SPIKE_HOST
+    net_t = 0;
+#endif
+    int h = view_me;
     if (decision.timeout) {
         int i = 0;
         for (int pi = 0; pi < MAX_ROSTER; pi++) {
             if (!ps[h][pi].on) continue;
             float ang = i++ * 6.2831853f / 7.0f;
-            ps[h][pi].home = v3((h == 0 ? -6.0f : 6.0f) + cosf(ang) * 0.9f, 0, -2.6f + sinf(ang) * 0.6f);
+            ps[h][pi].home = v3((side(h) == 0 ? -6.0f : 6.0f) + cosf(ang) * 0.9f, 0, -2.6f + sinf(ang) * 0.6f);
             ps[h][pi].run = false;
         }
         nbanner = 3;
@@ -1291,16 +1353,19 @@ static void to_decide(void) {
 void view_resolve(int k) {
     if (phase != PH_DECIDE || k < 0 || k >= decision.ncards) return;
     Card *c = &decision.cards[k];
-    match_apply_order(&M, M.human, c);
+    match_apply_order(&M, view_me, c);
     char buf[100];
     snprintf(buf, sizeof(buf), " ▶ 지시 · %s", c->title);
     ui_log(buf);
     snprintf(buf, sizeof(buf), "지시 · %s", c->title);
-    caption_set(buf, M.human);
+    caption_set(buf, view_me);
     caption_gold = true;
     nbanner = 0;
     decision_has = false;
     ui_hide_decision();
+#ifdef SPIKE_HOST
+    if (net_on()) { net_card(&M, k); gate(false); return; }
+#endif
     prepare_rally(false);
     phase = PH_SETUP; phase_t = 0; toss_t = -1;
 }
@@ -1400,7 +1465,7 @@ static void finish_rally(float dt) {
     cheer = 1;
     snd_after(M.finished || pending.set_end ? SND_WHISTLE2 : SND_WHISTLE, 0.8f, 0, 0.12f);
     {   // 우리 팀이 딴 점수에 더 크게 환호한다. 내준 점수는 탄식
-        bool us = w == M.human;
+        bool us = w == view_me;
         float full = VENUE_FILL[venue];
         snd_after(SND_CHEER, (us ? 0.95f : 0.45f) * (0.45f + 0.55f * full), side(w) == 0 ? -0.25f : 0.25f, 0.05f);
         if (!us) snd_after(SND_OOH, 0.7f * (0.4f + 0.6f * full), 0, 0.15f);
@@ -1413,10 +1478,12 @@ static void finish_rally(float dt) {
     vo_point(&M, &done, pending);
     timeout_team = -1;
     decision_has = false;
-    if (pending.side_switch && !pending.set_end) handle_events();   // 5세트 코트 교대: 안내 뒤 반대편에서 시작
-    else if (!pending.set_end) {
-        handle_events();
-        decision_has = match_check_decision(&M, &decision);
+    if (!pending.set_end) {
+#ifdef SPIKE_HOST
+        if (net_guest()) { net_late = true; net_point_poll(); }
+        else
+#endif
+        bench_turn(!pending.side_switch);   // 5세트 코트 교대: 안내 뒤 반대편에서 시작
     }
     phase = PH_AFTER; phase_t = 0;
     after_react();   // 마지막 공격·점프를 끝낸 선수부터 반응한다
@@ -1448,7 +1515,43 @@ static void end_sub(void) {
     after_rest();
 }
 
+static void after_rest(void);
+static void to_decide(void);
+#ifdef SPIKE_HOST
+// 온라인: 두 화면이 다 봤을 때만 다음 랠리로 간다
+static bool gate_tp;
+static void gate(bool teleport) {
+    gate_tp = teleport; phase = PH_WAIT; phase_t = 0;
+    net_ready(&M);
+}
+static void gate_tick(void) {
+    if (!net_go(&M)) {
+        if (phase_t < 0.8f) return;
+        nbanner = 2;
+        snprintf(banner[0], 72, "%s", net_busy ? "상대 감독이 지시 중" : "상대를 기다리는 중");
+        snprintf(banner[1], 72, "%s · %s 감독", M.teams[1 - view_me].name, M.teams[1 - view_me].coach.name);
+        return;
+    }
+    nbanner = 0; net_busy = false;
+    if (gate_tp) { nsubs = 0; timeout_team = -1; }
+    prepare_rally(gate_tp);
+    if (nsubs > 0) to_sub();
+    else if (timeout_team >= 0) to_timeout();
+    else { phase = PH_SETUP; phase_t = 0; toss_t = -1; }
+}
+#endif
+
 static void after_done(void) {
+#ifdef SPIKE_HOST
+    net_point_poll();
+    if (net_late) return;                                                   // 방 주인의 판단이 아직 안 왔다
+    if (net_on()) {
+        if (pending_has && (pending.set_end || pending.match_end || pending.side_switch)) { nsubs = 0; after_rest(); return; }
+        pending_has = false;
+        if (decision_has) to_decide(); else gate(false);
+        return;
+    }
+#endif
     // 다음 대형 준비가 마지막 공격수·블로커의 점프를 지우지 않도록 득점 장면 뒤로 미룬다.
     if (!decision_has && !(pending_has && (pending.set_end || pending.match_end || pending.side_switch))) prepare_rally(false);
     if (nsubs > 0 && !(pending_has && (pending.set_end || pending.match_end))) { to_sub(); return; }
@@ -1472,6 +1575,7 @@ static void after_rest(void) {
 }
 
 void view_skip_set(void) {
+    if (net_on()) return;                 // 온라인에서는 혼자 건너뛸 수 없다
     view_replay_skip();
     cut_queued = replay_queued = false;
     if (phase == PH_END) return;
@@ -2059,6 +2163,13 @@ void view_update(float rdt) {
     }
     if (phase == PH_END || phase == PH_DECIDE) {
         update_players(rdt);
+#ifdef SPIKE_HOST
+        if (phase == PH_DECIDE && net_on()) {      // 상대가 기다린다: 20초 안에 고르지 않으면 첫 카드로
+            net_t += rdt;
+            snprintf(banner[2], 72, "남은 시간 %d초", maxi(0, (int)ceilf(NET_THINK - net_t)));
+            if (net_t >= NET_THINK) view_resolve(0);
+        }
+#endif
         return;
     }
     impact_t = maxf(0, impact_t - rdt);
@@ -2097,7 +2208,13 @@ void view_update(float rdt) {
     case PH_SUB:
         if (phase_t >= 2.6f) end_sub();
         break;
+#ifdef SPIKE_HOST
+    case PH_WAIT: gate_tick(); break;
+#endif
     case PH_SETBREAK:
+#ifdef SPIKE_HOST
+        if (phase_t >= 3.2f && net_on()) { nbanner = 0; gate(true); break; }
+#endif
         if (phase_t >= 3.2f) { nbanner = 0; nsubs = 0; prepare_rally(true); phase = PH_SETUP; phase_t = 0; toss_t = -1; }
         break;
     }
@@ -2155,7 +2272,7 @@ void view_update(float rdt) {
         break;
     case PH_TIMEOUT:
     case PH_DECIDE: {
-        int t = phase == PH_TIMEOUT ? timeout_team : M.human;
+        int t = phase == PH_TIMEOUT ? timeout_team : view_me;
         if (t < 0) t = 0;
         ft = v3(side(t) == 0 ? -6.0f : 6.0f, 1.0f, -1.2f);
         zt = 2.6f; fs = 1.8f;

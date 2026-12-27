@@ -799,6 +799,7 @@ static void sim_rally(Match *m, Rally *r);
 void match_sim_rally(Match *m, Rally *r) { sim_rally(m, r); rally_motions(m, r); }
 static void sim_rally(Match *m, Rally *r) {
     memset(r, 0, sizeof(*r));
+    g_att_y = 4.5f; g_state = ST_DEFEND; g_lean = 0; g_move_t = 1.0f;      // 앞 랠리에서 쓰던 값을 물려받지 않는다: 랠리는 경기 상태와 난수로만 정해진다
     m->cur = r;
     m->rally_no++;
     m->hl_beat = -1;
@@ -1412,7 +1413,7 @@ static void match_setup(Match *m) {
     m->winner = -1;
     m->first_server = randi_range(0, 1);
     m->serving = m->first_server;
-    m->human = 0;
+    m->human_mask = 1;
     start_set_lineups(m);
 }
 
@@ -1582,7 +1583,7 @@ static void ai_plan(Match *m, int t, char *say, size_t n) {
     Coach *c = &T(t)->coach;
     const int o = 1 - t, def = T(o)->coach.defense % DEF_COUNT;
     say[0] = 0;
-    if (t == m->human || randf() * 100 > c->tactics) return;      // 전술 눈이 낮은 감독은 못 보고 지나간다
+    if (match_is_human(m, t) || randf() * 100 > c->tactics) return;      // 전술 눈이 낮은 감독은 못 보고 지나간다
     if (c->course == CRS_DEEP && def != DEF_MIDUP) c->course = CRS_AUTO;      // 노리던 틈이 닫혔다
     float blk = 0; int weak = -1, wd = 999, sum = 0;
     for (int i = 0; i < 6; i++) {
@@ -1604,7 +1605,7 @@ int match_coach_decisions(Match *m, Event *out, int max) {
         for (int t = 0; t < 2; t++) {
             Team *tm = T(t);
             Coach *c = &tm->coach;
-            if ((t != m->human || m->auto_human) && m->run[1 - t] >= c->timeout_run && tm->timeouts_left > 0
+            if (!match_is_human(m, t) && m->run[1 - t] >= c->timeout_run && tm->timeouts_left > 0
                 && m->score[t] - m->score[1 - t] < 5) {
                 tm->timeouts_left--;
                 m->run[1 - t] = 0;
@@ -1615,10 +1616,10 @@ int match_coach_decisions(Match *m, Event *out, int max) {
                 else snprintf(buf, sizeof(buf), "작전타임 · %s 감독", c->name);
                 push_event(m, EV_TIMEOUT, t, buf);
             }
-            bool ai = t != m->human || m->auto_human;
+            bool ai = !match_is_human(m, t);
             if (ai) ai_pinch(m, t);
             run_subs(m, t);
-            if ((ai || !m->sub_manual) && tm->subs_left > 0 && m->rally_no - m->last_sub[t] >= 15) {   // 교체는 최소 15랠리 간격
+            if ((ai || !m->sub_manual[t]) && tm->subs_left > 0 && m->rally_no - m->last_sub[t] >= 15) {   // 교체는 최소 15랠리 간격
                 for (int i = 0; i < 6; i++) {
                     int cur = m->lineup[t][i];
                     Player *p = P(t, cur);
@@ -1811,9 +1812,8 @@ static int make_cards(Match *m, int t, bool clutch, Card out[3]) {
     return n;
 }
 
-bool match_check_decision(Match *m, Decision *d) {
-    if (m->finished || m->auto_human) return false;
-    int h = m->human;
+bool match_check_decision(Match *m, int h, Decision *d) {
+    if (m->finished || !match_is_human(m, h)) return false;
     Team *tm = T(h);
     if (m->run[1 - h] >= 3 && tm->timeouts_left > 0) {
         int n = m->run[1 - h];
@@ -1826,8 +1826,8 @@ bool match_check_decision(Match *m, Decision *d) {
         return true;
     }
     int pt = match_point_team(m);
-    if (pt >= 0 && !(m->offered & (1u << m->set_no))) {
-        m->offered |= 1u << m->set_no;
+    if (pt >= 0 && !(m->offered[h] & (1u << m->set_no))) {
+        m->offered[h] |= 1u << m->set_no;
         d->timeout = false;
         snprintf(d->title, sizeof(d->title), "%s %s", pt == h ? "우리" : "상대", match_point_state(m));
         d->ncards = make_cards(m, h, true, d->cards);

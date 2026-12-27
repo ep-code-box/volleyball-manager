@@ -18,5 +18,10 @@ int r3_cut_frames(const uint8_t *in, int n);   // 3D 컷신 (cut3d.c)
 int r3_cut_export(uint8_t *out);
 int host_sounds(uint8_t *out);                 // 이번에 난 소리 (sound.h)
 int r3_actor_export(uint8_t *out);      // 이번 화면의 모델 선수 목록 (r3d.h R3Actor, 최대 16명)
+// 온라인 대전의 전송 (scripts/net.gd 가 나른다). 메시지는 앞 4바이트가 길이
+int host_net_cmd(void);                        // 새로 시킨 일: 종류 | 값 << 8, 없으면 -1
+int host_net_out(uint8_t *out);                // 보낼 메시지 하나 (전체 바이트 수, 없으면 0)
+int host_net_in(const uint8_t *in);            // 받은 메시지 하나
+int host_net_rooms(const uint8_t *in);         // 찾은 방: 개수, 이어서 방마다 {팀, 버전 같음}
 void host_top(uint8_t *rgba);      // 256*S x 192*S x 4
 void host_bottom(uint8_t *rgba);   // 256 x 192 x 4

@@ -10,7 +10,7 @@ int main(void) {
     long kill = 0, blk = 0, ace = 0, err = 0, ex = 0, att = 0, dig = 0;
     for (int g = 0; g < N; g++) {
         match_init(&m, 1000 + g);
-        m.auto_human = 1;
+        m.human_mask = 0;
         while (!m.finished) {
             match_sim_rally(&m, &r);
             rallies++; ex += r.exchanges;

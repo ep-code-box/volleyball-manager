@@ -15,7 +15,7 @@ int main(void) {
         for (int g = 0; g < G; g++) {
             static Team a, b, t; build_teams(&a, &t); a.coach.route = ROUTE_AUTO; a.coach.block_commit = false; a.coach.defense = DEF_PERIMETER; b = a;
             b.coach.defense = C[k].def; a.coach.course = C[k].course; a.coach.tips = C[k].tips; a.coach.versus = C[k].versus; a.coach.rough = C[k].rough;
-            match_init_teams(&m, &a, &b, 90u + g * 6011u); m.auto_human = true; int me = g & 1; if (me) { Coach c = m.teams[0].coach; m.teams[0].coach = m.teams[1].coach; m.teams[1].coach = c; }
+            match_init_teams(&m, &a, &b, 90u + g * 6011u); m.human_mask = 0; int me = g & 1; if (me) { Coach c = m.teams[0].coach; m.teams[0].coach = m.teams[1].coach; m.teams[1].coach = c; }
             while (!m.finished) {
                 if (C[k].aim) {      // 코트에 있는 후위 가운데 가장 약한 (또는 리베로)
                     int c[7], best = -1, v = 999; match_court_of(&m, 1 - me, c);

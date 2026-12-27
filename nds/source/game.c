@@ -9,6 +9,7 @@
 #include "sound.h"
 #include "voice.h"
 #include "music.h"
+#include "net.h"
 
 uint32_t game_t_upd, game_t_draw, game_t_ui;
 static int loops;
@@ -23,6 +24,9 @@ GameFrame game_frame(Canvas *hud, Canvas *crowd, Canvas *sub, uint32_t down, uin
     GameFrame f = {0};
     // 경기 화면이면 중계 + 감독 태블릿, 아니면 스토리(장면·허브·훈련)
     bool was_match = story_match_mode();
+#ifdef SPIKE_HOST
+    net_tick();
+#endif
     if (was_match && !hud->track) for (int i = 0; i < 6; i++) hud->dr[i] = 0xFFFFFFFFu;   // 추적을 켜는 첫 프레임은 전체를 지운다
     hud->track = was_match;   // 경기 중에만 HUD 줄 추적 (스토리 화면은 매번 전체)
     snd_tick(el / 60.0f);

@@ -96,11 +96,10 @@ typedef struct {
     Event events[16];
     int nevents;
     // 감독 지시 (플레이어 개입)
-    int human;
-    bool auto_human;
+    uint8_t human_mask;              // 사람 감독이 맡은 팀 (비트 0·1). 0 이면 두 팀 다 AI, 3 이면 사람끼리
     Order orders[2][O_COUNT];
     int rally_no;
-    uint32_t offered;
+    uint32_t offered[2];
     int plan_zone[2], plan_pi[2];   // 작전판 서브 목표 (-1 = 자동)
     int last_sub[2];                // 마지막 교체한 랠리 번호
     int8_t sub_pair[2][MAX_ROSTER];  // 이번 세트에 짝이 된 선수 + 1 (0 없음)
@@ -110,7 +109,7 @@ typedef struct {
     float seen[2][3];                // 이 팀의 요즘 토스 버릇 (0 왼쪽 1 가운데 2 오른쪽, 합 1): 상대 블로커가 이걸 보고 찍는다
     float shot_seen[2][MAX_ROSTER][3];   // 선수마다 요즘 때린 코스 (크로스·직선·앞): 상대 수비가 이걸 보고 기운다
     float aim_seen[2];               // 공격 목적타를 요즘 얼마나 몰아 썼나 (0~1): 상대가 알아채고 그쪽을 도와준다
-    bool sub_manual;                 // 내 팀의 자동 교체(체력·부진)를 끈다
+    bool sub_manual[2];              // 사람이 맡은 팀의 자동 교체(체력·부진)를 끈다
 } Match;
 
 extern const V2 BASE[7];
@@ -120,7 +119,8 @@ void match_init_teams(Match *m, const Team *a, const Team *b, uint32_t seed);
 void match_sim_rally(Match *m, Rally *r);
 PointInfo match_apply_point(Match *m, int w);
 int match_coach_decisions(Match *m, Event *out, int max);
-bool match_check_decision(Match *m, Decision *d);
+bool match_check_decision(Match *m, int t, Decision *d);   // t: 지시를 고를 사람 감독의 팀
+static inline bool match_is_human(const Match *m, int t) { return m->human_mask >> t & 1; }
 int match_sub_check(const Match *m, int t, int out, int in);   // SUB_OK 또는 안 되는 까닭
 int match_sub_skill(const Match *m, int t, int pi, int kind);   // 그 역할의 능력 (교체 화면·감독 판단 공통)
 void match_apply_order(Match *m, int t, const Card *c);

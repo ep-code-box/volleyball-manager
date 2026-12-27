@@ -1,0 +1,89 @@
+// 게임 두 개를 서로 붙여 한 경기를 끝까지: 지연 속에서 두 화면의 점수가 랠리마다 같은지, 중간에 끊기면 남은 쪽이 AI 와 끝까지 가는지
+//   net_play_test 0: 끝까지 / 1: 주인이 사라진다 / 2: 손님이 사라진다
+#include <assert.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <nds.h>
+#include "host.h"
+#include "view.h"
+#include "net.h"
+#define DELAY 5                 // 한 번에 네 프레임씩 진행하므로 약 330ms
+static int fd, me, tick; static uint32_t rs;
+static uint32_t rnd(void) { rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; return rs; }
+static bool gone, linked;
+static struct { int at, n; uint8_t *p; } q[256]; static int qh, qt;
+static uint8_t rx[1 << 18]; static int nrx;
+static void pump(void) {
+    static uint8_t b[65540]; int n;
+    while ((n = host_net_out(b)) > 0) for (int k = 0; k < n && !gone;) { ssize_t w = write(fd, b + k, (size_t)(n - k)); if (w <= 0) { if (w < 0) usleep(200); else gone = true; if (w < 0 && getppid() == 1) gone = true; static int stuck; if (w < 0 && ++stuck > 20000) gone = true; } else k += (int)w; }
+    ssize_t r;
+    while ((r = read(fd, rx + nrx, sizeof(rx) - (size_t)nrx)) > 0) {
+        nrx += (int)r;
+        for (int len; nrx >= 4 && nrx >= (len = rx[0] | rx[1] << 8 | rx[2] << 16) + 4;) {
+            uint8_t *p = malloc((size_t)len + 4); memcpy(p, rx, (size_t)len + 4);
+            q[qt % 256].at = tick + DELAY; q[qt % 256].p = p; qt++;
+            nrx -= len + 4; memmove(rx, rx + len + 4, (size_t)nrx);
+        }
+    }
+    if (r == 0) gone = true;
+    while (qh < qt && q[qh % 256].at <= tick) { assert(host_net_in(q[qh % 256].p)); free(q[qh % 256].p); qh++; }
+}
+static void step(uint32_t k) { if (linked) pump(); host_frame_el(k, k, -1, -1, false, 4); tick++; }
+static void press(uint32_t k) { step(k); step(0); step(0); }
+static int play(int kind) {
+    char name[64]; snprintf(name, sizeof(name), "/tmp/spike_net_%d_%d.txt", kind, me);
+    FILE *f = fopen(name, "w"); setvbuf(f, NULL, _IOLBF, 0);
+    rs = 1234u + (uint32_t)me * 777u;
+    host_init(1, 50u + (uint32_t)me); r3_gpu = 1;
+    for (int i = 0; i < 5; i++) step(0);
+    press(KEY_DOWN); press(KEY_DOWN); press(KEY_A);          // 타이틀 → 온라인 대전
+    if (me) { press(KEY_DOWN); press(KEY_DOWN); }            // 손님은 다른 팀
+    press(KEY_A);
+    if (!me) { press(KEY_A); int c = -1; assert(net_state() == NS_WAIT); (void)c; }
+    else { assert(net_state() == NS_SEARCH); uint8_t rooms[3] = {1, 1, 1}; host_net_rooms(rooms); press(KEY_DOWN); press(KEY_A); assert(net_state() == NS_JOIN); }
+    { char c = 1; while (write(fd, &c, 1) != 1) usleep(500); while (read(fd, &c, 1) != 1) usleep(500); }      // 둘 다 접속한 뒤에 이어진다
+    host_net_cmd(); net_link(true); linked = true;
+    int last = -1, points = 0, solo = 0, idle = 0, wait = 0; bool cut = false; uint32_t t0 = 0; (void)t0;
+    view_set_speed(4);
+    static const uint32_t KEYS[] = {KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_A, KEY_A, KEY_A, KEY_X, KEY_B, KEY_START};
+    while (!(view_over() && M.finished)) {
+        uint32_t k = tick % 9 == 0 && (net_state() == NS_PLAY || cut) && !M.finished ? KEYS[rnd() % 10] : 0;
+        if (view_deciding() && me && rnd() % 4) k = 0;
+        if (k == KEY_START && !cut) k = 0;                      // 온라인에서는 두 번 누르면 나가기다
+        step(k);
+        if (gone && !cut) { cut = true; net_link(false); }
+        int now = M.nsets * 1000000 + M.score[0] * 1000 + M.score[1];
+        if (net_state() != NS_PLAY && !cut) { const char *e = net_error(); if (e) printf("%s: %s (%d점)\n", me ? "손님" : "주인", e, points); usleep(300); assert(++wait < 20000); continue; }
+        if (now != last) { fprintf(f, "%d %d %d:%d %d:%d\n", M.nsets, M.rally_no, M.score[0], M.score[1], M.sets[0], M.sets[1]); points++; idle = 0; last = now; if (cut) solo++; }
+        else if (++idle > 400) usleep(500);                     // 상대를 기다린다
+        if (idle > 12000) { printf("%s 멈춤: 종류 %d, 끊김 %d, 상태 %d, %s\n", me ? "손님" : "주인", kind, cut, net_state(), view_debug()); exit(9); }
+        if (kind == 1 + me && points == 25) { fclose(f); _exit(7); }      // 갑자기 사라진다
+    }
+    fprintf(f, "끝 %d %d %d:%d mask %d\n", M.nsets, M.winner, M.sets[0], M.sets[1], M.human_mask); fclose(f);
+    if (kind == 0) {      // 작전판: 손님이 마지막에 바꾼 값이 주인에게 와 있다
+        for (int i = 0; i < 40; i++) { step(0); usleep(2000); }
+        const Coach *c = &M.teams[1].coach;
+        printf("%s: %d점, %s 승. 손님 작전판 %d%d%d%d%d%d%d\n", me ? "손님" : "주인", points, M.teams[M.winner].name, c->defense, c->receive, c->route, c->cover, c->course, c->tips, c->versus);
+    } else { printf("%s 쪽이 남아 %d점 더 치르고 끝냈다 (사람 감독 표시 %d)\n", me ? "손님" : "주인", solo, M.human_mask); assert(solo > 0 && M.human_mask == 1 << me); }
+    return 0;
+}
+int main(int argc, char **argv) {
+    int kind = argc > 1 ? atoi(argv[1]) : 0, s[2];
+    signal(SIGPIPE, SIG_IGN);
+    socketpair(AF_UNIX, SOCK_STREAM, 0, s);
+    int big = 1 << 19; for (int i = 0; i < 2; i++) { setsockopt(s[i], SOL_SOCKET, SO_SNDBUF, &big, sizeof(big)); setsockopt(s[i], SOL_SOCKET, SO_RCVBUF, &big, sizeof(big)); fcntl(s[i], F_SETFL, O_NONBLOCK); }
+    pid_t p[2];
+    for (int i = 0; i < 2; i++) { fflush(stdout); if (!(p[i] = fork())) { close(s[1 - i]); fd = s[i]; me = i; exit(play(kind)); } }
+    close(s[0]); close(s[1]);
+    int bad = 0;
+    for (int i = 0; i < 2; i++) { int st; waitpid(p[i], &st, 0); bool quit = kind == 1 + i; if (!WIFEXITED(st) || WEXITSTATUS(st) != (quit ? 7 : 0)) { printf("%d번 기기가 비정상으로 끝났다 (%x)\n", i, st); bad = 1; } }
+    if (!kind && !bad) bad = system("cmp /tmp/spike_net_0_0.txt /tmp/spike_net_0_1.txt") != 0;
+    if (!kind && !bad) puts("두 화면의 점수가 처음부터 끝까지 같다");
+    return bad;
+}

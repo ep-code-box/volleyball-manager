@@ -30,7 +30,7 @@ int main(void) {
     int ends[8] = {0}, loads = 0, matches = 0, talks = 0, maxstep = 0;
     for (int run = 0; run < 160; run++) {
         assert(S.mode == MODE_TITLE);
-        assert(title_n() == (save_info.ok ? 3 : 2));
+        assert(title_n() == (save_info.ok ? 3 : 2) + TITLE_NET);
         int e0 = save_info.endings; (void)e0;
         S.title_sel = save_info.ok ? 1 : 0; k(KEY_A);                 // 처음부터
         assert(S.mode == MODE_SCENE && S.ep == 1);
