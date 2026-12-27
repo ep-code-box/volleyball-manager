@@ -206,5 +206,5 @@ ios:
 
 # 중계 서버의 방 규칙 (deno 필요)
 relay-check:
-	deno test --allow-net=127.0.0.1 ../relay/
+	deno test --allow-net=127.0.0.1 --allow-env=RELAY ../relay/
 .PHONY: relay-check

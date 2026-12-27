@@ -32,7 +32,7 @@ export class SpikeRoom extends DurableObject {
     return new Response(null, { status: 101, webSocket: mine });
   }
   webSocketMessage(ws, msg) { return this.room.message(wrap(ws), msg); }
-  webSocketClose(ws) { return this.room.close(wrap(ws)); }
+  async webSocketClose(ws) { await this.room.close(wrap(ws)); wrap(ws).close(); }      // 여기서 마주 닫아야 나간 쪽도 닫힌다
   webSocketError(ws) { return this.room.close(wrap(ws)); }
   alarm() { return this.room.end(); }
 }
