@@ -21,6 +21,7 @@
 #include "ui.h"
 #include "r3d.h"
 
+enum { TM_NEW, TM_CONT, TM_FREE, TM_NET };      // 타이틀 메뉴 칸
 enum { MODE_TITLE, MODE_SCENE, MODE_HUB, MODE_TRAIN, MODE_TRESULT, MODE_TALKPICK, MODE_ANALYSIS, MODE_MATCH, MODE_FREE, MODE_PROFILE, MODE_INDIV_WHO, MODE_INDIV_WHAT, MODE_EVENT,
        MODE_LINEUP, MODE_BRACKET, MODE_RESULT, MODE_TEAMS, MODE_NET };
 enum { RE_PTS, RE_KILL, RE_ATT, RE_BLOCK, RE_ACE, RE_DIG, RE_RCV, RE_GOOD, RE_ERR, RE_COUNT };   // 경기 결과 화면의 기록 칸
@@ -100,6 +101,7 @@ static struct {
                      // 고른 팀 [우리, 상대] / 0 우리 팀, 1 상대 팀, 2 시작
     // 타이틀
     int title_sel;
+    bool title_ask;      // 저장이 있는데 처음부터를 눌렀다: 한 번 더 눌러야 시작한다
     char toast[64];
     int toast_t;
 } S;
@@ -565,7 +567,7 @@ static void go_title(void) {
     build_story_team(&S.ours);
     load_opp(OPP_HANBIT);
     save_peek();
-    S.title_sel = 0;
+    S.title_sel = save_info.ok ? TM_CONT : TM_NEW; S.title_ask = false;
     S.mode = MODE_TITLE;
     S.title_on = false;
     S.text = 0;
@@ -837,15 +839,17 @@ static void save_ending(int n) {
     save_write(&d);
 }
 
-// 타이틀 메뉴: 이어하기(저장이 있을 때만) / 처음부터 / 일반 대전
+// 타이틀 메뉴는 자리가 고정된 두 줄이다 (2026-12-27 사용자 "처음부터 이어하기 한줄. 대전하기 온라인 한줄."). DS 에는 온라인이 없어 대전하기가 한 줄을 다 쓴다
 #ifdef SPIKE_HOST
-#define TITLE_NET 1      // PC·안드로이드판에는 온라인 대전이 하나 더 있다
+#define TITLE_N 4
 #else
-#define TITLE_NET 0
+#define TITLE_N 3
 #endif
-static int title_n(void) { return (save_info.ok ? 3 : 2) + TITLE_NET; }
-#define TITLE_H(n) ((n) == 4 ? 30 : (n) == 3 ? 36 : 40)
-static int title_y(int i, int n) { return n == 4 ? 40 + i * 33 : n == 3 ? 44 + i * 41 : 70 + i * 48; }
+#define TITLE_H 50
+static int title_x(int i) { return i & 1 ? 129 : 8; }
+static int title_y(int i) { return 48 + i / 2 * 56; }
+static int title_w(int i) { return i == TM_FREE && TITLE_N == 3 ? 240 : i & 1 ? 119 : 121; }
+static bool title_can(int i) { return i < TITLE_N && (i != TM_CONT || save_info.ok); }
 
 // ─────────────────────────────── 입력
 static bool hit(int tx, int ty, int x, int y, int w, int h) { return tx >= x && tx < x + w && ty >= y && ty < y + h; }
@@ -974,16 +978,19 @@ void story_update(uint32_t down, uint32_t held, int tx, int ty, bool touched, fl
         return;
     case MODE_TITLE:
     {
-        int n = title_n(), pick = -1;
-        if (down & KEY_UP) S.title_sel = (S.title_sel + n - 1) % n;
-        if (down & KEY_DOWN) S.title_sel = (S.title_sel + 1) % n;
+        int pick = -1, was = S.title_sel, to = was;
+        if (down & (KEY_UP | KEY_DOWN)) to = was ^ 2;
+        if (down & (KEY_LEFT | KEY_RIGHT)) to = was ^ 1;
+        if (!title_can(to)) to = down & (KEY_UP | KEY_DOWN) ? to & 2 : was;      // 없는 칸이면 그 줄의 첫 칸
+        S.title_sel = to;
         if (down & KEY_A) pick = S.title_sel;
-        if (touched) for (int i = 0; i < n; i++) if (hit(tx, ty, 16, title_y(i, n), 224, TITLE_H(n))) pick = S.title_sel = i;
+        if (touched) for (int i = 0; i < TITLE_N; i++) if (title_can(i) && hit(tx, ty, title_x(i), title_y(i), title_w(i), TITLE_H)) pick = S.title_sel = i;
+        if (S.title_sel != was) S.title_ask = false;
         if (pick < 0) return;
-        if (!save_info.ok) pick++;                       // 저장이 없으면 "이어하기" 가 없다
-        if (pick == 0) continue_story();
-        else if (pick == 1) start_story();
-        else free_open(pick == 3);
+        if (pick == TM_NEW && save_info.ok && !S.title_ask) { S.title_ask = true; return; }
+        if (pick == TM_CONT) continue_story();
+        else if (pick == TM_NEW) start_story();
+        else free_open(pick == TM_NET);
         return;
     }
     case MODE_SCENE:
@@ -2323,27 +2330,30 @@ static void draw_net(Canvas *c) {
 
 static void draw_title_sub(Canvas *c) {
     header(c, "SPIKE MANAGER  ·  여자배구 감독 시뮬레이션");
-    char cont[24];
-    snprintf(cont, sizeof(cont), "%d화부터", save_info.ep);
-    const char *T[4] = {"이어하기", "스토리 모드", "일반 대전", "온라인 대전"};
-    const char *D[4] = {cont, save_info.ok || save_info.endings ? "처음부터" : "1화 다시, 코트로",
-                        "여덟 팀 가운데 골라 한 경기", "친구와 1 대 1"};
-    int n = title_n();
-    for (int i = 0; i < n; i++) {
-        int y = title_y(i, n), h = TITLE_H(n), k = i + (save_info.ok ? 0 : 1), in = n == 4 ? 2 : (h - 36) / 2;
-        bool on = S.title_sel == i;
-        cv_button(c, 16, y, 224, h, on ? C_GOLD : C_BTN);
-        cv_sash(c, 16, y + 3, 5, h - 8, on ? C_BLACK : C_T0, 0);
-        for (int j = 0; j < 2 && n < 4; j++) cv_para(c, 188 + j * 8, y, j ? 2 : 4, h - 2, 1, on ? C_ORN : C_BTN_LINE);   // 유니폼 사선
-        cv_text_big(c, &FONT_REG, 48, y + in, T[k], on ? C_BLACK : C_WHITE, 0, 2);
-        if (n == 4) cv_text_r(c, &FONT_COND, 232, y + 8, D[k], on ? C_BLACK : C_DIM);      // 네 줄이면 설명은 오른쪽에
-        else cv_text(c, &FONT_COND, 48, y + in + 23, D[k], on ? C_BLACK : C_DIM, 0);
+    char cont[24] = "저장이 없다";
+    if (save_info.ok) snprintf(cont, sizeof(cont), "%d화부터", save_info.ep);
+    const char *T[4] = {"처음부터", "이어하기", "대전하기", "온라인"};
+    const char *D[4] = {"1화 다시, 코트로", cont, "팀을 골라 한 경기", "친구와 1 대 1"};
+    for (int r = 0; r < 2; r++) {      // 한 줄이 한 칸이고, 가운데 대각선 줄로만 나눈다
+        const int y = title_y(r * 2), two = r * 2 + 1 < TITLE_N, sel = S.title_sel / 2 == r ? S.title_sel & 1 : -1;
+        cv_button(c, 8, y, 240, TITLE_H, sel >= 0 && !two ? C_GOLD : C_BTN);
+        for (int k = 0; two && k < TITLE_H - 2; k++) {
+            const int in = k == 0 || k == TITLE_H - 3 ? 2 : k == 1 || k == TITLE_H - 4 ? 1 : 0, m = 137 - k / 3;      // 둥근 모서리, 대각선이 지나는 자리
+            if (sel == 0) cv_rect(c, 8 + in, y + k, m - 8 - in, 1, C_GOLD);
+            if (sel == 1) cv_rect(c, m, y + k, 248 - in - m, 1, C_GOLD);
+            cv_rect(c, m - 1, y + k, 2, 1, C_ORN);
+        }
+        for (int i = r * 2; i <= r * 2 + two; i++) {
+            const int x = i & 1 ? 145 : 20; const bool on = S.title_sel == i, can = title_can(i);
+            cv_text_big(c, &FONT_REG, x, y + 5, T[i], on ? C_BLACK : can ? C_WHITE : C_BTN_LINE, 0, 2);
+            cv_text(c, &FONT_COND, x + 1 - (i & 1) * 4, y + 32, D[i], on ? C_BLACK : can ? C_DIM : C_BTN_LINE, 0);
+        }
     }
 #ifdef SAVETEST
     extern char save_test[3][48];
     for (int i = 0; i < 2; i++) cv_text(c, &FONT_COND, 6, 18 + i * 12, save_test[i], C_GOLD, 0);
 #else
-    cv_text_c(c, &FONT_COND, 0, 256, n >= 3 ? 24 : 40, "▲▼ 고르기 · A 시작 · 터치", C_DIM);
+    cv_text_c(c, &FONT_COND, 0, 256, 27, S.title_ask ? "하던 이야기가 지워진다 · 한 번 더 누르면 처음부터" : "방향키 고르기 · A 시작 · 터치", S.title_ask ? C_GOLD : C_DIM);
 #endif
     cv_text(c, &FONT_COND, 16, 172, "경기 중 L+X: 해설 끄기 · L+START: 타이틀", C_DIM, 0);
     cv_text_r(c, &FONT_COND, 252, 172, GAME_VERSION_TEXT, C_DIM);

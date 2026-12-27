@@ -42,7 +42,7 @@ static int play(int kind) {
     rs = 1234u + (uint32_t)me * 777u;
     host_init(1, 50u + (uint32_t)me); r3_gpu = 1;
     for (int i = 0; i < 5; i++) step(0);
-    press(KEY_DOWN); press(KEY_DOWN); press(KEY_A);          // 타이틀 → 온라인 대전
+    press(KEY_DOWN); press(KEY_RIGHT); press(KEY_A);         // 타이틀 → 온라인 대전
     if (me) { press(KEY_DOWN); press(KEY_DOWN); }            // 손님은 다른 팀
     press(KEY_A);
     if (!me) { press(KEY_A); int c = -1; assert(net_state() == NS_WAIT); (void)c; }

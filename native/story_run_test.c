@@ -30,9 +30,15 @@ int main(void) {
     int ends[8] = {0}, loads = 0, matches = 0, talks = 0, maxstep = 0;
     for (int run = 0; run < 160; run++) {
         assert(S.mode == MODE_TITLE);
-        assert(title_n() == (save_info.ok ? 3 : 2) + TITLE_NET);
+        assert(S.title_sel == (save_info.ok ? TM_CONT : TM_NEW));
         int e0 = save_info.endings; (void)e0;
-        S.title_sel = save_info.ok ? 1 : 0; k(KEY_A);                 // 처음부터
+        if (run % 2) {      // 저장이 있으면 한 번 더 눌러야 처음부터 시작하고, 옮기면 취소된다
+            save_info.ok = true; S.title_sel = TM_CONT;
+            k(KEY_LEFT); k(KEY_A); assert(S.mode == MODE_TITLE && S.title_ask);
+            k(KEY_DOWN); assert(S.title_sel == TM_FREE && !S.title_ask);
+            k(KEY_UP); k(KEY_A); assert(S.mode == MODE_TITLE && S.title_ask);
+        } else { save_info.ok = false; S.title_sel = TM_NEW; k(KEY_RIGHT); assert(S.title_sel == TM_NEW); }
+        k(KEY_A);                 // 처음부터
         assert(S.mode == MODE_SCENE && S.ep == 1);
         int style = run % 4, step = 0, eplast = 1;                    // 0 다 이김, 1 다 지고 받아들임, 2·3 섞어서
         for (; S.mode != MODE_TITLE; step++) {
