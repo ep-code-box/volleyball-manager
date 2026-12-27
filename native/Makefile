@@ -51,6 +51,11 @@ contact:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w $(X) -arch arm64 -o /tmp/spike_contact $(filter-out gdext.c,$(SRC)) contact_test.c -lm && /tmp/spike_contact
 .PHONY: contact
 
+# 막는 손이 때리는 손보다 조금 낮고 네트 위인지, 공이 화면 위로 안 나가는지: make -C native height
+height:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -arch arm64 -o /tmp/spike_height $(filter-out gdext.c $(NDS)/view.c,$(SRC)) height_test.c -lm && /tmp/spike_height
+.PHONY: height
+
 # 랠리 중 같은 팀 선수끼리 몸을 뚫고 지나가는지 (블로커 포함): make -C native pass
 PASS_O := $(patsubst %.c,/tmp/spike_pass_o/%.o,$(notdir $(filter-out gdext.c $(NDS)/view.c,$(SRC))))
 /tmp/spike_pass_o/%.o: %.c $(wildcard $(NDS)/*.h) host.h shim/nds.h

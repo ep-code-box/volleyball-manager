@@ -39,7 +39,7 @@
 // 높이 과장: 선수를 실제의 약 1.43배(BODY_SCALE×텍셀 기준)로 그리므로 높이(네트·공·점프)도 화면에서 1.35배로 키운다.
 // 2026-12-06 사용자 "점프를 좀 더 시원하게, 블록 위치 고려해서 네트 높이": 높이가 실제 그대로면 블로킹 때 엉덩이까지
 // 네트 위로 올라가고 스파이크 타점에 거의 서서 손이 닿았다. 엔진(2.24m 네트·타점)은 실제 값 그대로, 화면 투영만 세로로 늘린다
-#define H_K (1.0638f / CAM_COS)      // 38도에서 1.35. 낮게 볼수록 높이가 덜 눌려 보이므로 덜 늘린다
+#define H_K (1.1746f / CAM_COS)      // 20도에서 1.25: 몸(BODY_SCALE)과 네트·공·점프가 한 비율. 1.13 이던 때는 네트가 몸에 비해 10% 낮았다 (2026-12-28)
 #define FOCAL 240.0f
 #define CX 128.0f
 #define CY 113.0f
@@ -47,7 +47,7 @@
 #define ACCEL 20.0f       // 가속·감속 m/s²
 #define WALK_MAX 3.0f     // 이 속력 아래는 걷기 프레임
 #define JUMP_DUR 0.62f
-#define JUMP_H 0.85f
+#define JUMP_H 0.77f      // 미끼 속공 점프와 착지 세기의 기준. 블로킹은 blk_jump, 스파이크는 jump_for 가 정한다
 // v0.3 코드 연출 (docs/PLAN_v0.3.0.md 축 A): 그림 없이 사각형 네 꼭짓점만 바꿔 몸을 기울이고 누르고 늘인다.
 // 과하면 만화 같아지므로 세기는 이 상수들로만 조절한다
 #define LEAN_K 0.0065f    // 가속도(m/s²) → 기울기(키 대비 머리 쪽 밀림 비율)
@@ -731,6 +731,15 @@ static float jump_for(int team, int an, const Player *p, int facing, float yaw, 
     return clampf(ball_y-(fr->ground-fr->ny)*tex_m(p,fr)*db/dz/H_K,0.2f,1.15f);
 }
 
+// 블로킹 점프: 막는 손이 그 선수의 블로킹 도달 높이(키·점프 능력치)까지 오르는 만큼.
+// 높이를 고정했을 때는 막는 손이 때리는 손보다 40cm 높았다 (2026-12-28)
+static float blk_jump(int team, int pi, V3 at) {
+    const Player *p = &M.teams[team].roster[pi];
+    float dx;
+    const SprFrame *fr = touch_fr(team, p, AN_BLOCK, 0, 0, &dx, NULL);
+    return clampf(player_block_reach(p) * 0.01f - hand_world(p, at, 0, fr, dx).y, 0.3f, 0.9f);
+}
+
 // 공 위치에 손이 오도록 서는 자리: 손이 몸(발)보다 앞(dirx 쪽)에 있는 만큼 뒤에 선다
 static V3 stand_for_f(int team, int pi, V3 ball_at, int an, int facing, float yaw) {
     const Player *p = &M.teams[team].roster[pi];
@@ -1177,7 +1186,7 @@ static void decoys(const Beat *b, const Beat *nb) {
                 run_to(o, f, v3(side(o) == 0 ? -0.85f : 0.85f, 0, to.z), maxf(go - 0.1f, 0.2f));
                 anim(o, f, AN_BLOCK, go + 0.06f);
                 fb->jd = maxf(0, go - 0.25f);
-                fb->jh = JUMP_H * quirk_of(&M.teams[o].roster[f]).jump;
+                fb->jh = blk_jump(o, f, fb->to);
             }
         }
     }
@@ -1361,7 +1370,7 @@ static void start_beat(int i) {
                 float bz = spot[k];
                 run_to(bt_, bp_, v3(bx + (bx < 0 ? -1.0f : 1.0f) * BLK_BACK * absf((float)(k - lead)), 0, bz), maxf(b->dur - 0.25f, 0.15f));      // 뜨기 전에 도착한다
                 ps[bt_][bp_].jd = maxf(0, b->dur - 0.22f);
-                ps[bt_][bp_].jh = JUMP_H * quirk_of(&M.teams[bt_].roster[bp_]).jump;
+                ps[bt_][bp_].jh = blk_jump(bt_, bp_, ps[bt_][bp_].to);
                 anim(bt_, bp_, randf() < 0.2f ? AN_SOFTBLOCK : AN_BLOCK, b->dur + 0.09f);
             }
         }
