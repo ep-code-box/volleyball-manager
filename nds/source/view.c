@@ -439,7 +439,7 @@ static const Shot SHOTS[] = {
     {  76, 36, 24.0f, 24,  8, 0.9f, 26, 13.0f, 0.70f, -1.30f, 0.90f},      // 0 엔드라인 위: 코스와 빈 곳
     {  14,  4, 24.0f, 54,  7, 1.45f, 34, 5.0f, 0.27f, -0.48f, 0.42f},      // 1 코트 옆 낮은 망원
     { -66, -7,  7.5f, 44, 10, 1.75f, 10, 3.0f, 0.27f, -0.45f, 0.40f},      // 2 상대 코트 네트 밑에서 올려다보기
-    { -46,  5, 26.0f, 106, 10, 1.50f,  0, 0.7f, 0.40f, 0.05f, 0.60f},      // 3 얼굴·상반신
+    { -46,  5, 26.0f, 160, 10, 1.84f,  0, 0.7f, 0.40f, 0.05f, 0.60f},      // 3 얼굴·상반신
     { 166,  5, 24.0f, 54, -7, 1.45f, 34, 5.0f, 0.27f, -0.48f, 0.42f},      // 4 맞은편 낮은 망원
 };
 static const Shot *shot_now(void) {
@@ -3389,7 +3389,7 @@ static void rc_shot(V3 at) {
         V3 far_ = ball;      // 공이 갈 쪽: 0.35초 뒤의 공
         for (int i = replay_index; i < replay_length; i++) { const ReplayFrame *f = &replay_frames[(replay_first + i) % REPLAY_N]; far_ = f->ball; if (f->time > now + 0.35f) break; }
         float dx = (far_.x - p.x) * c - (far_.z - p.z) * sn, sh = clampf(dx * 0.35f, -s->lead / s->ppm, s->lead / s->ppm);      // 화면 가로로 얼마나 비울까
-        at = v3(p.x + sh * c, (low ? s->eye * 0.55f : s->eye) + st->jh * (replay_pass == 2 ? 1.0f : 0.62f), p.z - sh * sn);
+        at = v3(p.x + sh * c, (low ? (replay_pass == 2 ? 0.82f : s->eye * 0.55f) : s->eye) + st->jh * (replay_pass == 2 ? 1.0f : 0.62f), p.z - sh * sn);
         if (replay_pass == 0) at = v3(lerpf(p.x, ball.x, 0.35f), at.y * 0.6f + 0.3f, lerpf(p.z, ball.z, 0.35f));      // 코스를 보여 줄 때는 공도 함께
     } else at.y = minf(at.y, 1.6f);
     static V3 eye; static int last_no = -1, last_pass;      // 초점은 부드럽게 따라간다. 장면이 바뀌는 순간에는 바로 옮긴다

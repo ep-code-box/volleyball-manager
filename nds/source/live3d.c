@@ -79,21 +79,21 @@ void r3_live_vram(void) {
     free(tmp); fclose(f); tex_in = true;
 }
 // 하이라이트 주인공 (tools/mkhero.py): 장면이 시작될 때 한 사람만 좋은 모델로 올린다. 몸·손 그림은 뱅크 D, 얼굴 그림과 색표는 경기용 것을 그대로 쓴다
-static uint8_t *hero_buf; static uint32_t hero_l[3];      // 명령 묶음: 머리, 몸, 손
+static uint8_t *hero_buf; static uint32_t hero_l[4];      // 명령 묶음: 머리, 몸, 손, 목·귀 피부
 void r3_hero_load(int id, int style, int kit) {
     hero_id = -1;
     if (!tex_in) return;
     FILE *f = fopen("nitro:/hero3d.bin", "rb");
     if (!f) return;
     setvbuf(f, NULL, _IONBF, 0);
-    uint32_t h[1 + HERO_N], len[3], sum = 0;
+    uint32_t h[1 + HERO_N], len[4], sum = 0;
     bool ok = fread(h, 4, 1 + HERO_N, f) == 1 + HERO_N && h[0] == 0x4F524548;
-    const uint32_t *t = h + 1, L[3] = {t[style], t[HERO_BODY], t[HERO_HAND]};
-    for (int i = 0; ok && i < 3; i++) { fseek(f, (long)L[i], SEEK_SET); ok = fread(&len[i], 4, 1, f) == 1; hero_l[i] = sum; sum += (len[i] + 1) * 4; }
+    const uint32_t *t = h + 1, L[4] = {t[style], t[HERO_BODY], t[HERO_HAND], t[HERO_SKIN + style]};
+    for (int i = 0; ok && i < 4; i++) { fseek(f, (long)L[i], SEEK_SET); ok = fread(&len[i], 4, 1, f) == 1; hero_l[i] = sum; sum += (len[i] + 1) * 4; }
     r3_live_wait(); free(hero_buf); hero_buf = ok ? memalign(32, sum) : NULL;
     uint8_t *tmp = hero_buf ? memalign(32, 8192) : NULL;
     if (!tmp) { fclose(f); return; }
-    for (int i = 0; ok && i < 3; i++) { fseek(f, (long)L[i], SEEK_SET); ok = fread(hero_buf + hero_l[i], 4, len[i] + 1, f) == len[i] + 1; }
+    for (int i = 0; ok && i < 4; i++) { fseek(f, (long)L[i], SEEK_SET); ok = fread(hero_buf + hero_l[i], 4, len[i] + 1, f) == len[i] + 1; }
     DC_FlushRange(hero_buf, sum);
     const uint32_t src[2] = {t[HERO_KIT] + (uint32_t)(kit & 7) * HERO_KIT_BYTES, t[HERO_HTEX]}, n[2] = {HERO_KIT_BYTES, HERO_HTEX_BYTES};
     vramSetBankD(VRAM_D_LCD);      // 경기용 그림은 뱅크 B 안에 다 들어가므로(r3_live_vram) 화면은 깨지지 않는다
@@ -270,7 +270,7 @@ void r3_live_draw(const V2 q[4], bool flip, const R3Actor *a) {
     glPolyFmt(POLY_ALPHA(31) | (flip ? POLY_CULL_FRONT : POLY_CULL_BACK) | POLY_ID(8 + id % 32) | POLY_TOON_HIGHLIGHT | POLY_FORMAT_LIGHT0);
     if (hero) {
         GFX_TEX_FORMAT = L3_HEAD0_FMT | (texaddr[2 * L3_LODS + st * L3_EXPR + b->expr] >> 3); GFX_PAL_FORMAT = (PAL0 + id * 128 + 64) >> 4;
-        list((const uint32_t *)(hero_buf + hero_l[0])); r3_live_wait();
+        list((const uint32_t *)(hero_buf + hero_l[0])); list((const uint32_t *)(hero_buf + hero_l[3])); r3_live_wait();      // 피부는 머리 색표를 함께 쓴다
         GFX_PAL_FORMAT = (PAL0 + id * 128) >> 4;      // 몸·손의 그림 자리는 묶음 안에 들어 있다
         list((const uint32_t *)(hero_buf + hero_l[1])); list((const uint32_t *)(hero_buf + hero_l[2]));
         r3_live_us[1] += cpuGetTiming() - t1;

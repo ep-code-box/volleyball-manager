@@ -24,6 +24,46 @@ def raw(f, name): return next((p for p in json.load(open(W / f'{f}.json')) if p[
 def part(f, name):
     p = raw(f, name); V = [gl(v) for v in p['v']]; M = [gl(n) for n in p['n']]; S = [slot(w) for w in p['w']]
     return [[(S[v], V[v], M[v], u, 1 - y) for v, u, y in t] for t in p['t']]
+# 목과 귀 (2026-12-27 사용자 "목은 하나의 자연스러운 구조로"): 겉면을 뜬 모델의 목은 크기가 제각각인 조각이라 그늘이 얼룩지고 귀는 뾰족한 세모였다.
+# 목은 관 하나로 새로 짜고, 귀는 원본 모델의 귀 치수로 둥글게 붙인다. 살색 단계 그림(SKIN_S)을 써서 턱 밑 그늘을 넣는다
+SKIN_S = (32, 8); NECK = [(1.412, .052, .036, -.037), (1.434, .0415, .033, -.038), (1.452, .038, .032, -.037), (1.470, .037, .032, -.035), (1.500, .037, .031, -.032)]      # 높이, 좌우·앞뒤 반지름, 앞뒤 자리
+step = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
+tone = lambda d: float(.02 + .96 * np.clip(d, 0, 2.4) / 2.4)      # 그늘 깊이 → 살색 단계 그림의 가로 자리
+def skin_tex(): return np.tile(np.array([4, 3, 2, 1, 1], np.uint8)[np.clip((np.arange(32) + .5) / 32 * 2.4 + .5, 0, 4).astype(int)], (8, 1))
+def sink(p, skin):
+    """머리를 8mm 내려 긴 목을 줄인다. 피부는 목 아래쪽을 조금 넓히고 뾰족한 귀를 눕힌다 (새 귀가 덮는다)"""
+    p = p.copy(); y = p[1]
+    if skin and abs(p[0]) < .055 and p[2] > -.09 and 1.41 < y < 1.50: k = .16 * step(1.41, 1.44, y) * (1 - step(1.475, 1.50, y)); p[0] *= 1 + k; p[2] = -.036 + (p[2] + .036) * (1 + k * .6)
+    if skin and abs(p[0]) > .070 and 1.50 < y < 1.63: p[0] = np.sign(p[0]) * .0695
+    p[1] -= .008 * step(1.43, 1.485, y); return p
+def on_neck(X): m = X.mean(0); c = np.interp(m[1], [q[0] for q in NECK], [q[3] for q in NECK]); return abs(X[:, 0]).max() < .056 and 1.430 < m[1] < 1.486 and np.hypot(m[0] / .041, (m[2] - c) / .034) < 1.25
+def tube(n=12):
+    R, T = [], []
+    for y, a, b, c in NECK:
+        for i in range(n): t = 2 * np.pi * i / n; f = np.clip((np.cos(t) + .75) / .9, 0, 1); R.append((B_['C_UpperChest'] if y < 1.42 else B_['C_Head'] if y > 1.48 else B_['C_Neck'], np.array([a * np.sin(t), y, c + b * np.cos(t)]), np.array([np.sin(t) * .75, .42, np.cos(t) * .75 + .12]), tone(2.1 * np.clip((y - 1.440) / .024, 0, 1) * f), .5))
+    for k in range(len(NECK) - 1):
+        for i in range(n): a, b, c, d = R[k * n + i], R[k * n + (i + 1) % n], R[k * n + n + (i + 1) % n], R[k * n + n + i]; T += [[a, b, c], [a, c, d]]
+    return T
+def ears():
+    T = []
+    for g in (1, -1):
+        t = 2 * np.pi * np.arange(8) / 8; rim = [np.array([g * (.069 + .005 * (1 + np.cos(a))), 1.5615 + .0225 * np.sin(a) * (1 if np.sin(a) > 0 else .92), -.020 - .015 * np.cos(a)]) for a in t]; c = np.array([g * .0745, 1.5615, -.017]); nm = np.array([g * .45, .42, .55])
+        for i in range(8):
+            for o in ((c, rim[i], rim[(i + 1) % 8]), (c, rim[(i + 1) % 8], rim[i])): T.append([(B_['C_Head'], v, nm, tone(.9 if v is c else .1), .5) for v in o])
+    return T
+def parts(style, h):
+    """머리(경기용 머리 그림을 쓰는 면)와 피부(살색 단계 그림을 쓰는 목·귀·뺨 옆면)로 나눈다"""
+    old = head(style, h); src = part(f'{h}_bust', 'head'); at = np.asarray(Image.open(W / f'{h}_bust_head.png').convert('RGB')).astype(int); H = len(at); I = K.HT['l'][style][0]; o, sk = [], []; WS = np.array([(a / 4, b / 4, 1 - a / 4 - b / 4) for a in range(5) for b in range(5 - a)])
+    pick = lambda im, t: (lambda q: im[(q[:, 1] * im.shape[0]).astype(int) % im.shape[0], (q[:, 0] * im.shape[1]).astype(int) % im.shape[1]])(WS @ np.array([v[3:5] for v in t]))
+    for q, s in zip(old, src):
+        c = pick(at, s); f = ((c[:, 0] > 170) & (c[:, 0] > c[:, 2] + 5)).mean(); X = np.array([v[1] for v in s]); m = X.mean(0); n = np.cross(X[1] - X[0], X[2] - X[0]); n /= max(1e-12, np.linalg.norm(n)); up = np.array([0, 1., 0]); skin = f >= .12
+        if skin and on_neck(X): continue
+        P = [sink(x, skin) for x in X]; hair = np.isin(pick(I, q), range(7, 15)).mean() > .6 and abs(m[0]) > .050      # 경기용 그림에서 머리카락이 덮는 자리 (단발의 귀)
+        if skin and not hair and n[2] > -.2 and m[1] > 1.488 and abs(m[0]) < .066: o.append([(v[0], x, up, v[3], v[4]) for v, x in zip(q, P)])
+        elif f > .5 and not hair: sk.append([(v[0], x, up, tone(2 * np.clip((v[1][1] - 1.440 - .10 * abs(v[1][0])) / .018, 0, 1) * np.clip((v[1][2] + .075) / .03, 0, 1) if 1.40 < v[1][1] < 1.497 else 0), .5) for v, x in zip(s, P)])
+        else: o.append([(v[0], x, v[2], v[3], v[4]) for v, x in zip(q, P)])
+    o += [[(v[0], sink(v[1], False), *v[2:]) for v in t] for t in old[len(src):]]
+    return o, sk + tube() + (ears() if style else [])
 def head(style, h):
     """좋은 모델의 머리에 경기용 머리 그림의 자리를 준다: 원본 가운데(ds_head.O)에서 본 방위와 높이"""
     o = []; up = np.array([0, 1., 0]); skin_im = np.asarray(Image.open(W / f'{h}_bust_head.png').convert('RGB')).astype(int); H = skin_im.shape[0]
@@ -63,26 +103,26 @@ def body_tex(T):
     return o
 def hand_tex(T): s, _ = shade(T, HAND_S); L = np.asarray(Image.open(W / 'bob_full_hand.png').convert('L').resize((HAND_S, HAND_S), Image.LANCZOS)).astype(float); return ramp(np.zeros((HAND_S, HAND_S), int), s * .8 + np.clip((L - 222) / 16, -2, .5))
 def main():
-    out = bytearray(4 + 4 * 9)
+    out = bytearray(4 + 4 * 14)
     def put(b):
         while len(out) % 4: out.append(0)
         o = len(out); out.extend(b); return o
-    fmt = lambda at, s: at >> 3 | (int(np.log2(s)) - 3) << 20 | (int(np.log2(s)) - 3) << 23 | 4 << 26
-    # 그림 자리는 고정이라 명령 묶음 안에 넣는다: 몸 0x20000, 손 0x30000 (뱅크 D). 색표는 그 선수의 경기용 몸 색표를 그대로 쓴다
+    fmt = lambda at, s, t=0: at >> 3 | (int(np.log2(s)) - 3) << 20 | (int(np.log2(t or s)) - 3) << 23 | 4 << 26
+    # 그림 자리는 고정이라 명령 묶음 안에 넣는다: 몸 0x20000, 손 0x30000, 살색 단계 0x34000 (뱅크 D). 색표는 그 선수의 경기용 몸 색표를 그대로 쓴다
     def lst(T, size, tex=None, tail=False):
         b = K.dlist(T, size, tail=tail)
         if tex: b = struct.pack('<6I', struct.unpack_from('<I', b)[0] + 5, 0x2020202A, tex, 0x7FFF, 0x7FFF, 0x7FFF) + b[4:]
         return b
-    body, hand = part('bob_full', 'body'), part('bob_full', 'hand'); hd = [head(i, h) for i, h in enumerate(HAIRS)]
-    tab = [put(lst(t, ds_head.SIZE['l'])) for t in hd] + [put(lst(body, (S_, S_), fmt(0x20000, S_))), put(lst(hand, (HAND_S, HAND_S), fmt(0x30000, HAND_S), True)), put(K.pack8(hand_tex(hand)))] + [put(b''.join(K.pack8(t) for t in body_tex(body)))]
-    struct.pack_into('<I9I', out, 0, 0x4F524548, *tab); (N / 'nitrofs_3d/hero3d.bin').write_bytes(out)
+    body, hand = part('bob_full', 'body'), part('bob_full', 'hand'); hs = [parts(i, h) for i, h in enumerate(HAIRS)]; hd = [a for a, _ in hs]; sk = [b for _, b in hs]
+    tab = [put(lst(t, ds_head.SIZE['l'])) for t in hd] + [put(lst(body, (S_, S_), fmt(0x20000, S_))), put(lst(hand, (HAND_S, HAND_S), fmt(0x30000, HAND_S), True)), put(K.pack8(hand_tex(hand)) + K.pack8(skin_tex()).ljust(8192, b'\0'))] + [put(b''.join(K.pack8(t) for t in body_tex(body)))] + [put(lst(t, SKIN_S, fmt(0x34000, *SKIN_S))) for t in sk]
+    struct.pack_into('<I14I', out, 0, 0x4F524548, *tab); (N / 'nitrofs_3d/hero3d.bin').write_bytes(out)
     def front(T, c, t):
         M, P = K.pose(c, t); m = list(M) + [(M[B_[a]] + M[B_[b]]) / 2 for a, b in PAIR]; o = [P[i] - M[i] @ K.RP[i] for i in range(20)]; o += [(o[B_[a]] + o[B_[b]]) / 2 for a, b in PAIR]; n = 0
         for kind, vs in T:
             X = [K.CAM @ (m[v[0]] @ (np.array([((x & 65535) ^ 32768) - 32768 for x in (v[1], v[1] >> 16, v[2])]) / 4096) + o[v[0]]) for v in vs]; cr = lambda a, b, c_: (b[0] - a[0]) * (c_[1] - a[1]) - (c_[0] - a[0]) * (b[1] - a[1])
             n += sum(cr(X[k], X[k + 1], X[k + 3]) + cr(X[k], X[k + 3], X[k + 2]) > 0 for k in range(0, len(vs) - 2, 2)) if kind == 3 else sum((cr(*X[k:k + 3]) > 0) != bool(k & 1) for k in range(len(vs) - 2))
         return n
-    ST = [K.strips(body, (S_, S_)), K.strips(hand, (HAND_S, HAND_S)), K.strips(max(hd, key=len), ds_head.SIZE['l'])]; FR = max(sum(front(T, c, 0) for T in ST) for c in range(0, len(K.clips), 4)); NV = sum(len(v) for T in ST for _, v in T)
+    ST = [K.strips(body, (S_, S_)), K.strips(hand, (HAND_S, HAND_S)), None, None]; HS = [(K.strips(a, ds_head.SIZE['l']), K.strips(b, SKIN_S)) for a, b in hs]; big = max(HS, key=lambda t: sum(len(v) for T in t for _, v in T)); ST[2:] = big; FR = max(sum(front(T, c, 0) for T in ST) for c in range(0, len(K.clips), 4)); NV = sum(len(v) for T in ST for _, v in T)
     (N / 'source/hero3d_data.h').write_text(f'''// 자동 생성: tools/mkhero.py
 #pragma once
 #define HERO_FRONT {FR}      // 카메라를 보는 면 (사각형도 하나)
@@ -94,8 +134,9 @@ static const uint8_t HERO_PAIR[HERO_PAIRS][2] = {{{', '.join('{%d,%d}' % (B_[a],
 #define HERO_HAND 6
 #define HERO_HTEX 7
 #define HERO_KIT 8
-#define HERO_N 9
-#define HERO_HTEX_BYTES {HAND_S * HAND_S}
+#define HERO_SKIN 9      // 목·귀·뺨 옆 피부 목록 5
+#define HERO_N 14
+#define HERO_HTEX_BYTES {HAND_S * HAND_S + 8192}      // 손 그림 + 살색 단계 그림 (0x34000)
 #define HERO_KIT_BYTES {S_ * S_}
 ''')
     print('hero3d.bin', len(out) // 1024, 'KB 앞면', FR, '꼭짓점', NV)
