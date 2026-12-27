@@ -120,10 +120,11 @@ typedef struct {
     uint8_t evidence[MAX_ROSTER][H_COUNT];
     uint16_t known[MAX_ROSTER];
     // 버릇 싸움 (2026-12-27 사용자 "습관 밝혀내고 활용하게 하는 방향이 좀 약하네"). 선수는 명단 번호 + 1, 0 = 없음. 경기마다 새로 정한다
+    bool watch_manual;         // 감독이 직접 고른 지켜보기 (아니면 코치가 고른다)
     uint8_t watch;             // 지켜보는 상대 선수: 그 선수의 버릇은 훨씬 빨리 드러난다
     uint8_t ctr_pi, ctr_h;     // 대비하는 상대 버릇 하나: 맞으면 크게 막고 다르게 오면 뚫린다
     uint8_t ctr_hit, ctr_miss; // 그 대비가 맞은 횟수, 빗나간 횟수
-    uint8_t hold;              // 버릇을 참는 우리 선수: 버릇이 거의 안 나오지만 신경 쓰느라 조금 약해진다
+    uint8_t hold;              // 버릇을 참는 우리 선수 (코치가 알아서 정한다): 버릇이 거의 안 나오지만 신경 쓰느라 조금 약해진다
 } Coach;
 
 typedef struct {

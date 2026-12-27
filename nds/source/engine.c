@@ -1444,7 +1444,7 @@ void match_init_teams(Match *m, const Team *a, const Team *b, uint32_t seed) {
     rng_seed(seed);
     m->teams[0] = *a;
     m->teams[1] = *b;
-    for (int t = 0; t < 2; t++) { Coach *c = &m->teams[t].coach; c->aim = c->watch = c->hold = 0; coach_counter(c, -1, 0); }      // 상대가 바뀌면 목적타·버릇 지시도 새로
+    for (int t = 0; t < 2; t++) { Coach *c = &m->teams[t].coach; c->aim = c->watch = c->hold = 0; c->watch_manual = false; coach_counter(c, -1, 0); }      // 상대가 바뀌면 목적타·버릇 지시도 새로
     match_setup(m);
 }
 
@@ -1657,22 +1657,29 @@ static void ai_plan(Match *m, int t, char *say, size_t n) {
     else if (def == DEF_PERIMETER && c->tips == TIP_AUTO) { c->tips = TIP_MORE; snprintf(say, n, "앞으로 떨군다"); }
 }
 
-// 상대 감독의 버릇 싸움: 많이 득점한 선수를 지켜보고, 읽은 버릇 하나에 대비하고, 우리 쪽이 거듭 읽히면 참게 한다
-static void ai_habits(Match *m, int t) {
+// 버릇 싸움에서 코치가 알아서 하는 일 (두 팀 모두, 2026-12-27 사용자 "감독이 너무 바빠지지 않을까"): 아직 못 읽은 주포를 지켜보고, 거듭 당하는 우리 버릇은 참게 한다
+static void staff_habits(Match *m, int t) {
     Coach *c = &T(t)->coach; const int o = 1 - t; const Coach *oc = &T(o)->coach;
-    int c7[7], pi[24], h[24], n = 0, top = -1;
-    match_court_of(m, o, c7);
-    for (int pos = 1; pos <= 6; pos++) {
-        const int q = c7[pos];
-        if (top < 0 || c->opp_kills[q] > c->opp_kills[top]) top = q;
-        for (int k = 0; k <= H_HOT_HAND; k++) if (n < 24 && coach_knows(c, q, k)) { pi[n] = q; h[n++] = k; }
+    if (!c->watch_manual) {
+        int c7[7], top = -1; match_court_of(m, o, c7);
+        for (int pos = 1; pos <= 6; pos++) if (!c->known[c7[pos]] && (top < 0 || P(o, c7[pos])->st_att > P(o, top)->st_att)) top = c7[pos];
+        c->watch = top + 1;
     }
-    c->watch = top + 1;
+    if (oc->ctr_pi && oc->ctr_hit >= oc->ctr_miss + 3 && habit_holdable(oc->ctr_h)) {
+        if (c->hold == oc->ctr_pi || randf() * 100 >= c->tactics * 0.15f) return;
+        c->hold = oc->ctr_pi;
+        char buf[80]; snprintf(buf, sizeof(buf), "코치 · %s, 읽힌 버릇을 참는다", P(t, c->hold - 1)->name); push_event(m, EV_SCOUT, t, buf);
+    } else if (c->hold && oc->ctr_pi != c->hold && randf() < 0.1f) c->hold = 0;
+}
+// 상대 감독이 읽은 버릇 하나에 거는 것. 사람 감독은 지시 카드나 작전판에서 고른다
+static void ai_counter(Match *m, int t) {
+    Coach *c = &T(t)->coach; const int o = 1 - t;
+    int c7[7], pi[24], h[24], n = 0;
+    match_court_of(m, o, c7);
+    for (int pos = 1; pos <= 6; pos++) for (int k = 0; k <= H_HOT_HAND; k++) if (n < 24 && coach_knows(c, c7[pos], k)) { pi[n] = c7[pos]; h[n++] = k; }
     const bool on = c->ctr_pi && on_court(m, o, c->ctr_pi - 1), bad = c->ctr_miss > c->ctr_hit + 2;
     if (bad || (on && randf() < 0.05f)) coach_counter(c, -1, 0);      // 한 곳만 끝까지 걸지는 않는다
     else if (!on && n && randf() * 100 < c->tactics * 0.04f) { int k = randi_range(0, n - 1); coach_counter(c, pi[k], h[k]); }
-    if (oc->ctr_pi && oc->ctr_hit >= oc->ctr_miss + 3 && habit_holdable(oc->ctr_h)) { if (c->hold != oc->ctr_pi && randf() * 100 < c->tactics * 0.15f) c->hold = oc->ctr_pi; }
-    else if (c->hold && oc->ctr_pi != c->hold && randf() < 0.1f) c->hold = 0;
 }
 
 // 랠리 사이 감독 판단 (AI): 작전타임, 교체. 쌓인 이벤트(간파·지시 적중)도 함께 꺼낸다
@@ -1693,7 +1700,8 @@ int match_coach_decisions(Match *m, Event *out, int max) {
                 push_event(m, EV_TIMEOUT, t, buf);
             }
             bool ai = !match_is_human(m, t);
-            if (ai) { ai_pinch(m, t); ai_habits(m, t); }
+            staff_habits(m, t);
+            if (ai) { ai_pinch(m, t); ai_counter(m, t); }
             run_subs(m, t);
             if ((ai || !m->sub_manual[t]) && tm->subs_left > 0 && m->rally_no - m->last_sub[t] >= 15) {   // 교체는 최소 15랠리 간격
                 for (int i = 0; i < 6; i++) {
@@ -1817,15 +1825,15 @@ static int make_cards(Match *m, int t, bool clutch, Card out[3]) {
     snprintf(pool[O_SERVE_HARD].desc, 110, "서브 에이스와 리시브 흔들기를 노린다");
     snprintf(pool[O_SERVE_HARD].risk, 72, "서브 범실이 늘어난다");
     have[O_SERVE_HARD] = true;
-    // 수비: 간파했는데 아직 대비하지 않은 상대 습관
-    int cpi = -1, ch = -1;
-    bool ck = false;
-    for (int pos = 1; pos <= 6 && !ck; pos++) {
-        int pi = oc[pos];
-        for (int h = 0; h < H_COUNT; h++) {
-            if (!has_habit(P(o, pi), h)) continue;
-            if (strcmp(HABITS[h].role, "공격") && strcmp(HABITS[h].role, "토스")) continue;
-            if (coach_knows(coach, pi, h) && !countering(m, t, pi, h)) { cpi = pi; ch = h; ck = true; break; }
+    // 수비: 간파한 상대 버릇 가운데 가장 자주 나오는 것. 지금 대비가 잘 맞고 있으면 더 나은 것이 있을 때만 권한다
+    int cpi = -1, ch = -1, cv = 0;
+    {
+        static const uint8_t OFTEN[H_COUNT] = {3, 7, 9, 5, 2, 1, 8};
+        const bool ok = coach->ctr_pi && on_court(m, o, coach->ctr_pi - 1) && coach->ctr_miss <= coach->ctr_hit + 2;
+        if (ok) cv = OFTEN[coach->ctr_h] * 256 + P(o, coach->ctr_pi - 1)->st_att + 64;
+        for (int pos = 1; pos <= 6; pos++) for (int h = 0; h < H_COUNT; h++) {
+            const int pi = oc[pos], v = OFTEN[h] * 256 + mini(P(o, pi)->st_att, 200);
+            if (OFTEN[h] && coach_knows(coach, pi, h) && !countering(m, t, pi, h) && v > cv) { cv = v; cpi = pi; ch = h; }
         }
     }
     if (cpi >= 0) {
@@ -1879,7 +1887,7 @@ static int make_cards(Match *m, int t, bool clutch, Card out[3]) {
         for (int k = 0; k < 3; k++) if (have[g[k]]) avail[na++] = g[k];
         if (na == 0) continue;
         int i = 0;
-        while (i < na - 1 && randf() < 0.3f) i++;
+        while (i < na - 1 && avail[0] != O_COUNTER && randf() < 0.3f) i++;      // 새로 읽은 버릇이 있으면 꼭 권한다
         out[n++] = pool[avail[i]];
     }
     return n;

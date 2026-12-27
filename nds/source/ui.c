@@ -117,7 +117,7 @@ static int nregs;
 static void reg(int x, int y, int w, int h, int kind, int val) {
     if (nregs < 40) regs[nregs++] = (Region){x, y, w, h, kind, val};
 }
-enum { RG_ZONE, RG_PLAYER, RG_RISK, RG_TEMPO, RG_ACE, RG_BLOCK, RG_MARK, RG_AUTO, RG_DEF, RG_RCV, RG_TAB, RG_ROUTE, RG_COVER, RG_SOUT, RG_SIN, RG_SKIND, RG_SFROM, RG_SOK, RG_SDEL, RG_SAUTO, RG_SGO, RG_COURSE, RG_TIPS, RG_VERSUS, RG_ROUGH, RG_AIM, RG_WATCH, RG_CTR, RG_HOLD };
+enum { RG_ZONE, RG_PLAYER, RG_RISK, RG_TEMPO, RG_ACE, RG_BLOCK, RG_MARK, RG_AUTO, RG_DEF, RG_RCV, RG_TAB, RG_ROUTE, RG_COVER, RG_SOUT, RG_SIN, RG_SKIND, RG_SFROM, RG_SOK, RG_SDEL, RG_SAUTO, RG_SGO, RG_COURSE, RG_TIPS, RG_VERSUS, RG_ROUGH, RG_AIM, RG_WATCH, RG_CTR };
 
 // 선택 줄: 이름 + 같은 너비 버튼 n개 (w: 줄 전체 너비)
 static void seg(Canvas *c, int x, int y, int w, const char *label, const char *const *opts, int n, int cur, int kind) {
@@ -330,28 +330,22 @@ static void board_defense(Canvas *c) {
     reg(x, 129, w - 3, 16, RG_MARK, 0);
 }
 
-// ── 버릇 탭: 왼쪽 이름 = 지켜보기, 오른쪽 읽은 버릇 = 대비하기, 아래 = 읽힌 우리 버릇 참기
-static int hold_list(int list[], int hb[]) {      // 지금 코트에서 상대에게 읽힌 우리 선수
-    int c7[7], n = 0;
-    match_court_of(&M, view_me, c7);
-    for (int pos = 1; pos <= 6; pos++) for (int k = 0; k < H_COUNT; k++)
-        if (habit_holdable(k) && coach_knows(&M.teams[1 - view_me].coach, c7[pos], k)) { list[n] = c7[pos]; hb[n++] = k; break; }
-    return n;
-}
+// ── 버릇 탭: 왼쪽 이름 = 지켜보기, 오른쪽 읽은 버릇 = 대비하기, 아래 = 읽힌 우리 버릇 (코치가 알아서 참게 한다)
 static void board_habit(Canvas *c) {
     int h = view_me, o = 1 - h, c7[7];
     const Coach *co = &M.teams[h].coach;
     const uint8_t tc = h == 0 ? C_T0 : C_T1, ink = cv_ink(M.teams[h].rgb);
     char buf[96], d[110];
-    cv_text(c, &FONT_COND, 6, 20, "지켜볼 상대", C_DIM, 0);
+    cv_text(c, &FONT_COND, 6, 20, co->watch_manual ? "지켜볼 상대" : "코치가 보는 중", C_DIM, 0);
     cv_text(c, &FONT_COND, 88, 20, "읽은 버릇 · 누르면 대비", C_DIM, 0);
     match_court_of(&M, o, c7);
     const int need = match_habit_need(co);
     for (int i = 0; i < 6; i++) {
         const int pi = c7[i + 1], y = 33 + i * 16;
         const Player *p = &M.teams[o].roster[pi];
-        const bool eye = co->watch == pi + 1;
+        const bool eye = co->watch == pi + 1 && co->watch_manual, auto_eye = co->watch == pi + 1 && !co->watch_manual;      // 코치가 고른 선수는 테두리만
         cv_button(c, 4, y, 78, 14, eye ? tc : C_BTN);
+        if (auto_eye) cv_round_frame(c, 4, y, 78, 14, 2, tc);
         snprintf(buf, sizeof(buf), "%d %s", p->num, p->name);
         cv_text_c(c, &FONT_COND, 4, 78, y + 1, buf, eye ? ink : C_WHITE);
         reg(4, y, 78, 14, RG_WATCH, pi);
@@ -377,21 +371,18 @@ static void board_habit(Canvas *c) {
         }
         if (x == 88) cv_text(c, &FONT_COND, x, y + 1, "-", C_BTN_LINE, 0);
     }
-    int list[6], hb[6], n = hold_list(list, hb), cur = -1;
-    for (int i = 0; i < n; i++) if (co->hold == list[i] + 1) cur = i;
-    cv_text(c, &FONT_COND, 6, 133, "읽힌 우리 버릇", C_DIM, 0);
-    if (co->hold && cur < 0) snprintf(buf, sizeof(buf), "%s 참는 중", M.teams[h].roster[co->hold - 1].name);
-    else if (cur >= 0) snprintf(buf, sizeof(buf), "%s '%s' 참기", M.teams[h].roster[list[cur]].name, HABITS[hb[cur]].name);
-    else if (n) snprintf(buf, sizeof(buf), "%d명 · 눌러서 참게 한다", n);
+    int m7[7], n = 0;
+    match_court_of(&M, h, m7);
+    for (int pos = 1; pos <= 6; pos++) n += M.teams[o].coach.known[m7[pos]] != 0;
+    if (co->hold) snprintf(buf, sizeof(buf), "%s 참는 중", M.teams[h].roster[co->hold - 1].name);
+    else if (n) snprintf(buf, sizeof(buf), "%d명 · 당하면 코치가 참게 한다", n);
     else snprintf(buf, sizeof(buf), "아직 없다");
-    cv_button(c, 88, 131, 164, 15, co->hold ? tc : C_BTN);
-    cv_text_c(c, &FONT_COND, 88, 164, 133, buf, co->hold ? ink : n ? C_WHITE : C_DIM);
-    reg(88, 131, 164, 15, RG_HOLD, 0);
+    cv_text(c, &FONT_COND, 6, 133, "읽힌 우리 버릇", C_DIM, 0);
+    cv_text(c, &FONT_COND, 88, 133, buf, co->hold ? C_GOLD : n ? C_WHITE : C_DIM, 164);
     const Region *r = &regs[board_sel < nregs ? board_sel : 0];
-    if (r->kind == RG_HOLD) snprintf(d, sizeof(d), "참으면 읽히지 않는다 · 대신 플레이가 조금 굳는다");
-    else if (r->kind == RG_CTR && co->ctr_pi == r->val / 16 + 1 && co->ctr_h == r->val % 16) snprintf(d, sizeof(d), "대비 중: 맞음 %d · 빗나감 %d", co->ctr_hit, co->ctr_miss);
+    if (r->kind == RG_CTR && co->ctr_pi == r->val / 16 + 1 && co->ctr_h == r->val % 16) snprintf(d, sizeof(d), "대비 중: 맞음 %d · 빗나감 %d", co->ctr_hit, co->ctr_miss);
     else if (r->kind == RG_CTR) snprintf(d, sizeof(d), "%s · 다르게 오면 뚫린다", HABITS[r->val % 16].counter);
-    else snprintf(d, sizeof(d), "지켜보는 선수의 버릇은 훨씬 빨리 드러난다");
+    else snprintf(d, sizeof(d), "맡겨 두면 된다 · 대비는 지시 카드로도 나온다");
     if (toast_t <= 0) cv_text(c, &FONT_COND, 6, 151, d, C_WHITE, 246);
 }
 
@@ -589,22 +580,14 @@ static void board_click(int kind, int val) {
         break;
     }
     case RG_WATCH:
-        co->watch = co->watch == val + 1 ? 0 : val + 1;
-        if (co->watch) { snprintf(buf, sizeof(buf), "지켜보기: %s", M.teams[o].roster[val].name); set_toast(buf); } else set_toast("지켜보기: 없음");
+        if (co->watch_manual && co->watch == val + 1) { co->watch_manual = false; co->watch = 0; } else { co->watch_manual = true; co->watch = val + 1; }
+        if (co->watch) { snprintf(buf, sizeof(buf), "지켜보기: %s", M.teams[o].roster[val].name); set_toast(buf); } else set_toast("지켜보기: 코치에게 맡김");
         break;
     case RG_CTR: {
         const int pi = val / 16, k = val % 16;
         if (co->ctr_pi == pi + 1 && co->ctr_h == k) { coach_counter(co, -1, 0); set_toast("버릇 대비: 없음"); break; }
         coach_counter(co, pi, k);
         snprintf(buf, sizeof(buf), "대비: %s '%s'", M.teams[o].roster[pi].name, HABITS[k].name); set_toast(buf);
-        break;
-    }
-    case RG_HOLD: {      // 누를 때마다 다음 선수, 끝까지 가면 없음
-        int list[6], hb[6], n = hold_list(list, hb), cur = -1;
-        for (int i = 0; i < n; i++) if (co->hold == list[i] + 1) cur = i;
-        if (!n && !co->hold) { set_toast("상대가 읽은 우리 버릇이 아직 없다"); return; }
-        if ((co->hold && cur < 0) || cur + 1 >= n) { co->hold = 0; set_toast("버릇 참기: 없음"); }
-        else { co->hold = list[cur + 1] + 1; snprintf(buf, sizeof(buf), "버릇 참기: %s", M.teams[h].roster[list[cur + 1]].name); set_toast(buf); }
         break;
     }
     case RG_RISK: co->serve_risk = RISK[val]; set_toast("서브 세기 변경"); break;
@@ -661,7 +644,7 @@ static void draw_decision(Canvas *c) {
         cv_num(c, x + 5, y + 2, i + 1, C_WHITE, 1);
         cv_text(c, &FONT_COND, x + 19, y + 4, cd->cat, C_WHITE, 0);
         if (cd->dur == 0) snprintf(buf, sizeof(buf), "즉시");
-        else if (cd->dur >= 99) snprintf(buf, sizeof(buf), "세트끝");
+        else if (cd->dur >= 99) snprintf(buf, sizeof(buf), cd->id == O_COUNTER ? "계속" : "세트끝");
         else snprintf(buf, sizeof(buf), "%d랠리", cd->dur);
         cv_text_r(c, &FONT_COND, x + w - 4, y + 6, buf, C_DIM);
         int ty = y + 23;
