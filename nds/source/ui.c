@@ -16,7 +16,7 @@
 #include "voice.h"
 
 #define LOG_N 40
-static char logs[LOG_N][110];
+static char logs[LOG_N][150];
 static int nlog;
 static bool dec_on;
 static Decision dec;

@@ -221,7 +221,7 @@ static void push_event(Match *m, int type, int team, const char *text) {
     Event *e = &m->events[m->nevents++];
     e->type = type;
     e->team = team;
-    snprintf(e->text, sizeof(e->text), "%s", text);
+    str_put(e->text, sizeof(e->text), text);
 }
 
 int match_habit_need(const Coach *c) { return 5 + (100 - c->tactics) / 8; }
@@ -233,12 +233,12 @@ static void trigger(Match *m, int team, int pi, int habit) {
     const int need = match_habit_need(c), ev = c->evidence[pi][habit] + (eye ? 4 : 1);
     c->evidence[pi][habit] = (uint8_t)mini(ev, 255);
     if (ev < need) {
-        if (eye) { char buf[80]; snprintf(buf, sizeof(buf), "단서 · %s, %s에 버릇이 보인다", P(team, pi)->name, HABITS[habit].role); push_event(m, EV_SCOUT, 1 - team, buf); }
+        if (eye) { char buf[TXT_LEN]; snprintf(buf, sizeof(buf), "단서 · %s, %s에 버릇이 보인다", P(team, pi)->name, HABITS[habit].role); push_event(m, EV_SCOUT, 1 - team, buf); }
         return;
     }
     {
         c->known[pi] |= 1 << habit;
-        char buf[80];
+        char buf[TXT_LEN];
         snprintf(buf, sizeof(buf), "분석 · %s의 '%s' 간파", P(team, pi)->name, HABITS[habit].name);
         push_event(m, EV_SCOUT, 1 - team, buf);
     }
@@ -251,7 +251,7 @@ static void order_hit(Match *m, int t, int id, const char *text) {
     if (!o->active || o->hit_rally == m->rally_no) return;
     o->hit_rally = m->rally_no;
     o->hits++;
-    char buf[80];
+    char buf[TXT_LEN];
     snprintf(buf, sizeof(buf), "지시 적중! %s", text);
     push_event(m, EV_ORDER, t, buf);
 }
@@ -280,7 +280,7 @@ static void ctr_hit(Match *m, int t, const char *text) {
     if (c->ctr_hit < 255) c->ctr_hit++;
     if (!text) return;
     for (int i = 0; i < m->nevents; i++) if (m->events[i].type == EV_ORDER && m->events[i].team == t) return;   // 한 랠리에 한 번만 알린다
-    char buf[80];
+    char buf[TXT_LEN];
     snprintf(buf, sizeof(buf), "대비 적중! %s", text);
     push_event(m, EV_ORDER, t, buf);
 }
@@ -292,7 +292,7 @@ static Beat *beat(Match *m, int kind, int team, int pi, V3 to, float dur, float 
     memset(b, 0, sizeof(*b));
     b->kind = kind; b->team = team; b->pi = pi; b->to = to; b->dur = dur; b->peak = peak;
     b->blk_team = b->decoy = b->fool = b->late = b->guess = -1;
-    if (txt) snprintf(b->txt, sizeof(b->txt), "%s", txt);
+    if (txt) str_put(b->txt, sizeof(b->txt), txt);
     return b;
 }
 
@@ -864,7 +864,7 @@ static void sim_rally(Match *m, Rally *r) {
     int server = m->court[s][1];
     Player *sp = P(s, server);
     Coach *coach = &T(s)->coach;
-    char buf[72];
+    char buf[TXT_LEN];
 
     // 서브 종류 (습관: 범실 뒤엔 넣는 서브)
     int style = sp->serve_style;
@@ -943,7 +943,7 @@ static void sim_rally(Match *m, Rally *r) {
     float p_ace = clampf(sty->ace + risk * 0.04f + (S - Rr) * 0.003f + RCV_AREA[rcvn] + (zone == Z_SEAM ? RCV_SEAM[rcvn] : 0), 0.01f, 0.2f);
     if (ord(m, s, O_SERVE_SAFE)) { p_err *= 0.35f; p_ace *= 0.7f; }
     float wob = style == SV_SPIKE ? 0.0f : (sp->a[A_FLOAT_MOVE] / 100.0f) * (style == SV_FLOAT ? 0.35f : style == SV_UNDER ? 0.08f : 0.28f);
-    char stxt[60];
+    char stxt[TXT_LEN];
     snprintf(stxt, sizeof(stxt), "%s %s", sp->name, sty->name);
     player_spend(sp, sty->cost, T(s)->staff[A_STAMINA]);
     sp->last_target = receiver;
@@ -1020,8 +1020,8 @@ static void sim_rally(Match *m, Rally *r) {
 static void rally_loop(Match *m, int team, int toucher, float qf, int first_kind) {
     int att = team, touch = toucher, quality_;
     float dig_hl = 0;
-    char dig_txt[60] = "";
-    char buf[80];
+    char dig_txt[TXT_LEN] = "";
+    char buf[TXT_LEN];
     for (int ex = 0; ex < 40; ex++) {
         m->cur->exchanges = ex;
         quality_ = qstep(qf);
@@ -1039,7 +1039,7 @@ static void rally_loop(Match *m, int team, int toucher, float qf, int first_kind
             st.y += randf_range(-1, 1) * miss * 1.4f + miss * miss * 1.2f;
         }
         V3 set_pos = match_world(att, st.x, st.y, 2.5f);
-        char t1[60] = "";
+        char t1[TXT_LEN] = "";
         if (dig_txt[0]) snprintf(t1, sizeof(t1), "%s", dig_txt);
         else if (first_kind == BK_PASS && quality_ == 1) snprintf(t1, sizeof(t1), "%s 리시브가 흔들립니다", tp->name);
         else if (first_kind == BK_DIG && quality_ >= 2) snprintf(t1, sizeof(t1), "%s 디그!", tp->name);
@@ -1096,7 +1096,7 @@ static void rally_loop(Match *m, int team, int toucher, float qf, int first_kind
             else if (play == PL_MOVE || play == PL_B) sdur += 0.08f;
             sdur += 0.15f * clampf((0.4f - qf) / 0.3f, 0, 1);   // 흔들린 공에서는 토스가 늦다
             g_move_t = sdur;
-            char stxt[60];
+            char stxt[TXT_LEN];
             snprintf(stxt, sizeof(stxt), "%s 토스, %s %s", P(att, setter)->name, hp->name, PLAY_NAME[play]);
             Beat *sb2 = beat(m, BK_SET, att, setter, contact, sdur, speak, stxt);
             sb2->akind = hkind;
@@ -1167,14 +1167,14 @@ static void rally_loop(Match *m, int team, int toucher, float qf, int first_kind
         if (ord(m, def, O_DIG_UP)) D += 12;
         hp->st_att++;
         player_spend(hp, 3.2f * (fed ? 1.7f : 1.0f), sbon);
-        char atxt[60];
+        char atxt[TXT_LEN];
         if (sh.shot == SH_ROLL && hkind != AK_DUMP) snprintf(atxt, sizeof(atxt), "%s 연타", hp->name);
         else if (sh.shot == SH_TIP && hkind != AK_DUMP) snprintf(atxt, sizeof(atxt), "%s 페인트", hp->name);
         else if (sh.shot == SH_PUSH) snprintf(atxt, sizeof(atxt), "%s 밀어넣기", hp->name);
         else if (sh.shot == SH_POWER && hkind != AK_QUICK && hkind != AK_DUMP)
             snprintf(atxt, sizeof(atxt), "%s %s", hp->name, sh.dir == 1 ? "크로스" : "직선");
         else snprintf(atxt, sizeof(atxt), "%s %s", hp->name, PLAY_NAME[play]);
-        if (beat_blk || (feint && wrong)) { char t2[60]; str_put(t2, sizeof(t2), atxt); snprintf(atxt, sizeof(atxt), "%s %s", fooled >= 0 ? "미끼 성공!" : feint && wrong ? "페이크!" : "따돌림!", t2); }
+        if (beat_blk || (feint && wrong)) { char t2[TXT_LEN]; str_put(t2, sizeof(t2), atxt); snprintf(atxt, sizeof(atxt), "%s %s", fooled >= 0 ? "미끼 성공!" : feint && wrong ? "페이크!" : "따돌림!", t2); }
         V3 target = attack_target(def, contact, sh.shot, sh.dir, hkind, deep);
         // 공격 목적타: 받는 게 약한 선수 옆으로 때린다. 몰아 쓰면 옆 선수가 도와준다
         float aim_k = 0;
@@ -1582,7 +1582,7 @@ static bool do_sub(Match *m, int t, int out, int in, const char *why) {
     m->teams[t].subs_left--;
     m->sub_pair[t][out] = in + 1; m->sub_pair[t][in] = out + 1;
     m->sub_used[t][out] = m->sub_used[t][in] = back ? 2 : 1;
-    char buf[80];
+    char buf[TXT_LEN];
     snprintf(buf, sizeof(buf), "교체(%s) · %s → %s", why, P(t, out)->name, P(t, in)->name);
     push_event(m, EV_SUB, t, buf);
     m->events[m->nevents - 1].p_out = out;
@@ -1668,7 +1668,7 @@ static void staff_habits(Match *m, int t) {
     if (oc->ctr_pi && oc->ctr_hit >= oc->ctr_miss + 3 && habit_holdable(oc->ctr_h)) {
         if (c->hold == oc->ctr_pi || randf() * 100 >= c->tactics * 0.15f) return;
         c->hold = oc->ctr_pi;
-        char buf[80]; snprintf(buf, sizeof(buf), "코치 · %s, 읽힌 버릇을 참는다", P(t, c->hold - 1)->name); push_event(m, EV_SCOUT, t, buf);
+        char buf[TXT_LEN]; snprintf(buf, sizeof(buf), "코치 · %s, 읽힌 버릇을 참는다", P(t, c->hold - 1)->name); push_event(m, EV_SCOUT, t, buf);
     } else if (c->hold && oc->ctr_pi != c->hold && randf() < 0.1f) c->hold = 0;
 }
 // 상대 감독이 읽은 버릇 하나에 거는 것. 사람 감독은 지시 카드나 작전판에서 고른다
@@ -1693,7 +1693,7 @@ int match_coach_decisions(Match *m, Event *out, int max) {
                 tm->timeouts_left--;
                 m->run[1 - t] = 0;
                 timeout_effect(m, t);
-                char buf[110], say[48];
+                char buf[TXT_LEN], say[64];
                 ai_plan(m, t, say, sizeof(say));
                 if (say[0]) snprintf(buf, sizeof(buf), "작전타임: %s", say);
                 else snprintf(buf, sizeof(buf), "작전타임 · %s 감독", c->name);
@@ -1741,7 +1741,7 @@ static int make_cards(Match *m, int t, bool clutch, Card out[3]) {
     match_court_of(m, t, c);
     match_court_of(m, o, oc);
     Coach *coach = &T(t)->coach;
-    Card pool[O_COUNT];
+    static Card pool[O_COUNT];      // DS 스택(15KB)에 두기에는 크다
     bool have[O_COUNT] = {0};
     // 공격
     int best = -1;
@@ -1755,46 +1755,46 @@ static int make_cards(Match *m, int t, bool clutch, Card out[3]) {
     if (best >= 0) {
         Player *bp = P(t, best);
         card(&pool[O_FEED], O_FEED, "공격", best, -1, clutch ? 6 : 5);
-        snprintf(pool[O_FEED].title, 56, "%s에게 맡겨라", bp->name);
-        snprintf(pool[O_FEED].desc, 110, "토스를 %s에게 몰아준다. 공격력·자신감 상승", bp->name);
-        snprintf(pool[O_FEED].risk, 72, "%s의 체력이 빠르게 떨어진다", bp->name);
+        snprintf(pool[O_FEED].title, sizeof(pool[0].title), "%s에게 맡겨라", bp->name);
+        snprintf(pool[O_FEED].desc, sizeof(pool[0].desc), "토스를 %s에게 몰아준다. 공격력·자신감 상승", bp->name);
+        snprintf(pool[O_FEED].risk, sizeof(pool[0].risk), "%s의 체력이 빠르게 떨어진다", bp->name);
         have[O_FEED] = true;
     }
     card(&pool[O_TEMPO], O_TEMPO, "공격", -1, -1, 5);
-    snprintf(pool[O_TEMPO].title, 56, "빠른 배구로 흔들어라");
-    snprintf(pool[O_TEMPO].desc, 110, "A·B퀵, 이동 공격, 파이프 비중을 높여 블로커를 떼어낸다");
-    snprintf(pool[O_TEMPO].risk, 72, "리시브가 흔들리면 무리");
+    snprintf(pool[O_TEMPO].title, sizeof(pool[0].title), "빠른 배구로 흔들어라");
+    snprintf(pool[O_TEMPO].desc, sizeof(pool[0].desc), "A·B퀵, 이동 공격, 파이프 비중을 높여 블로커를 떼어낸다");
+    snprintf(pool[O_TEMPO].risk, sizeof(pool[0].risk), "리시브가 흔들리면 무리");
     have[O_TEMPO] = true;
     card(&pool[O_FAKE], O_FAKE, "공격", -1, -1, 5);
-    snprintf(pool[O_FAKE].title, 56, "속임수를 걸어라");
-    snprintf(pool[O_FAKE].desc, 110, "토스 손을 숨기고 수비를 보며 바꿔 친다. 최근 안 쓴 쪽을 노린다");
-    snprintf(pool[O_FAKE].risk, 72, "공격 범실이 조금 늘어난다");
+    snprintf(pool[O_FAKE].title, sizeof(pool[0].title), "속임수를 걸어라");
+    snprintf(pool[O_FAKE].desc, sizeof(pool[0].desc), "토스 손을 숨기고 수비를 보며 바꿔 친다. 최근 안 쓴 쪽을 노린다");
+    snprintf(pool[O_FAKE].risk, sizeof(pool[0].risk), "공격 범실이 조금 늘어난다");
     have[O_FAKE] = true;
     {   // 공격 목적타: 후위에서 디그가 가장 약한 상대 (리베로가 아닌)
         int wd = -1; float wdv = 999, sum = 0; int cnt = 0;
         for (int pos = 1; pos <= 6; pos++) { if (pos >= 2 && pos <= 4) continue; float v = player_rating(P(o, oc[pos]), A_DIG, 0); sum += v; cnt++; if (v < wdv) { wdv = v; wd = oc[pos]; } }
         if (wd >= 0 && sum / cnt - wdv > 5) {
             card(&pool[O_AIM], O_AIM, "공격", wd, -1, 5);
-            snprintf(pool[O_AIM].title, 56, "공격 목적타: %s", P(o, wd)->name);
-            snprintf(pool[O_AIM].desc, 110, "%s 옆으로 때린다. 뚫릴수록 자신감이 떨어진다", P(o, wd)->name);
-            snprintf(pool[O_AIM].risk, 72, "몰아 때리면 옆 선수가 도와준다");
+            snprintf(pool[O_AIM].title, sizeof(pool[0].title), "공격 목적타: %s", P(o, wd)->name);
+            snprintf(pool[O_AIM].desc, sizeof(pool[0].desc), "%s 옆으로 때린다. 뚫릴수록 자신감이 떨어진다", P(o, wd)->name);
+            snprintf(pool[O_AIM].risk, sizeof(pool[0].risk), "몰아 때리면 옆 선수가 도와준다");
             have[O_AIM] = true;
         }
     }
     card(&pool[O_DEEP], O_DEEP, "공격", -1, -1, 5);
-    snprintf(pool[O_DEEP].title, 56, "길게 때려라");
-    snprintf(pool[O_DEEP].desc, 110, "블로커 손 위로 엔드라인 앞까지. 앞으로 나온 수비의 뒤를 노린다");
-    snprintf(pool[O_DEEP].risk, 72, "밖으로 나가는 공이 늘어난다");
+    snprintf(pool[O_DEEP].title, sizeof(pool[0].title), "길게 때려라");
+    snprintf(pool[O_DEEP].desc, sizeof(pool[0].desc), "블로커 손 위로 엔드라인 앞까지. 앞으로 나온 수비의 뒤를 노린다");
+    snprintf(pool[O_DEEP].risk, sizeof(pool[0].risk), "밖으로 나가는 공이 늘어난다");
     have[O_DEEP] = true;
     card(&pool[O_NOTIP], O_NOTIP, "공격", -1, -1, 5);
-    snprintf(pool[O_NOTIP].title, 56, "연타 금지, 끝까지 때려라");
-    snprintf(pool[O_NOTIP].desc, 110, "페인트와 연타를 접고 강타로 밀어붙인다");
-    snprintf(pool[O_NOTIP].risk, 72, "수비가 뒤로 물러나 기다린다");
+    snprintf(pool[O_NOTIP].title, sizeof(pool[0].title), "연타 금지, 끝까지 때려라");
+    snprintf(pool[O_NOTIP].desc, sizeof(pool[0].desc), "페인트와 연타를 접고 강타로 밀어붙인다");
+    snprintf(pool[O_NOTIP].risk, sizeof(pool[0].risk), "수비가 뒤로 물러나 기다린다");
     have[O_NOTIP] = true;
     card(&pool[O_TOOL], O_TOOL, "공격", -1, -1, 5);
-    snprintf(pool[O_TOOL].title, 56, "블로커 손을 노려라");
-    snprintf(pool[O_TOOL].desc, 110, "높은 블로킹에 맞혀 밖으로 내보낸다");
-    snprintf(pool[O_TOOL].risk, 72, "빗맞으면 그대로 범실");
+    snprintf(pool[O_TOOL].title, sizeof(pool[0].title), "블로커 손을 노려라");
+    snprintf(pool[O_TOOL].desc, sizeof(pool[0].desc), "높은 블로킹에 맞혀 밖으로 내보낸다");
+    snprintf(pool[O_TOOL].risk, sizeof(pool[0].risk), "빗맞으면 그대로 범실");
     have[O_TOOL] = true;
     // 서브
     int weak = -1;
@@ -1810,20 +1810,20 @@ static int make_cards(Match *m, int t, bool clutch, Card out[3]) {
         Player *wp = P(o, weak);
         bool shy = has_habit(wp, H_JUMP_SHY) && coach_knows(coach, weak, H_JUMP_SHY);
         card(&pool[O_SERVE_TARGET], O_SERVE_TARGET, "서브", weak, -1, 5);
-        snprintf(pool[O_SERVE_TARGET].title, 56, "목적타: %s", wp->name);
-        snprintf(pool[O_SERVE_TARGET].desc, 110, "서브를 %s에게 집중한다%s", wp->name, shy ? " ('강서브에 위축' 간파)" : "");
-        snprintf(pool[O_SERVE_TARGET].risk, 72, "서브 코스가 읽힐 수 있다");
+        snprintf(pool[O_SERVE_TARGET].title, sizeof(pool[0].title), "목적타: %s", wp->name);
+        snprintf(pool[O_SERVE_TARGET].desc, sizeof(pool[0].desc), "서브를 %s에게 집중한다%s", wp->name, shy ? " ('강서브에 위축' 간파)" : "");
+        snprintf(pool[O_SERVE_TARGET].risk, sizeof(pool[0].risk), "서브 코스가 읽힐 수 있다");
         have[O_SERVE_TARGET] = true;
     }
     card(&pool[O_SERVE_SAFE], O_SERVE_SAFE, "서브", -1, -1, 5);
-    snprintf(pool[O_SERVE_SAFE].title, 56, "서브는 넣고 보자");
-    snprintf(pool[O_SERVE_SAFE].desc, 110, "서브 범실을 크게 줄인다");
-    snprintf(pool[O_SERVE_SAFE].risk, 72, "서브 에이스가 줄어든다");
+    snprintf(pool[O_SERVE_SAFE].title, sizeof(pool[0].title), "서브는 넣고 보자");
+    snprintf(pool[O_SERVE_SAFE].desc, sizeof(pool[0].desc), "서브 범실을 크게 줄인다");
+    snprintf(pool[O_SERVE_SAFE].risk, sizeof(pool[0].risk), "서브 에이스가 줄어든다");
     have[O_SERVE_SAFE] = true;
     card(&pool[O_SERVE_HARD], O_SERVE_HARD, "서브", -1, -1, 5);
-    snprintf(pool[O_SERVE_HARD].title, 56, "강서브로 밀어붙여라");
-    snprintf(pool[O_SERVE_HARD].desc, 110, "서브 에이스와 리시브 흔들기를 노린다");
-    snprintf(pool[O_SERVE_HARD].risk, 72, "서브 범실이 늘어난다");
+    snprintf(pool[O_SERVE_HARD].title, sizeof(pool[0].title), "강서브로 밀어붙여라");
+    snprintf(pool[O_SERVE_HARD].desc, sizeof(pool[0].desc), "서브 에이스와 리시브 흔들기를 노린다");
+    snprintf(pool[O_SERVE_HARD].risk, sizeof(pool[0].risk), "서브 범실이 늘어난다");
     have[O_SERVE_HARD] = true;
     // 수비: 간파한 상대 버릇 가운데 가장 자주 나오는 것. 지금 대비가 잘 맞고 있으면 더 나은 것이 있을 때만 권한다
     int cpi = -1, ch = -1, cv = 0;
@@ -1838,9 +1838,9 @@ static int make_cards(Match *m, int t, bool clutch, Card out[3]) {
     }
     if (cpi >= 0) {
         card(&pool[O_COUNTER], O_COUNTER, "수비", cpi, ch, 99);
-        snprintf(pool[O_COUNTER].title, 56, "%s '%s' 대비", P(o, cpi)->name, HABITS[ch].name);
-        snprintf(pool[O_COUNTER].desc, 110, "분석 완료 — %s", HABITS[ch].counter);
-        snprintf(pool[O_COUNTER].risk, 72, "그 코스에 거는 만큼 다르게 오면 뚫린다");
+        snprintf(pool[O_COUNTER].title, sizeof(pool[0].title), "%s '%s' 대비", P(o, cpi)->name, HABITS[ch].name);
+        snprintf(pool[O_COUNTER].desc, sizeof(pool[0].desc), "분석 완료 — %s", HABITS[ch].counter);
+        snprintf(pool[O_COUNTER].risk, sizeof(pool[0].risk), "그 코스에 거는 만큼 다르게 오면 뚫린다");
         have[O_COUNTER] = true;
     }
     int top = -1, tk = 0;
@@ -1850,21 +1850,21 @@ static int make_cards(Match *m, int t, bool clutch, Card out[3]) {
     }
     if (top >= 0) {
         card(&pool[O_FOCUS], O_FOCUS, "수비", top, -1, 5);
-        snprintf(pool[O_FOCUS].title, 56, "%s 집중 마크", P(o, top)->name);
-        snprintf(pool[O_FOCUS].desc, 110, "이번 세트 %d득점. 블로커가 이쪽을 미리 찍는다", tk);
-        snprintf(pool[O_FOCUS].risk, 72, "다른 쪽으로 오면 블로커가 늦는다");
+        snprintf(pool[O_FOCUS].title, sizeof(pool[0].title), "%s 집중 마크", P(o, top)->name);
+        snprintf(pool[O_FOCUS].desc, sizeof(pool[0].desc), "이번 세트 %d득점. 블로커가 이쪽을 미리 찍는다", tk);
+        snprintf(pool[O_FOCUS].risk, sizeof(pool[0].risk), "다른 쪽으로 오면 블로커가 늦는다");
         have[O_FOCUS] = true;
     }
     card(&pool[O_DIG_UP], O_DIG_UP, "수비", -1, -1, 5);
-    snprintf(pool[O_DIG_UP].title, 56, "끝까지 걷어 올려라");
-    snprintf(pool[O_DIG_UP].desc, 110, "수비 집중. 디그 성공률 상승");
-    snprintf(pool[O_DIG_UP].risk, 72, "속공을 덜 쓰게 된다");
+    snprintf(pool[O_DIG_UP].title, sizeof(pool[0].title), "끝까지 걷어 올려라");
+    snprintf(pool[O_DIG_UP].desc, sizeof(pool[0].desc), "수비 집중. 디그 성공률 상승");
+    snprintf(pool[O_DIG_UP].risk, sizeof(pool[0].risk), "속공을 덜 쓰게 된다");
     have[O_DIG_UP] = true;
     if (!clutch) {
         card(&pool[O_MOOD], O_MOOD, "멘탈", -1, -1, 0);
-        snprintf(pool[O_MOOD].title, 56, "괜찮아, 하나씩 가자");
-        snprintf(pool[O_MOOD].desc, 110, "선수들 자신감 회복 (즉시)");
-        snprintf(pool[O_MOOD].risk, 72, "전술 변화는 없다");
+        snprintf(pool[O_MOOD].title, sizeof(pool[0].title), "괜찮아, 하나씩 가자");
+        snprintf(pool[O_MOOD].desc, sizeof(pool[0].desc), "선수들 자신감 회복 (즉시)");
+        snprintf(pool[O_MOOD].risk, sizeof(pool[0].risk), "전술 변화는 없다");
         have[O_MOOD] = true;
     }
     // 공격 카드는 지금 상황에 맞는 것이 앞에 온다: 상대 블로킹이 높으면 손 노리기, 수비가 앞으로 나왔으면 길게, 우리 연타가 읽히면 금지

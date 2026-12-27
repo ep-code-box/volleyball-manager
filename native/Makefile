@@ -187,6 +187,11 @@ habit-check:
 	cc -O2 -I$(NDS) -w habit_test.c $(NDS)/engine.c $(NDS)/data.c -lm -o /tmp/spike_habit && /tmp/spike_habit
 .PHONY: habit-check
 
+# 이름이 긴 선수가 나와도 문구가 잘리지 않는지
+text-check:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -o /tmp/spike_text $(filter-out gdext.c,$(SRC)) text_test.c -lm && /tmp/spike_text
+.PHONY: text-check
+
 # 아이폰판 확장 (맥 + Xcode 필요): make -C native ios  →  ../bin/libspike_ios.a (정적 라이브러리)
 ios:
 	@mkdir -p ../bin /tmp/spike_ios_obj

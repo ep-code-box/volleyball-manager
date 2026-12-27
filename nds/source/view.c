@@ -274,7 +274,7 @@ static float sq_wave[8];
 static V2 trail[6];     // 화면 좌표 자취 (속도 방향 계산용)
 static V3 trail_w[6];   // 월드 좌표 자취 — 잔상은 이걸 지금 카메라로 투영해서 그린다 (카메라가 움직여도 공 뒤에 붙는다)
 static int ntrail;
-static char caption[128];   // 자막을 만드는 버퍼(120)보다 커야 한글이 중간에서 안 잘린다
+static char caption[160];   // 자막을 만드는 버퍼(150)보다 커야 한글이 중간에서 안 잘린다
 static int caption_team = -1;
 static bool caption_gold;
 static float caption_t = 99, cheer;
@@ -800,7 +800,7 @@ static void log_point(const Rally *r, PointInfo info) {
     int a, b;
     if (info.set_end) { a = M.set_scores[M.nsets - 1][0]; b = M.set_scores[M.nsets - 1][1]; }
     else { a = M.score[0]; b = M.score[1]; }
-    char buf[120];
+    char buf[150];
     int len = strlen(r->summary);
     bool err = len >= 6 && strcmp(r->summary + len - 6, "범실") == 0;
     if (err) snprintf(buf, sizeof(buf), "%d:%d %s 득점 (상대 %s)", a, b, M.teams[r->winner].short_name, r->summary);
@@ -811,7 +811,7 @@ static void log_point(const Rally *r, PointInfo info) {
 
 static void show_events(const Event *ev, int n) {
     for (int i = 0; i < n; i++) {
-        char buf[120];
+        char buf[150];
         if (ev[i].type == EV_SCOUT && ev[i].team != view_me) {      // 상대 벤치가 우리 버릇을 읽었다. 단서를 모으는 중인 것은 알 수 없다
             const char *q = strncmp(ev[i].text, "분석 · ", strlen("분석 · ")) ? NULL : ev[i].text + strlen("분석 · ");
             if (!q) continue;
@@ -981,7 +981,7 @@ static void view_begin(void) {
     prepare_rally(true);
     phase = PH_SETUP; phase_t = 0; toss_t = -1;
     ui_clear_log();
-    char buf[120];
+    char buf[150];
     snprintf(buf, sizeof(buf), "경기 시작 %s vs %s", M.teams[0].name, M.teams[1].name);
     ui_log(buf);
     snprintf(buf, sizeof(buf), "당신은 %s 감독입니다", M.teams[view_me].name);
@@ -1466,7 +1466,7 @@ static void finish_rally(float dt) {
         replay_record(dt);   // 공이 실제로 도착한 마지막 장면까지 남긴다
         replay_queued = true;
     }
-    Rally done = R;   // 다음 랠리를 미리 계산해도 로그는 이 랠리로
+    static Rally done; done = R;   // 다음 랠리를 미리 계산해도 로그는 이 랠리로
     pending = match_apply_point(&M, w);
     pending_has = true;
     after_w = w;
@@ -1481,7 +1481,7 @@ static void finish_rally(float dt) {
         if (!us) snd_after(SND_OOH, 0.7f * (0.4f + 0.6f * full), 0, 0.15f);
         snd_after(us ? SND_POINT : SND_LOST, 0.7f, 0, 0.35f);
     }
-    char buf[120];
+    char buf[150];
     snprintf(buf, sizeof(buf), "%s 득점 · %s", M.teams[w].short_name, done.summary);
     caption_set(buf, w);
     log_point(&done, pending);
@@ -1619,7 +1619,7 @@ void view_skip_set(void) {
             Event ev[16];
             int n = match_coach_decisions(&M, ev, 16);
             for (int i = 0; i < n; i++) {
-                char buf[120];
+                char buf[150];
                 snprintf(buf, sizeof(buf), " ▷ %s %s", M.teams[ev[i].team].short_name, ev[i].text);
                 ui_log(buf);
             }
@@ -3419,13 +3419,14 @@ static void draw_hud(Canvas *c) {
     }
     // 하단 자막: 왼쪽 팀 색 사선 + 어두운 띠, 오른쪽 끝도 같은 각도
     if (caption[0] && caption_t < 2.6f && phase != PH_SETBREAK && phase != PH_END) {
-        int cw = text_w(&FONT_REG, caption) + 22;
+        const Font *cf = text_w(&FONT_REG, caption) + 22 <= 256 ? &FONT_REG : &FONT_COND;      // 이름이 긴 선수 둘이면 좁은 글꼴로
+        int cw = text_w(cf, caption) + 22;
         if (cw > 256) cw = 256;
         int slide = (int)((1 - clampf(caption_t / 0.15f, 0, 1)) * (cw + 8));
         cv_sash(c, -slide, 174, cw, 16, C_HUD, 0);
         uint8_t sc = caption_gold ? C_GOLD : (caption_team == 0 ? C_T0 : (caption_team == 1 ? C_T1 : C_GRAY));
         cv_sash(c, -slide, 174, 6, 16, sc, sc);
-        cv_text(c, &FONT_REG, 18 - slide, 176, caption, caption_gold ? C_GOLD : C_WHITE, cw - 18);
+        cv_text(c, cf, 18 - slide, cf == &FONT_REG ? 176 : 177, caption, caption_gold ? C_GOLD : C_WHITE, cw - 18);
     }
     // 배너: 화면을 가로지르는 띠, 위아래 흰 코트 선, 양 끝에 두 팀 색
     if (nbanner > 0) {

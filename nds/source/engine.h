@@ -14,6 +14,7 @@ enum { MV_NONE, MV_SPIKE, MV_ROLL, MV_TIP, MV_BACKATK, MV_QUICK, MV_PUSH, MV_DUM
 typedef struct { int8_t team, pi; V3 to; uint8_t mv, face; } Move;
 // 속고 속이기: 블로커는 토스가 갈 곳을, 후위 수비는 코스를 미리 찍는다. 세터와 공격수는 그 반대를 노린다
 enum { LEAN_NONE, LEAN_CROSS, LEAN_LINE, LEAN_FRONT };                 // 크로스 / 직선 / 앞(페인트·연타)
+#define TXT_LEN 112      // 중계 문구 한 줄 (바이트). 이름이 긴 선수 둘이 나와도 다 들어가야 한다: make -C native text-check
 enum { DUEL_BLK_READ = 1, DUEL_BLK_BEAT = 2, DUEL_DEF_READ = 4, DUEL_DEF_WRONG = 8, DUEL_FEINT = 16 };
 
 typedef struct {
@@ -23,7 +24,7 @@ typedef struct {
     bool has_from;
     V3 from;
     float dur, peak, wobble;
-    char txt[60];
+    char txt[TXT_LEN];
     uint8_t hl;
     float hlp;
     Move moves[3];
@@ -46,13 +47,13 @@ typedef struct {
     int server, serving, serve_style, routine;
     V3 serve_pos, serve_contact;
     int winner, exchanges;
-    char summary[72];
+    char summary[TXT_LEN];
     Beat beats[MAX_BEATS];
     int nbeats;
 } Rally;
 
 enum { EV_TIMEOUT, EV_SUB, EV_SCOUT, EV_ORDER };
-typedef struct { uint8_t type; int8_t team; int8_t p_out, p_in; char text[80]; } Event;
+typedef struct { uint8_t type; int8_t team; int8_t p_out, p_in; char text[TXT_LEN]; } Event;
 
 enum { O_FEED, O_TEMPO, O_SERVE_TARGET, O_SERVE_SAFE, O_SERVE_HARD, O_COUNTER, O_FOCUS, O_DIG_UP, O_MOOD, O_FAKE, O_AIM, O_DEEP, O_NOTIP, O_TOOL, O_COUNT };
 typedef struct {
@@ -60,9 +61,9 @@ typedef struct {
     int8_t pi, habit;
     int dur;
     const char *cat;
-    char title[56];
-    char desc[110];
-    char risk[72];
+    char title[80];
+    char desc[144];
+    char risk[104];
 } Card;
 typedef struct { bool active; int8_t pi, habit; int left, hits, hit_rally; } Order;
 typedef struct { bool timeout; char title[64]; Card cards[3]; int ncards; } Decision;
