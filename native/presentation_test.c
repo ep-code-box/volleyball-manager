@@ -48,7 +48,7 @@ int main(void) {
     match_swap=view_swap=0;phase=PH_PLAY;R.beats[0].kind=BK_SET;
     memset(ps,0,sizeof(ps));ps[0][0]=(PState){.on=true,.pos={1,0,3.5f},.jt=-1,.jd=-1};
     M.teams[0].roster[0].height=180;M.teams[0].roster[0].hair_style=0;
-    ball=v3(1,1.3f,4.5f);focus=ball;cam_x=0;zoom=2;camera_guard_x=camera_guard_y=0;
+    ball=v3(1,1.0f,4.5f);focus=ball;cam_x=0;zoom=2;camera_guard_x=camera_guard_y=0;
     V3 f=proj_base(focus);pf=v2(f.x,f.y);shake_off=v2(0,0);foot_p[0][0]=proj(ps[0][0].pos);
     V3 screen=proj(ball);r3_begin();draw_ball();int w,h;float *fb=r3_host_fb(&w,&h),reference[36];
     int n=0;

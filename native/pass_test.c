@@ -5,7 +5,7 @@
 #include "host.h"
 #define NEAR 0.55f
 #define DEEP 0.32f
-static bool blocking(const PState *p) { return p->an == AN_BLOCK || p->an == AN_SOFTBLOCK; }
+static bool blocking(const PState *p) { return blocking_anim(p->an); }
 int main(int argc, char **argv) {
     int frames = argc > 1 ? atoi(argv[1]) : 30000, seed = argc > 2 ? atoi(argv[2]) : 777;
     static bool in[24][24], ob[24], hit[24];

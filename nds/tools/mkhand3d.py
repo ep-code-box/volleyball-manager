@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 R = Path(__file__).parents[2]; BALL = .105 / 1.25      # 몸을 1.25배로 그리므로 공 반지름은 모델 크기로 이만큼
 HOW = dict(SPIKE="hit", BACKATK="hit", QUICK="hit", TIP="hit", ROLL="hit", SET="toss", SETFAST="toss", BACKSET="toss", JSET="toss", JSETFAST="toss", JBACKSET="toss",
-           PASSLOW="arm", PASS="arm", PASSCHEST="arm", DIVE="far", LUNGE="far", PANCAKE="far", DIGROLL="far", RUNBACK="arm", SRV_STAND="hit", SRV_UNDER="hit", SRV_SPIKE="hit", SRV_JF="hit")
+           PASSLOW="arm", PASS="arm", PASSCHEST="arm", DIVE="far", LUNGE="far", PANCAKE="far", DIGROLL="far", BLOCK="block", BLOCKN="block", BLOCKF="block", RUNBACK="arm", SRV_STAND="hit", SRV_UNDER="hit", SRV_SPIKE="hit", SRV_JF="hit")
 
 m = (R / "assets/player3d/motion.bin").read_bytes(); nc, nb = struct.unpack_from("<2I", m); o = 8; N = {}
 for i in range(nb): N[m[o:o + 32].split(b"\0")[0].decode()] = i; o += 32
@@ -43,6 +43,7 @@ def at(row, name):
 def point(clip, t):
     r = pose(clip, t); how = HOW[clip]; palm = lambda s: at(r, s + "_Hand") * .3 + at(r, s + "_Middle2") * .7
     if how in ("hit", "far"): return palm("R" if how == "hit" else "L")
+    if how == "block": return (palm("R") + palm("L")) / 2
     if how == "toss": return (at(r, "R_Middle2") + at(r, "L_Middle2")) / 2
     return sum(at(r, s + "_LowerArm") * .25 + at(r, s + "_Hand") * .75 for s in "RL") / 2
 
@@ -53,6 +54,7 @@ for c, how in HOW.items():
     if how == "hit": d = point(c, .012) - point(c, -.012); d[0] = 0; d /= np.linalg.norm(d); p = p + d * (BALL + .015)      # 손이 나가는 쪽 앞에 공이 있다
     elif how == "arm":                                                                                                      # 두 팔뚝 위
         r = pose(c, 0); f = sum(at(r, s + "_Hand") - at(r, s + "_LowerArm") for s in "RL"); d = np.array([0, f[2], -f[1]]); d /= np.linalg.norm(d); p = p + d * np.sign(d[1] if abs(d[1]) > .2 else 1) * (BALL + .035)
+    elif how == "block": p = p + np.array([0, .03, BALL + .01])                                                             # 두 손바닥 앞
     elif how == "far": p = p + np.array([0, BALL + .02, 0])
     else: p = p + np.array([0, .045, 0])                                                                                    # 손끝 사이에 담긴다
     out.append(f"    [M3_{c}] = {{{p[2]:.3f}f, {p[1]:.3f}f, {p[0]:.3f}f}},")

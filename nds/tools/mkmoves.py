@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """달리기·가볍게 뛰기를 바꿔 끼우고, 디그 세 가지와 옆걸음을 동작 묶음 끝에 붙인다: python3 nds/tools/mkmoves.py
-  자세 파일은 blender/gait.py · blender/digs.py 가 쓴다. 이어서 python3 nds/tools/mkhand3d.py → python3 nds/tools/mkds3d.py
+  자세 파일은 blender/gait.py · digs.py · blocks.py 가 쓴다. 이어서 python3 nds/tools/mkhand3d.py → python3 nds/tools/mkds3d.py
 assets/player3d/motion.bin(뼈, PC·DS 공용)과 source/m3d_data.*(장면 표)에 같은 순서로 붙는다. 다시 돌리면 떼고 새로 붙인다. mk3d_pc.py·mk3d.py 를 다시 돌렸으면 이것도 다시."""
 import json, re, struct, subprocess, sys, tempfile
 from pathlib import Path
 R = Path(__file__).parents[2]; T = R / "nds/tools"; MB = R / "assets/player3d/motion.bin"; BL = "/Applications/Blender.app/Contents/MacOS/Blender"
-SWAP = {"RUN": ("run", .60), "JOG": ("jog", .70)}                      # 이름: (자세 파일, 한 바퀴 길이 또는 None)
-NEW = {"LUNGE": ("dig_lunge", None), "PANCAKE": ("dig_pancake", None), "DIGROLL": ("dig_roll", None), "SIDE_N": ("side_near", .46), "SIDE_F": ("side_far", .46)}
+SWAP = {"RUN": ("run", .60), "JOG": ("jog", .70), "BLOCK": ("block_main", None)}                      # 이름: (자세 파일, 한 바퀴 길이 또는 None)
+NEW = {"LUNGE": ("dig_lunge", None), "PANCAKE": ("dig_pancake", None), "DIGROLL": ("dig_roll", None), "SIDE_N": ("side_near", .46), "SIDE_F": ("side_far", .46), "BLOCKN": ("block_near", None), "BLOCKF": ("block_far", None)}
 
 
 def bones():

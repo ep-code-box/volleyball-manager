@@ -35,7 +35,8 @@ const SCREEN := Vector2(512, 384)   # 화면 한 장을 그리는 크기 (NDS 25
 var mobile := OS.get_name() == "Android"
 var mobile_layout = preload("res://scripts/mobile_layout.gd").new()
 var core
-var scale_k := 3
+var scale_k := 0                      # 위 화면을 몇 배로 그리나. 0 이면 화면 크기에 맞춘다 (작게 그려 늘리면 외곽선이 계단처럼 깨진다)
+const ACTOR_K := 3                    # 선수 칸은 이 배율이면 넉넉하다 (5배는 맥에서 한 장이 60% 느려졌다, 2026-12-28)
 var top_buf := PackedByteArray()
 var bot_buf := PackedByteArray()
 var top_tex: ImageTexture
@@ -203,6 +204,9 @@ func _ready() -> void:
 		save_bytes.append(0)
 		core.save_path(save_bytes)
 	land = gpu and (forced == 1 or (forced == 0 and _saved_land()))
+	if scale_k < 1:
+		var dot := DisplayServer.screen_get_size()
+		scale_k = clampi(ceili(minf(dot.x, dot.y) / 192.0), 3, 6 if OS.get_name() != "Android" else 5) if gpu else 3
 	if gpu:
 		core.init(1, seed_val)   # 소프트웨어 그림판은 쓰지 않으니 가장 작게
 		core.gpu(1)
@@ -234,7 +238,7 @@ func _setup_gpu() -> void:
 	if not flat:
 		actors = preload("res://scripts/players3d.gd").new()
 		add_child(actors)   # 위 화면보다 먼저 그려지게 먼저 붙인다
-		if actors.setup(57.0 * scale_k):
+		if actors.setup(57.0 * ACTOR_K):
 			core.models(1)
 		else:
 			push_warning("3D 선수 재료(assets/player3d)가 없어 그림으로 그린다")
@@ -243,7 +247,7 @@ func _setup_gpu() -> void:
 	if actors:
 		cut = preload("res://scripts/cut3d.gd").new()
 		add_child(cut)
-		if not cut.setup(core, actors, Vector2i(384 * scale_k, 288 * scale_k)):
+		if not cut.setup(core, actors, Vector2i(384 * maxi(ACTOR_K, scale_k - 1), 288 * maxi(ACTOR_K, scale_k - 1))):
 			cut.queue_free()
 			cut = null
 	top_vp = SubViewport.new()

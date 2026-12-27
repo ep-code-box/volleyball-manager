@@ -130,7 +130,7 @@ typedef struct { float t; uint8_t f; } KF;
 typedef struct { const KF *k; uint8_t n; float end; } AnimDef;
 enum {
     AN_NONE, AN_PASS, AN_PASSSIDE, AN_OVERPASS, AN_DIG, AN_DIVE, AN_SET, AN_BACKSET, AN_JUMPSET, AN_UNDERSET,
-    AN_SPIKE, AN_QUICK, AN_TIP, AN_ROLL, AN_PUSH, AN_DUMP_TIP, AN_DUMP_PUSH, AN_BLOCK, AN_SOFTBLOCK,
+    AN_SPIKE, AN_QUICK, AN_TIP, AN_ROLL, AN_PUSH, AN_DUMP_TIP, AN_DUMP_PUSH, AN_BLOCK, AN_SOFTBLOCK, AN_HELPBLOCK,      // 막는 사람, 카메라 쪽·먼 쪽에서 붙어 돕는 사람
     AN_SERVE_SPIKE, AN_SERVE_JF, AN_SERVE_FLOAT, AN_CHEER, AN_CHEER2, AN_SAD, AN_HUDDLE,
     AN_DIGKNEE, AN_DIGLOW, AN_DIGSIDE, AN_DIGHIGH, AN_DIVEROLL, AN_PANCAKE, AN_HIFIVE, AN_PASSLOW, AN_PASSCHEST,
 #ifdef M3D
@@ -183,7 +183,7 @@ static const AnimDef ADEF[AN_COUNT] = {
     {0, 0, 0}, AD(k_pass, 0.35f), AD(k_passside, 0.35f), AD(k_overpass, 0.25f), AD(k_dig, 0.75f), AD(k_dive, 1.1f),
     AD(k_set, 0.3f), AD(k_backset, 0.3f), AD(k_jumpset, 0.5f), AD(k_underset, 0.3f),
     AD(k_spike, 0.5f), AD(k_quick, 0.5f), AD(k_tip, 0.45f), AD(k_roll, 0.45f), AD(k_push, 0.45f),
-    AD(k_dump_tip, 0.45f), AD(k_dump_push, 0.45f), AD(k_block, 0.55f), AD(k_softblock, 0.55f),
+    AD(k_dump_tip, 0.45f), AD(k_dump_push, 0.45f), AD(k_block, 0.55f), AD(k_softblock, 0.55f), AD(k_softblock, 0.55f),
     AD(k_serve_spike, 0.55f), AD(k_serve_jf, 0.45f), AD(k_serve_float, 0.35f),
     AD(k_cheer, 1.25f), AD(k_cheer2, 1.25f), AD(k_sad, 1.3f), AD(k_huddle, 99.0f),
     AD(k_digknee, 0.75f), AD(k_diglow, 0.75f), AD(k_digside, 0.7f), AD(k_dighigh, 0.55f),
@@ -207,7 +207,7 @@ static const int8_t M3_OF[AN_COUNT] = {[0 ... AN_COUNT - 1] = -1,
     [AN_DIVE] = M3_DIVE, [AN_DIVEROLL] = M3_DIGROLL, [AN_PANCAKE] = M3_PANCAKE, [AN_RUNBACK] = M3_RUNBACK,
     [AN_SET] = M3_SET, [AN_SETFAST] = M3_SETFAST, [AN_BACKSET] = M3_BACKSET, [AN_JUMPSET] = M3_JSET, [AN_JSETFAST] = M3_JSETFAST, [AN_JBACKSET] = M3_JBACKSET,
     [AN_SPIKE] = M3_SPIKE, [AN_BACKATK] = M3_BACKATK, [AN_QUICK] = M3_QUICK, [AN_TIP] = M3_TIP, [AN_ROLL] = M3_ROLL, [AN_PUSH] = M3_TIP,
-    [AN_DUMP_TIP] = M3_TIP, [AN_DUMP_PUSH] = M3_TIP, [AN_BLOCK] = M3_BLOCK, [AN_SOFTBLOCK] = M3_BLOCK,
+    [AN_DUMP_TIP] = M3_TIP, [AN_DUMP_PUSH] = M3_TIP, [AN_BLOCK] = M3_BLOCK, [AN_SOFTBLOCK] = M3_BLOCKN, [AN_HELPBLOCK] = M3_BLOCKF,
     [AN_SERVE_SPIKE] = M3_SRV_SPIKE, [AN_SERVE_JF] = M3_SRV_JF, [AN_SERVE_FLOAT] = M3_SRV_STAND, [AN_SERVE_UNDER] = M3_SRV_UNDER,
     [AN_CHEER] = M3_CHEER, [AN_CHEER2] = M3_CHEER2, [AN_SAD] = M3_SAD, [AN_HUDDLE] = M3_HUDDLE, [AN_HIFIVE] = M3_HIFIVE};
 static float m3_now = -1;   // 3D 모델용: 방금 고른 장면의 정확한 시각 (되풀이 동작은 0~1 바퀴), 모르면 -1
@@ -791,6 +791,7 @@ static uint8_t facing_to(int team, V3 from, V3 to) {
 #define LUNGE_PRE 0.035f
 #define LUNGE_POST 0.095f
 #endif
+static bool blocking_anim(int an) { return an == AN_BLOCK || an == AN_SOFTBLOCK || an == AN_HELPBLOCK; }
 static bool diving_anim(int an) { return an==AN_DIVE || an==AN_DIVEROLL || an==AN_PANCAKE; }
 static bool receiving_anim(int an);
 static uint8_t dive_facing(int team,V3 from,V3 to) {
@@ -1170,7 +1171,7 @@ static void block_back(int t, int pi) {
     if (own < 0) return;
     V2 r = role_spot(t, pi, own == t, b);
     V3 to = match_world(t, r.x, r.y, 0);
-    if (st->an == AN_BLOCK || st->an == AN_SOFTBLOCK) st->an = AN_NONE;
+    if (blocking_anim(st->an)) st->an = AN_NONE;
     st->home = to;
     run_to(t, pi, to, 1.1f);
 }
@@ -1390,9 +1391,10 @@ static void start_beat(int i) {
                 int bp_ = who[k];
                 float bz = spot[k];
                 run_to(bt_, bp_, v3(bx + (bx < 0 ? -1.0f : 1.0f) * BLK_BACK * absf((float)(k - lead)), 0, bz), maxf(b->dur - 0.25f, 0.15f));      // 뜨기 전에 도착한다
-                ps[bt_][bp_].jd = maxf(0, b->dur - 0.22f);
+                float late = k == lead ? 0 : 0.04f + 0.03f * absf((float)(k - lead));      // 돕는 사람은 막는 사람을 보고 조금 늦게 뜬다
+                ps[bt_][bp_].jd = maxf(0, b->dur - 0.22f + late);
                 ps[bt_][bp_].jh = blk_jump(bt_, bp_, ps[bt_][bp_].to);
-                anim(bt_, bp_, randf() < 0.2f ? AN_SOFTBLOCK : AN_BLOCK, b->dur + 0.09f);
+                anim(bt_, bp_, k == lead ? AN_BLOCK : spot[k] < spot[lead] ? AN_SOFTBLOCK : AN_HELPBLOCK, b->dur + 0.09f + late);      // z 가 작은 쪽이 카메라 쪽
             }
         }
     }
@@ -1882,9 +1884,9 @@ HOT static void update_players(float dt) {
         for (int pi = 0; pi < MAX_ROSTER; pi++) {
             PState *st = &ps[t][pi];
             if (!st->on) continue;
-            if (st->jd > -0.5f) { st->jd -= dt; if (st->jd <= 0) { st->jt = 0; st->jd = -1; if (st->an == AN_BLOCK || st->an == AN_SOFTBLOCK) block_takeoff(st); } }
+            if (st->jd > -0.5f) { st->jd -= dt; if (st->jd <= 0) { st->jt = 0; st->jd = -1; if (blocking_anim(st->an)) block_takeoff(st); } }
             if (st->jt >= 0) { st->jt += dt; if (st->jt >= JUMP_DUR) { st->jt = -1; if (st->jh > JUMP_H * 0.6f) snd(SND_LAND, 0.45f, pan_of(st->pos)); st->land_t = 0; st->land_k = clampf(st->jh / JUMP_H, 0.4f, 1.3f);
-                if (st->an == AN_BLOCK || st->an == AN_SOFTBLOCK) st->back_t = 0.2f; } }
+                if (blocking_anim(st->an)) st->back_t = 0.2f; } }
             else if (st->land_t < 9) st->land_t += dt;
             if (st->an) {
                 float was_at = st->at;
@@ -1922,7 +1924,7 @@ HOT static void update_players(float dt) {
             // 접촉 0.4초 전부터는 남은 거리를 남은 시간에 맞춰 반드시 도착한다 (2026-11-26: 빠른 토스에 도움닫기가 늦어
             // 공을 달리면서 치거나 깊이로 1.9m 빗나갔다). 못 받는 공에 몸을 날리는 다이빙은 빼고
             if (st->run && st->an && st->at < 0 && (st->toucher || (st->an != AN_DIVE && st->an != AN_DIVEROLL && st->an != AN_PANCAKE))) {
-                float left = -st->at - (st->an == AN_BLOCK || st->an == AN_SOFTBLOCK ? 0.31f : 0);      // 블로커는 뜨는 순간까지
+                float left = -st->at - (blocking_anim(st->an) ? 0.31f : 0);      // 블로커는 뜨는 순간까지
                 if (left < 0.4f && left > -0.05f) {
                     float need = dist / maxf(left, dt);
                     if (need > want) { want = need; st->cs = maxf(st->cs, need); if (need > st->need_max) st->need_max = need; }
@@ -3105,7 +3107,7 @@ HOT static bool spr_place(int fi, int w, int h, int *u, int *v) {
 static int face_of(int c, float t) {
     switch (c) {
     case M3_SPIKE: case M3_BACKATK: case M3_QUICK: case M3_SRV_SPIKE: case M3_SRV_JF: return t > -0.30f && t < 0.35f ? 1 : 0;
-    case M3_BLOCK: return t > -0.25f && t < 0.45f ? 1 : 0;
+    case M3_BLOCK: case M3_BLOCKN: case M3_BLOCKF: return t > -0.25f && t < 0.45f ? 1 : 0;
     case M3_DIVE: case M3_DIVE_NE: case M3_DIVE_SE: case M3_RUNBACK: case M3_LUNGE: case M3_PANCAKE: case M3_DIGROLL: return t < -0.25f ? 3 : 2;
     case M3_PASSLOW: case M3_PASSCHEST: return t > -0.20f && t < 0.30f ? 2 : 0;
     case M3_CHEER: case M3_CHEER2: case M3_HIFIVE: case M3_HUDDLE: return 4;

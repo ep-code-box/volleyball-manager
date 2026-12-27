@@ -2,8 +2,8 @@
 #pragma once
 #include <stdint.h>
 #define L3_BONES 20
-#define L3_KEYS 2222
-#define L3_CLIPS 46
+#define L3_KEYS 2291
+#define L3_CLIPS 48
 #define L3_KITS 8
 #define L3_EXPR 6
 #define L3_STYLES 18
