@@ -190,7 +190,7 @@ def run(arm, job, shoot, OUT):
             knee = h + u * (a * c) + f * (a * math.sqrt(1 - c * c)); end = h + u * d
             for nm, r0, to in (("UpperLeg", kn - up, knee - h), ("LowerLeg", foot - kn, end - knee)): q = (y @ r0).rotation_difference(to) @ y; D[B(f"{s}_{nm}")] = q.slerp(D[B(f"{s}_{nm}")], p["fk"][0]) if walk else q
         R, H = rig.solve(D)
-        if walk and p["fk"][0] > 0:                                                     # 엎드린 몸: 바닥보다 내려간 만큼 들어 올린다
+        if walk and (p["fk"][0] > 0 or "slew" in S):                                     # 엎드린 몸: 바닥보다 내려간 만큼 들어 올린다
             sp = pchip([a for a, _ in S["spin"]], [b for _, b in S["spin"]], t) if "spin" in S else 0
             if sp or "slew" in S:                                                       # 통째로 굴린다: 관절 각도는 그대로, 골반을 지나는 축으로만
                 c = H[B("C_Hips")].copy(); q = Quaternion(Z, rad(pchip([a for a, _ in S["slew"]], [b for _, b in S["slew"]], t))) @ Quaternion(X, rad(sp))
