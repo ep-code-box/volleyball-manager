@@ -4,7 +4,7 @@
 #include <string.h>
 #include "../nds/source/engine.h"
 #ifndef EXPECT
-#define EXPECT 0x9e0ceea5u
+#define EXPECT 0x1515495bu
 #endif
 static uint32_t h = 2166136261u;
 static void mix(int v) { for (int i = 0; i < 4; i++) { h ^= (uint32_t)v >> (i * 8) & 255; h *= 16777619u; } }

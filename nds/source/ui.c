@@ -650,6 +650,15 @@ static void board_click(int kind, int val) {
 
 static int card_x(int i) { return 2 + i * 85; }
 
+// 카드 글: 제목이 세 줄을 넘으면 좁은 글꼴로. 설명은 남는 줄만큼 (줄 수를 돌려준다. c 가 0 이면 재기만)
+#define CARD_TW 72
+static int card_title(Canvas *c, int x, int y, const Card *cd, int *h) {
+    const bool big = cv_text_wrap(NULL, &FONT_REG, 0, 0, CARD_TW, 14, 9, cd->title, 0) <= 3;
+    const int n = cv_text_wrap(c, big ? &FONT_REG : &FONT_COND, x, y, CARD_TW, big ? 14 : 12, c ? 3 : 9, cd->title, C_WHITE);
+    *h = n * (big ? 14 : 12) + 3;
+    return n;
+}
+#define CARD_ROOM(th) ((145 - 40 - 23 - (th)) / 12)
 static void draw_decision(Canvas *c) {
     int h = view_me;
     char buf[40];
@@ -671,8 +680,8 @@ static void draw_decision(Canvas *c) {
         else snprintf(buf, sizeof(buf), "%d랠리", cd->dur);
         cv_text_r(c, &FONT_COND, x + w - 4, y + 6, buf, C_DIM);
         int ty = y + 23;
-        ty += 14 * cv_text_wrap(c, &FONT_REG, x + 5, ty, w - 10, 14, 3, cd->title, C_WHITE) + 3;
-        int room = (y + hh - 40 - ty) / 12;   // 제목이 길면 설명 줄 수를 줄인다
+        int th; card_title(c, x + 5, ty, cd, &th); ty += th;
+        int room = CARD_ROOM(th);   // 제목이 길면 설명 줄 수를 줄인다
         if (room > 0) cv_text_wrap(c, &FONT_COND, x + 5, ty, w - 10, 12, room, cd->desc, C_DIM);
         cv_rect(c, x, y + hh - 39, w, 39, C_HUD);                     // 아래 어두운 칸 = 대신 잃는 것
         cv_text_wrap(c, &FONT_COND, x + 5, y + hh - 37, w - 10, 12, 3, cd->risk, C_RED);
@@ -790,6 +799,13 @@ static const char *log_split(const char *s, int *a, int *b, int *tm) {
     } else while (*s == ' ') s++;
     return s;
 }
+// 맨 위 강조 줄: 넓으면 좁은 글꼴로, 그래도 넓으면 앞의 ▷ 를 빼고 왼쪽으로 당긴다
+static const char *log_head(const char *s, int a, int b, int *tx, const Font **f) {
+    *tx = a >= 0 ? cv_num_w(a, 1) + cv_num_w(b, 1) + 36 : 18;
+    *f = text_w(&FONT_REG, s) <= 252 - *tx ? &FONT_REG : &FONT_COND;
+    if (a < 0 && text_w(*f, s) > 252 - *tx) { const size_t k = strlen("▷ "); if (!strncmp(s, "▷ ", k)) s += k; *tx = 8; }
+    return s;
+}
 static void draw_log(Canvas *c) {
     cv_court_bg(c, 5, 85, 246, 74, C_ROW);   // 빈 자리 바탕: 옅은 코트 선
     cv_text(c, &FONT_COND, 6, 42, "문자중계", C_DIM, 0);
@@ -818,7 +834,7 @@ static void draw_log(Canvas *c) {
         uint8_t tc = t == 0 ? C_T0 : t == 1 ? C_T1 : C_GRAY;
         if (i == 0) {
             cv_rect(c, 0, 56, 256, 21, t >= 0 ? C_T0M + t : C_BTN);
-            int tx = 18;
+            int tx; const Font *f; s = log_head(s, a, b, &tx, &f);
             if (a >= 0) {
                 uint8_t ink = t >= 0 ? cv_ink(M.teams[t].rgb) : C_WHITE;
                 int na = cv_num_w(a, 1), nb = cv_num_w(b, 1);
@@ -826,9 +842,7 @@ static void draw_log(Canvas *c) {
                 cv_num(c, 6, 59, a, ink, 1);
                 cv_rect(c, 6 + na + 3, 63, 2, 2, ink); cv_rect(c, 6 + na + 3, 69, 2, 2, ink);
                 cv_num(c, 6 + na + 8, 59, b, ink, 1);
-                tx = na + nb + 36;
             } else cv_sash(c, 0, 56, 4, 21, order ? C_GOLD : C_T0 + 3 * view_me, 0);
-            const Font *f = text_w(&FONT_REG, s) <= 252 - tx ? &FONT_REG : &FONT_COND;
             cv_text(c, f, tx, 60, s, order ? C_GOLD : C_WHITE, 252 - tx);
             continue;
         }

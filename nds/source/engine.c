@@ -1385,7 +1385,7 @@ static void rally_loop(Match *m, int team, int toucher, float qf, int first_kind
         player_spend(dp, 0.8f, T(def)->staff[A_STAMINA]);
         if (sh.shot == SH_POWER && A >= 85 && dp->a[A_DIG] >= 78 && dq >= 2) { dig_hl = 3.0f + randf() * 1.6f; player_add_conf(dp, 0.06f); }
         if (atk_counter && dq >= 2) {
-            snprintf(buf, sizeof(buf), "%s의 '%s'을 읽었다", hp->name, HABITS[sh.habit].name);
+            snprintf(buf, sizeof(buf), "%s의 '%s' 읽었다", hp->name, HABITS[sh.habit].name);
             ctr_hit(m, def, buf);
             dig_hl = maxf(dig_hl, 4.6f);
         }
@@ -1756,7 +1756,7 @@ static int make_cards(Match *m, int t, bool clutch, Card out[3]) {
         Player *bp = P(t, best);
         card(&pool[O_FEED], O_FEED, "공격", best, -1, clutch ? 6 : 5);
         snprintf(pool[O_FEED].title, sizeof(pool[0].title), "%s에게 맡겨라", bp->name);
-        snprintf(pool[O_FEED].desc, sizeof(pool[0].desc), "토스를 %s에게 몰아준다. 공격력·자신감 상승", bp->name);
+        snprintf(pool[O_FEED].desc, sizeof(pool[0].desc), "토스를 몰아준다. 공격력·자신감 상승");
         snprintf(pool[O_FEED].risk, sizeof(pool[0].risk), "%s의 체력이 빠르게 떨어진다", bp->name);
         have[O_FEED] = true;
     }
@@ -1776,7 +1776,7 @@ static int make_cards(Match *m, int t, bool clutch, Card out[3]) {
         if (wd >= 0 && sum / cnt - wdv > 5) {
             card(&pool[O_AIM], O_AIM, "공격", wd, -1, 5);
             snprintf(pool[O_AIM].title, sizeof(pool[0].title), "공격 목적타: %s", P(o, wd)->name);
-            snprintf(pool[O_AIM].desc, sizeof(pool[0].desc), "%s 옆으로 때린다. 뚫릴수록 자신감이 떨어진다", P(o, wd)->name);
+            snprintf(pool[O_AIM].desc, sizeof(pool[0].desc), "%s 옆으로 때린다. 뚫리면 자신감 하락", P(o, wd)->name);
             snprintf(pool[O_AIM].risk, sizeof(pool[0].risk), "몰아 때리면 옆 선수가 도와준다");
             have[O_AIM] = true;
         }
@@ -1811,7 +1811,7 @@ static int make_cards(Match *m, int t, bool clutch, Card out[3]) {
         bool shy = has_habit(wp, H_JUMP_SHY) && coach_knows(coach, weak, H_JUMP_SHY);
         card(&pool[O_SERVE_TARGET], O_SERVE_TARGET, "서브", weak, -1, 5);
         snprintf(pool[O_SERVE_TARGET].title, sizeof(pool[0].title), "목적타: %s", wp->name);
-        snprintf(pool[O_SERVE_TARGET].desc, sizeof(pool[0].desc), "서브를 %s에게 집중한다%s", wp->name, shy ? " ('강서브에 위축' 간파)" : "");
+        snprintf(pool[O_SERVE_TARGET].desc, sizeof(pool[0].desc), "%s에게 서브 집중%s", wp->name, shy ? " ('강서브에 위축' 간파)" : "");
         snprintf(pool[O_SERVE_TARGET].risk, sizeof(pool[0].risk), "서브 코스가 읽힐 수 있다");
         have[O_SERVE_TARGET] = true;
     }
