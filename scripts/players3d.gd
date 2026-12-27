@@ -155,6 +155,7 @@ class Body:
 	var look := ""           # 지금 입힌 색
 	var clip := -1
 	var blend := 1.0
+	var clip_t := 0.0
 	var from_rot := []
 	var from_pos := Vector3.ZERO
 	var rot := []
@@ -178,6 +179,7 @@ var looped: Array[bool] = []
 var bone_names: Array[StringName] = []
 var bone_ids := PackedInt32Array()
 var hips := -1
+var roll_clip := -1                    # 구르기 디그의 번호 (뒤돌아선 채 끝난다)
 var right: Vector3
 var up: Vector3
 var sun: Vector3
@@ -288,7 +290,8 @@ func _load_motion(path: String) -> bool:
 	for i in nb:
 		bone_names.append(StringName(f.get_buffer(32).get_string_from_ascii()))
 	for c in nc:
-		f.get_buffer(16)
+		if f.get_buffer(16).get_string_from_ascii() == "DIGROLL":
+			roll_clip = c
 		var loop := f.get_32() != 0
 		var nk := f.get_32()
 		var data := f.get_buffer(nk * (4 + nb * 4) * 4).to_float32_array()
@@ -554,8 +557,14 @@ func update_actors(core, dt: float) -> void:
 			b.blend = 1.0 if b.clip < 0 or b.seen < tick - 3 else 0.0
 			b.from_rot = b.rot.duplicate()
 			b.from_pos = b.pos
+			if b.clip == roll_clip and b.clip_t > 0.6:   # 구르기는 뒤돌아선 채 끝나고 게임이 몸 방향을 반 바퀴 이어받는다: 섞을 앞 자세도 같이 돌려 둔다
+				for k in bone_ids.size():
+					if bone_ids[k] == hips:
+						b.from_rot[k] = Quaternion(Vector3.UP, PI) * (b.from_rot[k] as Quaternion)
+				b.from_pos = Vector3(-b.from_pos.x, b.from_pos.y, -b.from_pos.z)
 			b.clip = c
 		b.seen = tick
+		b.clip_t = a[o + 2]
 		b.blend = minf(1.0, b.blend + dt / BLEND)
 		var w := smoothstep(0.0, 1.0, b.blend)
 		b.pos = an.position_track_interpolate(0, t)

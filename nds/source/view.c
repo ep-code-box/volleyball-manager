@@ -93,6 +93,7 @@ typedef struct {
     float yaw;         // 지금 동작에서 몸을 튼 각도 (화면 안쪽 +): 공이 오는 쪽·날아가는 쪽·때리는 쪽을 실제로 본다
     bool gait_side;              // 네트를 본 채 옆걸음으로 옮기는 중
     float slx, slz;              // 몸을 날려 받은 뒤 미끄러지는 방향
+    bool rolled;                 // 구르기 디그는 뒤돌아선 채 끝난다: 다음 동작이 그 방향을 이어받는다
     bool was_flip, flip_known;   // 앞 장면의 좌우: 돌아설 때 거울처럼 뒤집지 않고 몸을 돌린다
     float turn;        // 걷고 뛸 때 화면 안쪽(+)·앞쪽(-)으로 돌아선 각도: 위아래로 움직이면 등이나 얼굴이 보인다
     float back_t;      // 블로킹 착지 뒤 다음 자리로 뛰기까지 남은 시간 (0 이면 없음)
@@ -249,6 +250,12 @@ static float an_start(int an) {
     if (M3_OF[an] >= 0) return M3D_T[M3D_CLIP[M3_OF[an]].first] / 1000.0f;
 #endif
     return ADEF[an].k[0].t;
+}
+// 구르는 동안 바닥에서 나아가는 빠르기 (m/s): 앉으며 밀려가고, 등으로 누웠을 때 가장 느리고, 어깨로 넘을 때 다시 나아가 손·무릎이 닿으면 멈춘다
+static float roll_speed(float t) {
+    static const float K[][2] = {{0, 1.5f}, {0.30f, 1.0f}, {0.55f, 0.45f}, {0.75f, 0.55f}, {1.00f, 1.25f}, {1.20f, 0.70f}, {1.36f, 0}};
+    for (int i = 1; i < 7; i++) if (t < K[i][0]) return lerpf(K[i - 1][1], K[i][1], clampf((t - K[i - 1][0]) / (K[i][0] - K[i - 1][0]), 0, 1));
+    return 0;
 }
 static float an_end(int an) {
 #ifdef M3D
@@ -615,8 +622,11 @@ static void run_to(int t, int pi, V3 target, float dur) {
     st->hold = 0.7f;
 }
 
+int dbg_roll_n, dbg_roll_cut;      // 계측: 구르기 디그 수, 일어서기 전에 다른 동작으로 끊긴 수
 static void anim(int t, int pi, int an, float contact_in) {
     if (t < 0 || pi < 0 || !ps[t][pi].on) return;
+    if (an == AN_DIVEROLL) dbg_roll_n++;
+    if (ps[t][pi].an == AN_DIVEROLL && ps[t][pi].at > 0 && ps[t][pi].at < 1.46f) dbg_roll_cut++;
     ps[t][pi].an = an;
     ps[t][pi].at = -contact_in;
     ps[t][pi].yaw = 0;
@@ -811,6 +821,16 @@ static void dive_aim(int t, int pi) {
     st->facing = dive_facing(t, st->pos, st->to); st->yaw = aim_yaw(st->pos, st->to, 1.55f);
 }
 
+// 이 공을 받은 뒤, 같은 선수에게 다음 일(토스·공격)을 시킬 때까지 남는 시간 (초). 이 랠리에서 할 일이 없으면 넉넉한 값
+static float free_after(const Beat *nb) {
+    float s = 0;
+    for (const Beat *k = nb + 1; k < R.beats + R.nbeats; k++) {
+        if (k->team == nb->team && k->pi == nb->pi) return s;
+        s += (k - 1)->dur;
+    }
+    return 9;
+}
+#define ROLL_UP 1.46f      // 구르기에서 발을 딛고 일어서기 시작하는 때
 static int action_for(const Beat *cur, const Beat *nb, const PState *st) {
     float dx = cur->to.x - st->pos.x, dz = cur->to.z - st->pos.z, d = sqrtf(dx * dx + dz * dz);
 #ifdef M3D
@@ -823,6 +843,7 @@ static int action_for(const Beat *cur, const Beat *nb, const PState *st) {
         if (d < 1.0f) return AN_DIGLOW;          // 이미 공 옆: 날지 않고 낮게 받는다
         if (d < 1.9f) return AN_DIGSIDE;         // 한 발 크게 내딛어 한 팔로
         float r = randf();
+        if (r < 0.42f && free_after(nb) < ROLL_UP) return AN_DIVE;      // 곧바로 공격해야 하면 구를 틈이 없다 (구르다 말고 벌떡 서던 것)
         return r < 0.42f ? AN_DIVEROLL : r < 0.60f ? AN_PANCAKE : AN_DIVE;
     }
     if (nb->mv) return MV_AN[nb->mv];
@@ -1885,7 +1906,7 @@ HOT static void update_players(float dt) {
                 int a = st->an;
                 bool whole = RUNBACK(a) || a == AN_DIVE || a == AN_DIVEROLL || a == AN_PANCAKE || a == AN_CHEER || a == AN_CHEER2 ||
                              a == AN_SAD || a == AN_HUDDLE || a == AN_HIFIVE;
-                if (diving_anim(a) && st->at > (a == AN_DIVEROLL ? 1.42f : 1.0f)) whole = false;      // 두 발로 일어섰으면 바로 움직인다
+                if (diving_anim(a) && st->at > (a == AN_DIVEROLL ? 1.80f : 1.0f)) whole = false;      // 두 발로 일어섰으면 바로 움직인다
                 if (!whole) st->an = AN_NONE;
             }
             // 환호·실망·하이파이브·허들 중에는 그 자리에서 (미끄러지지 않게)
@@ -1924,7 +1945,7 @@ HOT static void update_players(float dt) {
                 else if (phase == PH_PLAY && st->run && !(diving_anim(st->an) && st->at > -0.45f)) dodge_dir(t, pi, dist, step, &ux, &uz);
                 st->pos.x += ux * step; st->pos.z += uz * step;
             }
-            if (!(diving_anim(st->an) && st->at > -0.45f && st->at < 0.9f)) body_push(t, pi, dt);   // 나는 선수는 밀리지 않는다 (상대가 비킨다)
+            if (!(diving_anim(st->an) && st->at > -0.45f && st->at < (st->an == AN_DIVEROLL ? 1.4f : 0.9f))) body_push(t, pi, dt);   // 나는 선수는 밀리지 않는다 (상대가 비킨다)
             // 같은 팀 선수끼리 화면에서 겹치면 밀어낸다. 카메라가 옆에서 보므로 앞뒤(z)로 1.8m 떨어져도 그림은 겹친다:
             // z를 줄인 거리로 재고, 밀 때는 화면 가로(x)로 주로 비켜 선다. 동작 중인 선수는 그대로, 비키는 쪽은 한가한 선수
             if (st->an == AN_NONE && st->jt < 0 && !stay && !rest && !carry_server && !(phase == PH_AFTER && t == after_w))
@@ -1940,7 +1961,8 @@ HOT static void update_players(float dt) {
             if (diving_anim(st->an)) {
                 if (st->at < 0) { float v = sqrtf(st->vx * st->vx + st->vz * st->vz); if (v > 0.8f) { st->slx = st->vx / v; st->slz = st->vz / v; } else if (st->at < -0.3f) st->slx = st->slz = 0; }
                 else {
-                    float T = st->an == AN_DIVEROLL ? 1.0f : 0.45f, v = maxf(0, 1.0f - st->at / T) * (st->an == AN_DIVEROLL ? 1.5f : 2.2f) * dt;
+                    float v = maxf(0, 1.0f - st->at / 0.45f) * 2.2f * dt;
+                    if (st->an == AN_DIVEROLL) v = roll_speed(st->at) * dt;
                     st->pos = v3(before.x + st->slx * v, 0, before.z + st->slz * v); st->cs = 0;
                     if (side(t) == 0 ? st->pos.x > -0.5f : st->pos.x < 0.5f) st->pos.x = before.x;      // 네트 밑으로는 넘어가지 않는다
                 }
@@ -2771,7 +2793,7 @@ HOT static void draw_shadows(void) {
             // 떠오르면 작고 옅어지고, 몸을 날리면 몸 길이만큼 길게 (2026-12-22 사용자 "그림자 처리가")
             const PState *s = &ps[t][pi];
             float jy = s->jt >= 0 ? jump_curve(s->jt / JUMP_DUR) * s->jh : 0, k = 1 - 0.35f * clampf(jy, 0, 1);
-            bool lie = diving_anim(s->an) && s->at > -0.12f && s->at < 0.9f;
+            bool lie = diving_anim(s->an) && s->at > -0.12f && s->at < (s->an == AN_DIVEROLL ? 1.4f : 0.9f);
             float dir = (side(t) == 0) == (s->facing < 3 || s->facing > 5) ? 1.0f : -1.0f, off = lie ? 0.18f * dir * cosf(s->yaw) * f.z : 0;
             r3_ellipse(roundf(f.x + off), roundf(f.y), roundf((lie ? 0.78f - 0.40f * absf(sinf(s->yaw)) : 0.32f) * k * f.z * 2) * 0.5f, roundf((lie ? 0.14f : 0.11f) * k * f.z * 2) * 0.5f, col_hex(0x140a18), (int)(11 - 4 * clampf(jy, 0, 1)));
         }
@@ -3173,6 +3195,8 @@ static void draw_player(int t, int pi) {
                 want = along < -0.3f ? atan2f(-st->vz, -along) : atan2f(st->vz, maxf(along, 0.01f));   // 뒷걸음이면 몸은 앞을 본 채로
             }
             if (st->an && st->yaw != 0 && c == M3_OF[st->an]) want = st->yaw;
+            if (c == M3_DIGROLL) st->rolled = st->at > 0.6f;
+            else if (st->rolled) { st->rolled = false; st->turn += st->turn > 0 ? -3.14159f : 3.14159f; }
             if (st->flip_known && st->was_flip != flip && !(st->toucher && st->an && absf(st->at) < 0.15f) && c != M3_CARRY && c != M3_BOUNCE) {
                 // 좌우가 바뀌어도 몸이 보던 쪽은 그대로 두고 거기서부터 돌아선다 (한 장 만에 거울처럼 뒤집히던 것)
                 float k = 3.14159f - st->turn;

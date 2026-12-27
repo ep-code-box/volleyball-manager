@@ -23,6 +23,7 @@ int main(int argc, char **argv) {
     view_contact_stats2(&dz, &moving);
     printf("접촉 %d번  평균 가로 %.2fm 세로 %.2fm 깊이 %.2fm  최대 %.2fm  프레임 어긋남 %d  달리면서 접촉 %d\n", n, dx, dy, dz, mx, bad, moving);
     printf("접촉 맞추느라 최고 속력(8.5m/s)을 넘긴 접촉 %d번, 가장 빨랐던 속력 %.1fm/s\n", dbg_catch, dbg_catch_max);
+    { extern int dbg_roll_n, dbg_roll_cut; printf("구르기 디그 %d번, 일어서기 전에 끊긴 것 %d번\n", dbg_roll_n, dbg_roll_cut); }
     printf("네트 넘기 %d번, 네트(2.24m)+공 높이보다 낮게 넘은 것 %d번, 가장 낮게 넘은 높이 %.2fm\n", dbg_net_n, dbg_net_low, dbg_net_min);
     return 0;
 }

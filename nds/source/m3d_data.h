@@ -1,7 +1,7 @@
 // 자동 생성: tools/mk3d.py (3D 모델 동작 시험판)
 #pragma once
 #include "sprite_data.h"
-#define M3D_N 1264      // 머리 모양 한 세트의 장면 수
+#define M3D_N 1273      // 머리 모양 한 세트의 장면 수
 #ifdef SPIKE_HOST
 #define M3D_SETS 5   // 머리 모양 세트 수 (장면 번호 + 세트 × M3D_N)
 #else

@@ -38,6 +38,9 @@ clip = re.findall(r"\{(\d+), (\d+)\}", re.search(r"M3D_CLIP\[\] = \{(.*?)\};", c
 for n, (p, t) in SWAP.items():
     C[n], _ = pack(n, p, t)      # 장면 표는 되풀이 자리만 쓰여 그대로 둔다
 for n, (p, t) in NEW.items(): C[n], tt = pack(n, p, t); info.append((n, tt))
+sys.path.insert(0, str(T)); import numpy as np, skinfloor
+for n in ("DIVE", "LUNGE", "PANCAKE", "DIGROLL"):                                                   # 바닥에 눕는 동작: 신발 끝·정수리가 묻히지 않게
+    a, up = skinfloor.raise_up(np.frombuffer(C[n], "<f4", offset=24).reshape(-1, 4 + nb * 4), names); C[n] = C[n][:24] + a.astype("<f4").tobytes(); print(n, f"가장 많이 들어 올린 높이 {up * 100:.1f}cm")
 MB.write_bytes(struct.pack("<II", len(C), nb) + m[8:8 + nb * 32] + b"".join(C.values()))
 
 # 장면 표: 모델만 있는 동작이라 그림 칸은 서 있는 장면 것을 빌린다

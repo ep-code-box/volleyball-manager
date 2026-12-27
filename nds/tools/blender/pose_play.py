@@ -195,7 +195,7 @@ def run(arm, job, shoot, OUT):
             if sp or "slew" in S:                                                       # 통째로 굴린다: 관절 각도는 그대로, 골반을 지나는 축으로만
                 c = H[B("C_Hips")].copy(); q = Quaternion(Z, rad(pchip([a for a, _ in S["slew"]], [b for _, b in S["slew"]], t))) @ Quaternion(X, rad(sp))
                 up_ = {b.name for b in rig.b[B("C_Hips")].parent_recursive}; R = {n: r if n in up_ else q @ r for n, r in R.items()}; H = {n: h if n in up_ else c + q @ (h - c) for n, h in H.items()}
-            low += min(0.0, min(H[B(n)].z - low - r for n, r in FLOOR + ([("C_Head", 0.02), ("L_UpperArm", 0.06), ("R_UpperArm", 0.06), ("L_LowerLeg", 0.06)] if "spin" in S else []))) * p["fk"][0]
+            low += min(0.0, min(H[B(n)].z - low - r for n, r in FLOOR + ([("C_Head", 0.09), ("L_UpperArm", 0.06), ("R_UpperArm", 0.06), ("L_LowerLeg", 0.06)] if "spin" in S else []))) * p["fk"][0]
         return R, H, low, mid
 
     anchor = [None, None]

@@ -2,7 +2,7 @@
 #pragma once
 #include <stdint.h>
 #define L3_BONES 20
-#define L3_KEYS 2213
+#define L3_KEYS 2222
 #define L3_CLIPS 46
 #define L3_KITS 8
 #define L3_EXPR 6
