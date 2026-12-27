@@ -4,9 +4,9 @@
 #include "engine.h"
 
 #ifdef SPIKE_HOST
-enum { NM_OFF, NM_HOST, NM_SEARCH, NM_JOIN };                   // 바깥(전송)에 시키는 일
+enum { NM_OFF, NM_HOST, NM_SEARCH, NM_JOIN, NM_CODE };                 // 바깥(전송)에 시키는 일
 enum { NS_OFF, NS_WAIT, NS_SEARCH, NS_JOIN, NS_HELLO, NS_READY, NS_PLAY };   // 지금 상태. READY: 두 팀이 정해져 경기를 열 차례
-#define NET_ROOMS 4
+#define NET_ROOMS 3
 typedef struct { uint8_t team; bool same; } NetRoom;             // 방 주인의 팀, 버전이 같은가
 
 // 바깥에 맡기는 전송 (native/host.c → scripts/net.gd). 보낸 순서대로, 빠짐없이 닿아야 한다
@@ -17,10 +17,15 @@ int plat_net_recv(uint8_t *msg, int cap);                        // 없으면 0
 uint32_t net_tag(void);                                          // 버전·전송 규격 확인값: 다르면 붙지 않는다
 void net_link(bool up);                                          // 상대와 이어짐 / 끊김
 void net_found(const NetRoom *r, int n);
+enum { NC_NONE = -1, NC_SAME = -2, NC_VER = -3, NC_DOWN = -4 };  // 그런 방이 없다 / 같은 팀 / 버전이 다르다 / 중계 서버에 닿지 않는다
+void net_code(int c);                                            // 방 주인: 받은 방 코드. 손님: 0 은 방을 찾아 주인을 부르는 중. 음수는 NC_*
 
 void net_open_host(int team);
 void net_open_search(void);
 void net_join(int room, int team);
+void net_join_code(int code, int team);                          // 친구가 보낸 여섯 자리 코드로
+int net_room_code(void);                                         // 내 방 코드 (0: 받는 중, 음수: 못 쓴다)
+bool net_calling(void);                                          // 방은 찾았고 주인의 답을 기다린다
 void net_close(void);
 void net_tick(void);                                             // 한 프레임에 한 번
 int net_state(void);

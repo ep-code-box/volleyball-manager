@@ -45,8 +45,17 @@ static int play(int kind) {
     press(KEY_DOWN); press(KEY_RIGHT); press(KEY_A);         // 타이틀 → 온라인 대전
     if (me) { press(KEY_DOWN); press(KEY_DOWN); }            // 손님은 다른 팀
     press(KEY_A);
-    if (!me) { press(KEY_A); int c = -1; assert(net_state() == NS_WAIT); (void)c; }
-    else { assert(net_state() == NS_SEARCH); uint8_t rooms[3] = {1, 1, 1}; host_net_rooms(rooms); press(KEY_DOWN); press(KEY_A); assert(net_state() == NS_JOIN); }
+    if (!me) { press(KEY_A); int c = -1; assert(net_state() == NS_WAIT); (void)c; net_code(105559); step(0); assert(net_room_code() == 105559); }
+    else { assert(net_state() == NS_SEARCH); uint8_t rooms[3] = {1, 1, 1}; host_net_rooms(rooms); press(KEY_DOWN);
+        if (kind == 2) {      // 코드로: 1 0 5 5 5 9 를 누르고 하나 지웠다 다시
+            press(KEY_A); press(KEY_A); press(KEY_UP); press(KEY_RIGHT); press(KEY_A);
+            press(KEY_UP); press(KEY_UP); press(KEY_A); press(KEY_A); press(KEY_A);
+            press(KEY_DOWN); press(KEY_DOWN); press(KEY_LEFT); press(KEY_A); press(KEY_UP); press(KEY_UP); press(KEY_RIGHT); press(KEY_A);
+            press(KEY_DOWN); press(KEY_RIGHT); press(KEY_A);      // 여섯 자리가 차면 들어가기로 옮겨 간다
+            press(KEY_A); assert(net_state() == NS_JOIN); int c = host_net_cmd(); assert((c & 255) == NM_CODE && (c >> 8 & 0xfffff) == 105559);
+            net_code(0); step(0); assert(net_calling());
+        } else { press(KEY_DOWN); press(KEY_A); assert(net_state() == NS_JOIN); }
+    }
     { char c = 1; while (write(fd, &c, 1) != 1) usleep(500); while (read(fd, &c, 1) != 1) usleep(500); }      // 둘 다 접속한 뒤에 이어진다
     host_net_cmd(); net_link(true); linked = true;
     int last = -1, points = 0, solo = 0, idle = 0, wait = 0; bool cut = false; uint32_t t0 = 0; (void)t0;

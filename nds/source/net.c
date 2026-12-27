@@ -294,6 +294,7 @@ static int state, my_team, host_team, guest_team, nroom;
 static bool is_host;
 static NetRoom room[NET_ROOMS];
 static const char *err;
+static int room_code; static bool calling;
 static uint8_t in_rally[MSG_MAX], in_point[MSG_MAX], tx[MSG_MAX];
 static int n_rally, n_point;
 static int guest_ready;                      // 손님이 다 본 랠리 번호 (-1: 아직)
@@ -315,9 +316,19 @@ static void send_n(int type, int no) { Buf b = out(type); put(&b, (uint32_t)no, 
 
 static void reset(int st) { state = st; n_rally = n_point = 0; guest_ready = skip_no = -1; guest_dec_on = false; memset(req_sent, 0, sizeof(req_sent)); }
 static void fail(const char *why) { err = why; reset(NS_OFF); plat_net_cmd(NM_OFF, 0); }
-void net_open_host(int team) { err = NULL; is_host = true; my_team = host_team = team; reset(NS_WAIT); plat_net_cmd(NM_HOST, team); }
+void net_open_host(int team) { err = NULL; is_host = true; my_team = host_team = team; room_code = 0; reset(NS_WAIT); plat_net_cmd(NM_HOST, team); }
 void net_open_search(void) { err = NULL; is_host = false; nroom = 0; reset(NS_SEARCH); plat_net_cmd(NM_SEARCH, 0); }
-void net_join(int k, int team) { if (k < 0 || k >= nroom) return; is_host = false; my_team = guest_team = team; reset(NS_JOIN); plat_net_cmd(NM_JOIN, k); }
+void net_join(int k, int team) { if (k < 0 || k >= nroom) return; is_host = false; my_team = guest_team = team; calling = false; reset(NS_JOIN); plat_net_cmd(NM_JOIN, k); }
+void net_join_code(int code, int team) { is_host = false; my_team = guest_team = team; calling = false; reset(NS_JOIN); plat_net_cmd(NM_CODE, code | team << 20); }
+int net_room_code(void) { return room_code; }
+bool net_calling(void) { return state == NS_JOIN && calling; }
+void net_code(int c) {
+    if (state == NS_WAIT) room_code = c;
+    else if (state == NS_JOIN) {
+        if (c >= 0) calling = true;
+        else fail(c == NC_SAME ? "상대와 같은 팀이다 · 다른 팀을 고르세요" : c == NC_VER ? "게임 버전이 서로 다르다" : c == NC_DOWN ? "중계 서버에 닿지 않는다" : "그런 코드의 방이 없다");
+    }
+}
 void net_close(void) {
     if (state == NS_OFF) return;
     if (state >= NS_HELLO) { Buf b = out(MS_BYE); send(&b); }

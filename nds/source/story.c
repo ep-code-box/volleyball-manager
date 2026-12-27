@@ -97,7 +97,7 @@ static struct {
     uint8_t rec[MAX_ROSTER][RE_COUNT], grow[MAX_ROSTER][A_COUNT];
     uint16_t rec_team[2][RE_COUNT];
     // 일반 대전: 팀 고르기
-    int fr_pick[2], fr_step; bool fr_pal, fr_net; int net_sel;   // fr_net: 온라인 (내 팀만 고른다)
+    int fr_pick[2], fr_step; bool fr_pal, fr_net; int net_sel; bool net_pad; int net_num, net_len, net_key;   // net_pad: 방 코드를 누르는 중, fr_net: 온라인 (내 팀만 고른다)
                      // 고른 팀 [우리, 상대] / 0 우리 팀, 1 상대 팀, 2 시작
     // 타이틀
     int title_sel;
@@ -679,7 +679,7 @@ static void free_start(void) {
 
 #ifdef SPIKE_HOST
 // ─────────────────────────────── 온라인 대전: 방 만들기·들어가기
-static void net_open(void) { S.mode = MODE_NET; S.net_sel = 0; free_last[0] = (int8_t)S.fr_pick[0]; net_open_search(); dirty = true; }
+static void net_open(void) { S.mode = MODE_NET; S.net_sel = 0; S.net_pad = false; free_last[0] = (int8_t)S.fr_pick[0]; net_open_search(); dirty = true; }
 static void net_start(void) {      // 두 기기가 같은 팀·같은 순서로 연다: 방 주인이 왼쪽 (홈)
     net_teams(&S.fr_pick[0], &S.fr_pick[1]);
     free_team(&S.ours, S.fr_pick[0]); free_team(&S.opp, S.fr_pick[1]);
@@ -930,7 +930,25 @@ static void free_input(uint32_t down, int tx, int ty, bool touched) {
 }
 
 #ifdef SPIKE_HOST
-#define NET_Y(i) (22 + (i) * 28)
+#define NET_Y(i) (22 + (i) * 28)      // 방 만들기 · 코드로 들어가기 · 같은 와이파이의 방들
+#define PAD_X(k) (8 + (k) % 3 * 81)
+#define PAD_Y(k) (58 + (k) / 3 * 26)
+#define PAD_W 78
+#define PAD_H 24
+static void pad_input(uint32_t down, int tx, int ty, bool touched) {      // 숫자판: 1~9 · 지우기 · 0 · 들어가기
+    bool go = down & KEY_A; int k = S.net_key;
+    if (down & KEY_UP) k = (k + 9) % 12;
+    if (down & KEY_DOWN) k = (k + 3) % 12;
+    if (down & KEY_LEFT) k = k / 3 * 3 + (k + 2) % 3;
+    if (down & KEY_RIGHT) k = k / 3 * 3 + (k + 1) % 3;
+    if (touched) for (int i = 0; i < 12; i++) if (hit(tx, ty, PAD_X(i), PAD_Y(i), PAD_W, PAD_H)) { k = i; go = true; }
+    S.net_key = k;
+    if ((down & KEY_B) || (touched && hit(tx, ty, bar_x(0, 1), BAR_Y, bar_w(1), BAR_H))) { S.net_pad = false; return; }
+    if (!go) return;
+    if (k == 9) { if (S.net_len) { S.net_num /= 10; S.net_len--; } }
+    else if (k == 11) { if (S.net_len == 6) net_join_code(S.net_num, S.fr_pick[0]); else toast("코드는 여섯 자리다"); }
+    else if (S.net_len < 6) { S.net_num = S.net_num * 10 + (k == 10 ? 0 : k + 1); if (++S.net_len == 6) S.net_key = 11; }
+}
 static void net_input(uint32_t down, int tx, int ty, bool touched) {
     int n; const NetRoom *r = net_rooms(&n);
     const char *e = net_error();
@@ -941,6 +959,8 @@ static void net_input(uint32_t down, int tx, int ty, bool touched) {
     bool back = down & KEY_B, go = down & KEY_A;
     if (touched && hit(tx, ty, bar_x(0, 1), BAR_Y, bar_w(1), BAR_H)) back = true;
     if (st != NS_SEARCH) { if (back) { net_close(); net_open_search(); } return; }
+    if (S.net_pad) { pad_input(down, tx, ty, touched); return; }
+    n += 1;                                                        // 코드로 들어가기 한 줄
     if (S.net_sel > n) S.net_sel = n;
     if (down & KEY_UP) S.net_sel = (S.net_sel + n) % (n + 1);
     if (down & KEY_DOWN) S.net_sel = (S.net_sel + 1) % (n + 1);
@@ -948,9 +968,10 @@ static void net_input(uint32_t down, int tx, int ty, bool touched) {
     if (back) { net_close(); S.mode = MODE_TEAMS; free_stage(); return; }
     if (!go) return;
     if (S.net_sel == 0) net_open_host(S.fr_pick[0]);
-    else if (!r[S.net_sel - 1].same) toast("게임 버전이 서로 다르다");
-    else if (r[S.net_sel - 1].team == S.fr_pick[0]) toast("같은 팀이다 · 뒤로 가서 다른 팀을 고르세요");
-    else net_join(S.net_sel - 1, S.fr_pick[0]);
+    else if (S.net_sel == 1) { S.net_pad = true; S.net_num = S.net_len = 0; S.net_key = 0; }
+    else if (!r[S.net_sel - 2].same) toast("게임 버전이 서로 다르다");
+    else if (r[S.net_sel - 2].team == S.fr_pick[0]) toast("같은 팀이다 · 뒤로 가서 다른 팀을 고르세요");
+    else net_join(S.net_sel - 2, S.fr_pick[0]);
 }
 #endif
 
@@ -2308,20 +2329,40 @@ static void draw_net(Canvas *c) {
     snprintf(b, sizeof(b), "온라인 대전 · %s", free_name[S.fr_pick[0]]);
     header(c, b);
     const int st = net_state();
-    if (st == NS_SEARCH || st == NS_OFF) {
-        for (int i = 0; i <= n; i++) {
+    if ((st == NS_SEARCH || st == NS_OFF) && S.net_pad) {
+        for (int k = 0; k < 6; k++) cv_rect(c, 48 + k * 26 + (k > 2) * 8, 51, 22, 2, k < S.net_len ? C_GOLD : C_BTN_LINE);
+        for (int k = S.net_len - 1, v = S.net_num; k >= 0; k--, v /= 10) cv_num(c, 49 + k * 26 + (k > 2) * 8, 18, v % 10, C_WHITE, 2);
+        for (int k = 0; k < 12; k++) {
+            if (k == 9 || k == 11) snprintf(b, sizeof(b), k == 9 ? "지우기" : "들어가기");
+            else snprintf(b, sizeof(b), "%d", k == 10 ? 0 : k + 1);
+            const bool on = S.net_key == k, dim = k == 11 && S.net_len < 6;
+            cv_button(c, PAD_X(k), PAD_Y(k), PAD_W, PAD_H, on ? C_GOLD : C_BTN);
+            cv_text_c(c, &FONT_REG, PAD_X(k), PAD_W, PAD_Y(k) + 5, b, on ? C_BLACK : dim ? C_BTN_LINE : C_WHITE);
+        }
+    } else if (st == NS_SEARCH || st == NS_OFF) {
+        for (int i = 0; i <= n + 1; i++) {
             int y = NET_Y(i); bool on = S.net_sel == i;
             glass(c, 4, y, 248, 25, 2);
             if (on) cv_rect(c, 4, y, 248, 25, C_GOLD);
             if (i == 0) snprintf(b, sizeof(b), "방 만들기");
-            else snprintf(b, sizeof(b), "%s 감독의 방", free_name[r[i - 1].team]);
+            else if (i == 1) snprintf(b, sizeof(b), "코드로 들어가기");
+            else snprintf(b, sizeof(b), "%s 감독의 방", free_name[r[i - 2].team]);
             cv_text(c, &FONT_REG, 14, y + 6, b, on ? C_BLACK : C_WHITE, 160);
-            cv_text_r(c, &FONT_COND, 244, y + 7, i == 0 ? "상대를 기다린다" : !r[i - 1].same ? "버전이 다르다" : r[i - 1].team == S.fr_pick[0] ? "같은 팀" : "들어가기", on ? C_BLACK : C_DIM);
+            cv_text_r(c, &FONT_COND, 244, y + 7, i == 0 ? "친구에게 코드를 보낸다" : i == 1 ? "친구가 보낸 여섯 자리" : !r[i - 2].same ? "버전이 다르다" : r[i - 2].team == S.fr_pick[0] ? "같은 팀" : "들어가기", on ? C_BLACK : C_DIM);
         }
-        if (!n) cv_text_c(c, &FONT_COND, 0, 256, 74, "같은 와이파이에서 방을 찾는 중", C_DIM);
+        if (!n) cv_text_c(c, &FONT_COND, 0, 256, 92, "같은 와이파이에 있는 방은 여기에 바로 나온다", C_DIM);
     } else {
-        cv_text_c(c, &FONT_REG, 0, 256, 72, st == NS_WAIT ? "상대 감독을 기다리는 중" : "연결하는 중", C_WHITE);
-        if (st == NS_WAIT) cv_text_c(c, &FONT_COND, 0, 256, 94, "상대는 온라인 대전에서 이 방을 고르면 된다", C_DIM);
+        const int code = net_room_code();
+        if (st == NS_WAIT) {
+            cv_text_c(c, &FONT_REG, 0, 256, 28, code > 0 ? "친구에게 이 코드를 보내세요" : code ? "지금은 방 코드를 쓸 수 없다" : "방 코드를 받는 중", C_WHITE);
+            for (int k = 5, v = code; code > 0 && k >= 0; k--, v /= 10) cv_num(c, 49 + k * 26 + (k > 2) * 8, 54, v % 10, C_GOLD, 2);
+            if (code > 0) cv_text_c(c, &FONT_COND, 0, 256, 98, "친구는 온라인 → 코드로 들어가기", C_DIM);
+            cv_text_c(c, &FONT_COND, 0, 256, 114, code < 0 ? "같은 와이파이의 친구는 목록에서 들어올 수 있다" : "같은 와이파이면 코드 없이 목록에 나온다", C_DIM);
+            cv_text_c(c, &FONT_REG, 0, 256, 138, "상대 감독을 기다리는 중", C_WHITE);
+        } else {
+            cv_text_c(c, &FONT_REG, 0, 256, 72, net_calling() ? "방을 찾았다 · 친구를 부르는 중" : "연결하는 중", C_WHITE);
+            if (net_calling()) cv_text_c(c, &FONT_COND, 0, 256, 94, "친구가 게임 화면으로 돌아오면 시작한다", C_DIM);
+        }
     }
     btn_font = NULL;
     button(c, bar_x(0, 1), BAR_Y, bar_w(1), BAR_H, st == NS_SEARCH ? "뒤로 (B)" : "그만두기 (B)", false, false);

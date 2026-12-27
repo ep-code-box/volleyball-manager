@@ -203,3 +203,8 @@ ios:
 	for f in $(SRC); do xcrun -sdk iphoneos clang -arch arm64 -miphoneos-version-min=14.0 -O2 -std=gnu11 -DSPIKE_HOST -DM3D -DSPIKE_IOS -Ishim -I$(NDS) -I. -fvisibility=hidden -w -c $$f -o /tmp/spike_ios_obj/$$(basename $$f .c).o || exit 1; done
 	ar rcs ../bin/libspike_ios.a /tmp/spike_ios_obj/*.o
 .PHONY: ios
+
+# 중계 서버의 방 규칙 (deno 필요)
+relay-check:
+	deno test --allow-net=127.0.0.1 ../relay/
+.PHONY: relay-check
