@@ -4,6 +4,7 @@
 #include "gfx.h"
 
 void ui_init(void);
+void ui_sync(void);      // 화면에 보일 기록·체력·버릇을 지금 값으로 (랠리를 계산하기 직전, 점수가 난 순간)
 void ui_log(const char *s);
 void ui_toast(const char *s);
 void ui_clear_log(void);

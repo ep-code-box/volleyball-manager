@@ -533,6 +533,7 @@ static void solo_from_net(void) {      // 연결이 끊겼다: 상대 팀은 AI 
 
 static void prepare_rally(bool teleport) {
     if (!replay_on && !replay_queued) replay_count = 0;
+    ui_sync();      // 이 랠리의 결과가 섞이기 전에
 #ifdef SPIKE_HOST
     if (net_guest() && net_take_rally(&M, &R)) {}
     else {   // 연결이 끊겨 받지 못했으면 이 기기가 이어서 계산한다
@@ -810,6 +811,7 @@ static void log_point(const Rally *r, PointInfo info) {
 }
 
 static void show_events(const Event *ev, int n) {
+    ui_sync();
     for (int i = 0; i < n; i++) {
         char buf[150];
         if (ev[i].type == EV_SCOUT && ev[i].team != view_me) {      // 상대 벤치가 우리 버릇을 읽었다. 단서를 모으는 중인 것은 알 수 없다
@@ -1468,6 +1470,7 @@ static void finish_rally(float dt) {
     }
     static Rally done; done = R;   // 다음 랠리를 미리 계산해도 로그는 이 랠리로
     pending = match_apply_point(&M, w);
+    ui_sync();
     pending_has = true;
     after_w = w;
     for (int t = 0; t < 2; t++)   // 공이 닿는 순간 모두 그 자리에 멈춘다 (다음 대형으로 곧장 걸어가지 않게)
@@ -1626,6 +1629,7 @@ void view_skip_set(void) {
         }
     }
     pending_has = false;
+    ui_sync();
     if (M.finished) { phase = PH_END; make_banner_end(); }
     else { phase = PH_SETBREAK; phase_t = 0; make_banner_set(); }
 }

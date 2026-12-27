@@ -192,6 +192,11 @@ text-check:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -o /tmp/spike_text $(filter-out gdext.c,$(SRC)) text_test.c -lm && /tmp/spike_text
 .PHONY: text-check
 
+# 랠리 결과가 점수가 나기 전에 아래 화면에 새지 않는지
+leak-check:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -o /tmp/spike_leak $(filter-out gdext.c $(NDS)/ui.c,$(SRC)) leak_test.c -lm && /tmp/spike_leak
+.PHONY: leak-check
+
 # 아이폰판 확장 (맥 + Xcode 필요): make -C native ios  →  ../bin/libspike_ios.a (정적 라이브러리)
 ios:
 	@mkdir -p ../bin /tmp/spike_ios_obj
