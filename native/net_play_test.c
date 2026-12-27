@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -17,6 +18,8 @@
 static int fd, me, tick; static uint32_t rs;
 static uint32_t rnd(void) { rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; return rs; }
 static bool gone, linked;
+static volatile int *at_replay;      // 두 게임이 같이 보는 자리: 어느 랠리의 하이라이트에 들어와 있나
+static char dir[] = "/tmp/spike_net_XXXXXX";      // 실행마다 따로: 동시에 돌려도 결과 파일이 섞이지 않는다
 static struct { int at, n; uint8_t *p; } q[256]; static int qh, qt;
 static uint8_t rx[1 << 18]; static int nrx;
 static void pump(void) {
@@ -37,7 +40,7 @@ static void pump(void) {
 static void step(uint32_t k) { if (linked) pump(); host_frame_el(k, k, -1, -1, false, 4); tick++; }
 static void press(uint32_t k) { step(k); step(0); step(0); }
 static int play(int kind) {
-    char name[64]; snprintf(name, sizeof(name), "/tmp/spike_net_%d_%d.txt", kind, me);
+    char name[64]; snprintf(name, sizeof(name), "%s/%d.txt", dir, me);
     FILE *f = fopen(name, "w"); setvbuf(f, NULL, _IOLBF, 0);
     rs = 1234u + (uint32_t)me * 777u;
     host_init(1, 50u + (uint32_t)me); r3_gpu = 1;
@@ -61,10 +64,16 @@ static int play(int kind) {
     int last = -1, points = 0, solo = 0, idle = 0, wait = 0; bool cut = false; uint32_t t0 = 0; (void)t0;
     view_set_speed(4);
     static const uint32_t KEYS[] = {KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_A, KEY_A, KEY_A, KEY_X, KEY_B, KEY_START};
+    int rep = 0;                    // 지금 하이라이트가 나온 지 몇 번째 걸음인가
     while (!(view_over() && M.finished)) {
         uint32_t k = tick % 9 == 0 && (net_state() == NS_PLAY || cut) && !M.finished ? KEYS[rnd() % 10] : 0;
         if (view_deciding() && me && rnd() % 4) k = 0;
         if (k == KEY_START && !cut) k = 0;                      // 온라인에서는 두 번 누르면 나가기다
+        rep = view_replay_active() ? rep + 1 : 0;
+        if (!cut && rep && M.rally_no % 4) {      // 네 번에 세 번은 두 화면이 같은 하이라이트에 들어온 뒤 함께 누른다: 득점한 쪽은 넘어가고 상대는 막힌다. 맥이 바빠 한쪽이 늦어도 운을 타지 않는다 (나머지는 무작위)
+            k = rep == 3 ? KEY_A : 0;
+            if (rep == 3) { at_replay[me] = M.rally_no; for (int i = 0; i < 1000 && at_replay[1 - me] < M.rally_no && !gone; i++) usleep(1000); }
+        }
         step(k);
         if (gone && !cut) { cut = true; net_link(false); }
         int now = M.nsets * 1000000 + M.score[0] * 1000 + M.score[1];
@@ -90,6 +99,9 @@ static int play(int kind) {
 int main(int argc, char **argv) {
     int kind = argc > 1 ? atoi(argv[1]) : 0, s[2];
     signal(SIGPIPE, SIG_IGN);
+    if (!mkdtemp(dir)) return 1;
+    at_replay = mmap(NULL, 2 * sizeof(int), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANON, -1, 0);
+    if (at_replay == MAP_FAILED) return 1;
     socketpair(AF_UNIX, SOCK_STREAM, 0, s);
     int big = 1 << 19; for (int i = 0; i < 2; i++) { setsockopt(s[i], SOL_SOCKET, SO_SNDBUF, &big, sizeof(big)); setsockopt(s[i], SOL_SOCKET, SO_RCVBUF, &big, sizeof(big)); fcntl(s[i], F_SETFL, O_NONBLOCK); }
     pid_t p[2];
@@ -97,7 +109,9 @@ int main(int argc, char **argv) {
     close(s[0]); close(s[1]);
     int bad = 0;
     for (int i = 0; i < 2; i++) { int st; waitpid(p[i], &st, 0); bool quit = kind == 1 + i; if (!WIFEXITED(st) || WEXITSTATUS(st) != (quit ? 7 : 0)) { printf("%d번 기기가 비정상으로 끝났다 (%x)\n", i, st); bad = 1; } }
-    if (!kind && !bad) bad = system("cmp /tmp/spike_net_0_0.txt /tmp/spike_net_0_1.txt") != 0;
+    if (!kind && !bad) bad = ({ char c[120]; snprintf(c, sizeof(c), "cmp %s/0.txt %s/1.txt", dir, dir); system(c) != 0; });
     if (!kind && !bad) puts("두 화면의 점수가 처음부터 끝까지 같다");
+    if (bad) printf("기록: %s\n", dir);
+    else { for (int i = 0; i < 2; i++) { char f[64]; snprintf(f, sizeof(f), "%s/%d.txt", dir, i); unlink(f); } rmdir(dir); }
     return bad;
 }
