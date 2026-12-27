@@ -287,7 +287,8 @@ static void get_sheet(Buf *b, const Match *m, int t, Sheet *s) {
 }
 
 // ─────────────────────────────── 메시지와 순서
-enum { MS_HELLO = 1, MS_START, MS_RALLY, MS_POINT, MS_READY, MS_CARD, MS_SHEET, MS_BYE };
+static int skip_no = -1;      // 득점한 상대가 하이라이트를 넘긴 랠리
+enum { MS_HELLO = 1, MS_START, MS_RALLY, MS_POINT, MS_READY, MS_CARD, MS_SHEET, MS_BYE, MS_SKIP };
 #define NET_MAGIC 0x324B5053u      // "SPK2"
 static int state, my_team, host_team, guest_team, nroom;
 static bool is_host;
@@ -312,7 +313,7 @@ static Buf out(int type) { Buf b = {tx, 0, MSG_MAX, false}; put(&b, (uint32_t)ty
 static void send(Buf *b) { if (!b->bad) plat_net_send(b->b, b->n); }
 static void send_n(int type, int no) { Buf b = out(type); put(&b, (uint32_t)no, 4); send(&b); }
 
-static void reset(int st) { state = st; n_rally = n_point = 0; guest_ready = -1; guest_dec_on = false; memset(req_sent, 0, sizeof(req_sent)); }
+static void reset(int st) { state = st; n_rally = n_point = 0; guest_ready = skip_no = -1; guest_dec_on = false; memset(req_sent, 0, sizeof(req_sent)); }
 static void fail(const char *why) { err = why; reset(NS_OFF); plat_net_cmd(NM_OFF, 0); }
 void net_open_host(int team) { err = NULL; is_host = true; my_team = host_team = team; reset(NS_WAIT); plat_net_cmd(NM_HOST, team); }
 void net_open_search(void) { err = NULL; is_host = false; nroom = 0; reset(NS_SEARCH); plat_net_cmd(NM_SEARCH, 0); }
@@ -359,6 +360,7 @@ static void handle(uint8_t *p, int len) {
     }
     if (type == MS_RALLY && !is_host && state >= NS_READY) { memcpy(in_rally, p, (size_t)len); n_rally = len; return; }
     if (type == MS_POINT && !is_host && state >= NS_READY) { memcpy(in_point, p, (size_t)len); n_point = len; return; }
+    if (type == MS_SKIP && state == NS_PLAY) { int no = geti(&b, 4, 0, BIG); if (b.bad) fail("상대가 보낸 자료가 이상하다"); else skip_no = no; return; }
     if (is_host && state == NS_PLAY) {
         if (type == MS_READY) { int no = geti(&b, 4, 0, BIG); if (!b.bad) guest_ready = no; }
         else if (type == MS_CARD) {
@@ -422,6 +424,8 @@ bool net_take_point(Match *m, Event *ev, int *n, int *host_busy, bool *has_dec, 
     *m = x; sheet_to(m, 1, &s);
     return true;
 }
+void net_skip(const Match *m) { if (net_on()) send_n(MS_SKIP, m->rally_no); }
+bool net_skipped(const Match *m) { return net_on() && skip_no == m->rally_no; }
 void net_ready(const Match *m) { if (net_guest()) send_n(MS_READY, m->rally_no); }
 bool net_go(const Match *m) { return !net_on() || (is_host ? guest_ready == m->rally_no && !guest_dec_on : net_rally_here()); }
 void net_card(const Match *m, int k) { (void)m; if (net_guest()) send_n(MS_CARD, k); }

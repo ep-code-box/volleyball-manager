@@ -40,6 +40,8 @@ bool net_rally_here(void);
 bool net_take_rally(Match *m, Rally *r);
 void net_send_point(const Match *m, const Event *ev, int n, int host_busy, const Decision *guest_dec);   // guest_dec 없으면 NULL
 bool net_take_point(Match *m, Event *ev, int *n, int *host_busy, bool *has_dec, Decision *dec);
+void net_skip(const Match *m);                                   // 득점한 쪽이 이 랠리의 하이라이트를 넘겼다
+bool net_skipped(const Match *m);                                // 상대가 넘겼다
 void net_ready(const Match *m);                                  // 이 화면은 다음 랠리를 볼 준비가 됐다
 bool net_go(const Match *m);                                     // 두 쪽 다 준비됐다
 void net_card(const Match *m, int k);                            // 손님이 고른 지시 카드

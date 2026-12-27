@@ -863,7 +863,7 @@ void ui_update(uint32_t down, uint32_t held, int tx, int ty, bool touched) {
         if (down & KEY_DOWN) board_move(0, 1);
         if ((down & KEY_A) && board_sel < nregs) board_click(regs[board_sel].kind, regs[board_sel].val);
     }
-    if (view_replay_active() && (down & KEY_A)) { view_replay_skip(); return; }
+    if (view_replay_active() && (down & KEY_A)) { if (!view_replay_skip() && !board_on) set_toast("하이라이트는 득점한 팀만 넘길 수 있다"); return; }
     if (dec_on) {
         if (down & KEY_LEFT) dec_sel = (dec_sel + dec.ncards - 1) % dec.ncards;
         if (down & KEY_RIGHT) dec_sel = (dec_sel + 1) % dec.ncards;

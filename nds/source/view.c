@@ -451,7 +451,7 @@ static const Shot *shot_now(void) {
     return &SHOTS[replay_pass == 0 ? 0 : replay_pass == 1 ? MID[kind][replay_no % 3] : 3];
 }
 bool view_replay_active(void) { return replay_on; }
-void view_replay_skip(void) {
+static void replay_stop(void) {
     if (!replay_on) return;
     replay_on = false; focus = replay_live_focus; zoom = replay_live_zoom; cam_x = replay_live_cam;
     replay_count = 0; ntrail = 0; rc.bg = false;
@@ -1601,7 +1601,7 @@ static void after_rest(void) {
 
 void view_skip_set(void) {
     if (net_on()) return;                 // 온라인에서는 혼자 건너뛸 수 없다
-    view_replay_skip();
+    replay_stop();
     cut_queued = replay_queued = false;
     if (phase == PH_END) return;
     if (phase == PH_AFTER && pending_has && pending.set_end) { after_done(); return; }
@@ -2158,18 +2158,21 @@ static void update_play(float dt) {
 
 void view_update(float rdt) {
     camera_frame_dt=clampf(rdt,0.001f,0.05f);
+#ifdef SPIKE_HOST
+    if (replay_on && net_skipped(&M) && R.winner != view_me) { view_skips[2]++; replay_stop(); return; }
+#endif
     if (replay_on) {
         const float t0 = replay_frames[replay_first].time, last = replay_frames[(replay_first + replay_length - 1) % REPLAY_N].time;
         if (!r3_models) {
             replay_time += rdt * 0.5f;
-            if (t0 + replay_time > last + 0.18f) { view_replay_skip(); return; }
+            if (t0 + replay_time > last + 0.18f) { replay_stop(); return; }
         } else {
             const Shot *s = shot_now();
             replay_time += rdt * s->speed;
             if (replay_wipe <= 0 && t0 + replay_time >= minf(last, replay_hit + s->to)) replay_wipe = WIPE_T * 2;      // 장면이 끝나면 팀 색 띠가 화면을 덮는 사이에 다음 각도로
             float w0 = replay_wipe; replay_wipe = maxf(0, replay_wipe - rdt);
             if (w0 > WIPE_T && replay_wipe <= WIPE_T) {
-                if (replay_pass == 2 || replay_team < 0) { view_replay_skip(); return; }
+                if (replay_pass == 2 || replay_team < 0) { replay_stop(); return; }
                 replay_pass++; s = shot_now(); replay_index = 0; replay_time = clampf(replay_hit + s->from - t0, 0, last - t0);
             }
         }
@@ -2862,6 +2865,21 @@ static void replay_record(float dt) {
 #endif
     }
     replay_write=(replay_write+1)%REPLAY_N; if(replay_count<REPLAY_N) replay_count++;
+}
+#ifdef SPIKE_HOST
+int view_skips[3];
+#endif
+// 2026-12-27 사용자 "하이라이트는 득점한 쪽에서만 건너띌수 있게": 온라인에서 득점한 쪽이 넘기면 두 화면이 같이 넘어간다. 혼자 할 때는 언제나 넘길 수 있다
+bool view_replay_skip(void) {
+    if (!replay_on) return true;
+#ifdef SPIKE_HOST
+    if (net_on()) {
+        if (R.winner != view_me) { view_skips[1]++; return false; }
+        view_skips[0]++; net_skip(&M);
+    }
+#endif
+    replay_stop();
+    return true;
 }
 static void replay_start(void) {
     replay_first=(replay_write-replay_count+REPLAY_N)%REPLAY_N;
