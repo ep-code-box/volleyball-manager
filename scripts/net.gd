@@ -8,7 +8,7 @@ const FIND_PORT := 47810        # 방 주인이 듣는 포트. 한 기기에서 
 const FIND_PORTS := 4
 const ASK := "SPIKE?"
 const ANS := "SPIKE!"
-const RELAY := ""                # 중계 서버 주소 (wss://…). 비어 있으면 방 코드를 쓰지 않는다. 시험은 환경 변수 SPIKE_RELAY
+const RELAY := "wss://spike-relay.spike-manager.workers.dev"      # 중계 서버 (relay/). 비우면 방 코드를 쓰지 않는다. 시험은 환경 변수 SPIKE_RELAY
 const NO_NEWS := 12.0           # 이만큼 소식이 없으면 끊긴 것으로 본다
 enum { OFF, HOST, SEARCH, JOIN, CODE }      # net.h NM_*
 const WHY := {"none": -1, "full": -1, "same": -2, "ver": -3}      # net.h NC_*

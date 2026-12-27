@@ -208,3 +208,8 @@ ios:
 relay-check:
 	deno test --allow-net=127.0.0.1 --allow-env=RELAY ../relay/
 .PHONY: relay-check
+
+# 게임이 부르는 스크립트가 맥·윈도우 내보내기 목록에 모두 있는지 (빠지면 완성된 앱이 켜지지 않는다)
+export-check:
+	python3 ../tools/export_check.py
+.PHONY: export-check
