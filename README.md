@@ -28,7 +28,7 @@ make -C native          # nds/source 를 바꿨으면 다시 (bin/libspike.dylib
 python3 tools/build_android.py
 ```
 
-같은 C 본체를 안드로이드 ARM64·x86_64 공유 라이브러리로 빌드한 뒤,
+같은 C 본체를 안드로이드 ARM64 공유 라이브러리로 빌드한 뒤,
 시험용 서명 APK를 `build/android/SpikeManager.apk`에 만든다.
 기존 APK가 있으면 성공한 내보내기 뒤 `SpikeManager.previous.apk`로 직전본 하나만 남긴다.
 휴대폰 저장은 Godot의 앱 전용 `user://save.dat`를 사용한다.

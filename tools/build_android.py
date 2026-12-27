@@ -10,6 +10,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+ABI = "arm64-v8a"      # 엔진이 한 벌에 75MB 라 휴대폰·휴대기에 필요한 것만 넣는다
 
 
 def run(args, **kwargs):
@@ -25,8 +26,7 @@ def main():
         if not path.is_file():
             raise SystemExit(f"빌드 도구가 없습니다: {path}")
     run(["python3", "nds/tools/setver.py"])
-    for abi in ("arm64-v8a", "x86_64"):
-        run(["make", "-C", "native", "android", f"ANDROID_NDK={ndk}", f"ANDROID_ABI={abi}"])
+    run(["make", "-C", "native", "android", f"ANDROID_NDK={ndk}", f"ANDROID_ABI={ABI}"])
     out = ROOT / "build/android"
     out.mkdir(parents=True, exist_ok=True)
     apk = out / "SpikeManager.apk"
@@ -53,9 +53,9 @@ def main():
         if not pending.is_file():
             raise SystemExit("APK가 생성되지 않았습니다.")
         with zipfile.ZipFile(pending) as archive:
-            for abi in ("arm64-v8a", "x86_64"):
-                if f"lib/{abi}/libspike.so" not in archive.namelist():
-                    raise SystemExit(f"APK에 게임 본체가 없습니다: {abi}")
+            libs = {n.split("/")[1] for n in archive.namelist() if n.startswith("lib/")}
+            if f"lib/{ABI}/libspike.so" not in archive.namelist() or libs != {ABI}:
+                raise SystemExit(f"APK에 든 기기 종류가 다릅니다: {libs}")
         if apk.exists():
             shutil.copy2(apk, out / "SpikeManager.previous.apk")
         shutil.move(pending, apk)
