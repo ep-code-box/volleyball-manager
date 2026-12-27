@@ -24,7 +24,7 @@ GameFrame game_frame(Canvas *hud, Canvas *crowd, Canvas *sub, uint32_t down, uin
     GameFrame f = {0};
     // 경기 화면이면 중계 + 감독 태블릿, 아니면 스토리(장면·허브·훈련)
     bool was_match = story_match_mode();
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
     net_tick();
 #endif
     if (was_match && !hud->track) for (int i = 0; i < 6; i++) hud->dr[i] = 0xFFFFFFFFu;   // 추적을 켜는 첫 프레임은 전체를 지운다

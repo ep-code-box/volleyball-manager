@@ -516,7 +516,7 @@ static void set_rally_homes(void) {
             ps[t][R.lineup[t][pos]].home = match_world(t, BASE[pos].x, BASE[pos].y, 0);
 }
 
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
 static int net_busy;                 // 상대가 지시를 고르는 중: 1 결정적 순간, 2 작전타임
 int view_tmo[2];                     // 이 화면에 나온 작전타임 횟수 (검사용)
 static bool net_game, net_late;      // 온라인으로 연 경기 / 점수 뒤 소식을 아직 못 받았다
@@ -534,7 +534,7 @@ static void solo_from_net(void) {      // 연결이 끊겼다: 상대 팀은 AI 
 static void prepare_rally(bool teleport) {
     if (!replay_on && !replay_queued) replay_count = 0;
     ui_sync();      // 이 랠리의 결과가 섞이기 전에
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
     if (net_guest() && net_take_rally(&M, &R)) {}
     else {   // 연결이 끊겨 받지 못했으면 이 기기가 이어서 계산한다
         if (!net_on()) solo_from_net();
@@ -834,7 +834,7 @@ static void bench_turn(bool ask) {
     int n = match_coach_decisions(&M, ev, 16);
     show_events(ev, n);
     if (ask) decision_has = match_check_decision(&M, view_me, &decision);
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
     if (net_host()) {
         static Decision other;
         bool has = ask && match_check_decision(&M, 1, &other);
@@ -843,7 +843,7 @@ static void bench_turn(bool ask) {
     }
 #endif
 }
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
 static void net_point_poll(void) {      // 손님: 방 주인의 판단이 도착하면 반영한다
     if (!net_late) return;
     if (net_guest()) {
@@ -952,7 +952,7 @@ void view_init_teams(const Team *a, const Team *b, uint32_t seed) {
 static void crowd_cache(void);
 static void view_begin(void) {
     view_me = 0;
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
     net_game = net_on(); net_busy = 0; net_late = false; view_tmo[0] = view_tmo[1] = 0;
     if (net_game) { view_me = net_guest(); M.human_mask = 3; }
 #endif
@@ -1329,7 +1329,7 @@ static void start_beat(int i) {
     if (b->hl && cut_on && hl_ok(b)) { since_hl = 0; cut_queued = true; cut_w_kind = b->hl; cut_w_team = b->team; cut_w_pi = b->pi; }
 }
 
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
 static void gate(bool teleport);
 #endif
 // 작전타임: 그 팀이 벤치 앞에 둥글게 모인다
@@ -1345,13 +1345,13 @@ static void huddle(int t) {
 static void to_decide(void) {
     snd(SND_CARD, 0.8f, 0);
     phase = PH_DECIDE; phase_t = 0;
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
     net_t = 0;
 #endif
     int h = view_me;
     if (decision.timeout) {
         huddle(h);
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
         view_tmo[h]++;
         if (net_on()) { snd(SND_BUZZER, 0.7f, 0); vo_say(VO_C_TIMEOUT); vo_say(VO_A_TIMEOUT); }
 #endif
@@ -1381,7 +1381,7 @@ void view_resolve(int k) {
     nbanner = 0;
     decision_has = false;
     ui_hide_decision();
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
     if (net_on()) { net_card(&M, k); gate(false); return; }
 #endif
     prepare_rally(false);
@@ -1492,7 +1492,7 @@ static void finish_rally(float dt) {
     timeout_team = -1;
     decision_has = false;
     if (!pending.set_end) {
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
         if (net_guest()) { net_late = true; net_point_poll(); }
         else
 #endif
@@ -1530,7 +1530,7 @@ static void end_sub(void) {
 
 static void after_rest(void);
 static void to_decide(void);
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
 // 온라인: 두 화면이 다 봤을 때만 다음 랠리로 간다
 static bool gate_tp;
 static void gate(bool teleport) {
@@ -1567,7 +1567,7 @@ static void gate_tick(void) {
 #endif
 
 static void after_done(void) {
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
     net_point_poll();
     if (net_late) return;                                                   // 방 주인의 판단이 아직 안 왔다
     if (net_on()) {
@@ -2158,7 +2158,7 @@ static void update_play(float dt) {
 
 void view_update(float rdt) {
     camera_frame_dt=clampf(rdt,0.001f,0.05f);
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
     if (replay_on && net_skipped(&M) && R.winner != view_me) { view_skips[2]++; replay_stop(); return; }
 #endif
     if (replay_on) {
@@ -2192,7 +2192,7 @@ void view_update(float rdt) {
     }
     if (phase == PH_END || phase == PH_DECIDE) {
         update_players(rdt);
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
         if (phase == PH_DECIDE && net_on()) {      // 상대가 기다린다: 20초 안에 고르지 않으면 첫 카드로
             net_t += rdt;
             snprintf(banner[2], 72, "남은 시간 %d초", maxi(0, (int)ceilf(NET_THINK - net_t)));
@@ -2237,11 +2237,11 @@ void view_update(float rdt) {
     case PH_SUB:
         if (phase_t >= 2.6f) end_sub();
         break;
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
     case PH_WAIT: gate_tick(); break;
 #endif
     case PH_SETBREAK:
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
         if (phase_t >= 3.2f && net_on()) { nbanner = 0; gate(true); break; }
 #endif
         if (phase_t >= 3.2f) { nbanner = 0; nsubs = 0; prepare_rally(true); phase = PH_SETUP; phase_t = 0; toss_t = -1; }
@@ -2299,7 +2299,7 @@ void view_update(float rdt) {
     case PH_SUB:
         if (nsubs > 0) { ft = v3(side(subs[0].team) == 0 ? -1.9f : 1.9f, 1.75f, -1.8f); zt = 2.3f; fs = 2.2f; }   // 20도 카메라에서 머리가 잘리지 않게 높여 본다
         break;
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
     case PH_WAIT:
         if (net_busy != 2) break;      // 상대 작전타임이면 상대 벤치를 비춘다
 #endif
@@ -2866,13 +2866,11 @@ static void replay_record(float dt) {
     }
     replay_write=(replay_write+1)%REPLAY_N; if(replay_count<REPLAY_N) replay_count++;
 }
-#ifdef SPIKE_HOST
 int view_skips[3];
-#endif
 // 2026-12-27 사용자 "하이라이트는 득점한 쪽에서만 건너띌수 있게": 온라인에서 득점한 쪽이 넘기면 두 화면이 같이 넘어간다. 혼자 할 때는 언제나 넘길 수 있다
 bool view_replay_skip(void) {
     if (!replay_on) return true;
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
     if (net_on()) {
         if (R.winner != view_me) { view_skips[1]++; return false; }
         view_skips[0]++; net_skip(&M);

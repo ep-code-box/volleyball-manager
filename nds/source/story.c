@@ -663,7 +663,7 @@ static void free_open(bool net) {
     free_stage();
 }
 void story_free_again(void) {
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
     net_close();
 #endif
     free_open(S.fr_net);
@@ -677,7 +677,7 @@ static void free_start(void) {
     S.mode = MODE_FREE;
 }
 
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
 // ─────────────────────────────── 온라인 대전: 방 만들기·들어가기
 static void net_open(void) { S.mode = MODE_NET; S.net_sel = 0; S.net_pad = false; free_last[0] = (int8_t)S.fr_pick[0]; net_open_search(); dirty = true; }
 static void net_start(void) {      // 두 기기가 같은 팀·같은 순서로 연다: 방 주인이 왼쪽 (홈)
@@ -839,16 +839,12 @@ static void save_ending(int n) {
     save_write(&d);
 }
 
-// 타이틀 메뉴는 자리가 고정된 두 줄이다 (2026-12-27 사용자 "처음부터 이어하기 한줄. 대전하기 온라인 한줄."). DS 에는 온라인이 없어 대전하기가 한 줄을 다 쓴다
-#ifdef SPIKE_HOST
+// 타이틀 메뉴는 자리가 고정된 두 줄이다 (2026-12-27 사용자 "처음부터 이어하기 한줄. 대전하기 온라인 한줄.").
 #define TITLE_N 4
-#else
-#define TITLE_N 3
-#endif
 #define TITLE_H 50
 static int title_x(int i) { return i & 1 ? 129 : 8; }
 static int title_y(int i) { return 48 + i / 2 * 56; }
-static int title_w(int i) { return i == TM_FREE && TITLE_N == 3 ? 240 : i & 1 ? 119 : 121; }
+static int title_w(int i) { return i & 1 ? 119 : 121; }
 static bool title_can(int i) { return i < TITLE_N && (i != TM_CONT || save_info.ok); }
 
 // ─────────────────────────────── 입력
@@ -879,11 +875,11 @@ static void free_set(int k) {   // 지금 고르는 쪽의 팀을 바꾼다. 같
     free_stage();
 }
 static void free_goto(int step) { S.fr_step = step; free_stage(); }
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
 static void net_open(void);
 #endif
 static void free_input(uint32_t down, int tx, int ty, bool touched) {
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
     if (S.fr_net) {      // 온라인: 내 팀만 고른다
         int k = S.fr_pick[0] + ((down & KEY_DOWN) ? 1 : (down & KEY_UP) ? FREE_N - 1 : 0);
         bool ok = down & (KEY_A | KEY_START), bk = down & KEY_B;
@@ -929,7 +925,7 @@ static void free_input(uint32_t down, int tx, int ty, bool touched) {
     else if (back) { if (S.fr_step) free_goto(S.fr_step - 1); else go_title(); }
 }
 
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
 #define NET_Y(i) (22 + (i) * 28)      // 방 만들기 · 코드로 들어가기 · 같은 와이파이의 방들
 #define PAD_X(k) (8 + (k) % 3 * 81)
 #define PAD_Y(k) (58 + (k) / 3 * 26)
@@ -989,7 +985,7 @@ void story_update(uint32_t down, uint32_t held, int tx, int ty, bool touched, fl
     switch (S.mode) {
     case MODE_FREE:
         if ((held & KEY_L) && (down & KEY_START)) {
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
             net_close();
 #endif
             go_title();
@@ -1149,7 +1145,7 @@ void story_update(uint32_t down, uint32_t held, int tx, int ty, bool touched, fl
         if ((down & (KEY_A | KEY_B)) || touched) { S.mode = MODE_HUB; hub_stage(); }
         return;
     case MODE_TEAMS: free_input(down, tx, ty, touched); return;
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
     case MODE_NET: net_input(down, tx, ty, touched); return;
 #endif
     case MODE_LINEUP: lineup_input(down, tx, ty, touched); return;
@@ -2263,7 +2259,7 @@ static void draw_talkpick(Canvas *c) {
     button(c, bar_x(0, 1), BAR_Y, bar_w(1), BAR_H, "돌아가기 (B)", false, false);
 }
 
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
 #define NET_WAITING (S.mode == MODE_NET && net_state() == NS_WAIT)
 #else
 #define NET_WAITING false
@@ -2322,7 +2318,7 @@ static void draw_teams(Canvas *c) {
     if (S.fr_pal) { S.fr_pal = false; pal_init(BG_PALETTE, S.ours.rgb, S.opp.rgb); pal_init(BG_PALETTE_SUB, S.ours.rgb, S.opp.rgb); }
 }
 
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
 static void draw_net(Canvas *c) {
     int n; const NetRoom *r = net_rooms(&n);
     char b[80];
@@ -2350,14 +2346,14 @@ static void draw_net(Canvas *c) {
             cv_text(c, &FONT_REG, 14, y + 6, b, on ? C_BLACK : C_WHITE, 160);
             cv_text_r(c, &FONT_COND, 244, y + 7, i == 0 ? "친구에게 코드를 보낸다" : i == 1 ? "친구가 보낸 여섯 자리" : !r[i - 2].same ? "버전이 다르다" : r[i - 2].team == S.fr_pick[0] ? "같은 팀" : "들어가기", on ? C_BLACK : C_DIM);
         }
-        if (!n) cv_text_c(c, &FONT_COND, 0, 256, 92, "같은 와이파이에 있는 방은 여기에 바로 나온다", C_DIM);
+        if (!n) cv_text_c(c, &FONT_COND, 0, 256, 92, NET_LAN ? "같은 와이파이에 있는 방은 여기에 바로 나온다" : "PC·휴대폰 판과도 방 코드로 만난다", C_DIM);
     } else {
         const int code = net_room_code();
         if (st == NS_WAIT) {
             cv_text_c(c, &FONT_REG, 0, 256, 28, code > 0 ? "친구에게 이 코드를 보내세요" : code ? "지금은 방 코드를 쓸 수 없다" : "방 코드를 받는 중", C_WHITE);
             for (int k = 5, v = code; code > 0 && k >= 0; k--, v /= 10) cv_num(c, 49 + k * 26 + (k > 2) * 8, 54, v % 10, C_GOLD, 2);
             if (code > 0) cv_text_c(c, &FONT_COND, 0, 256, 98, "친구는 온라인 → 코드로 들어가기", C_DIM);
-            cv_text_c(c, &FONT_COND, 0, 256, 114, code < 0 ? "같은 와이파이의 친구는 목록에서 들어올 수 있다" : "같은 와이파이면 코드 없이 목록에 나온다", C_DIM);
+            if (NET_LAN) cv_text_c(c, &FONT_COND, 0, 256, 114, code < 0 ? "같은 와이파이의 친구는 목록에서 들어올 수 있다" : "같은 와이파이면 코드 없이 목록에 나온다", C_DIM);
             cv_text_c(c, &FONT_REG, 0, 256, 138, "상대 감독을 기다리는 중", C_WHITE);
         } else {
             cv_text_c(c, &FONT_REG, 0, 256, 72, net_calling() ? "방을 찾았다 · 친구를 부르는 중" : "연결하는 중", C_WHITE);
@@ -2412,7 +2408,7 @@ void story_draw_sub(Canvas *c) {
     case MODE_EVENT: draw_event(c); break;
     case MODE_TRAIN: draw_train(c); break;
     case MODE_TEAMS: draw_teams(c); break;
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
     case MODE_NET: draw_net(c); break;
 #endif
     case MODE_LINEUP: draw_lineup(c); break;

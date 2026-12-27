@@ -15,7 +15,10 @@ GAME_ICON	:= art/icon/icon_B.png
 SOURCEDIRS	:= source
 # 소수 계산 함수(libgcc)를 CPU 옆 빠른 메모리(ITCM)에 둔다. 이름에 .itcm 이 든 목적 파일은 링커가 ITCM 에 넣는다
 FP_ITCM		:= build/softfloat.itcm.o
-LIBS		:= $(FP_ITCM) -lnds9 -lm
+LIBS		:= $(FP_ITCM) -ldswifi9 -lnds9 -lm
+LIBDIRS		:= $(BLOCKSDS)/libs/dswifi $(BLOCKSDS)/libs/libnds
+# 온라인 대전(source/net_ds.c): 보조 CPU 프로그램도 와이파이가 든 것으로
+ARM7ELF		:= $(BLOCKSDS)/sys/arm7/main_core/arm7_dswifi_maxmod.elf
 
 # 롬 파일 시스템: 공용 그림·초상·소리(nitrofs)와 3D 모델(nitrofs_3d, 재료는 tools/mk3d.py)
 DEFINES		:= -DM3D

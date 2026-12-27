@@ -641,7 +641,7 @@ static void board_click(int kind, int val) {
     }
     snprintf(buf, sizeof(buf), " ▶ 작전판 · %s", toast);
     ui_log(buf);
-#ifdef SPIKE_HOST
+#ifdef SPIKE_NET
     net_sheet(&M);
 #endif
 }

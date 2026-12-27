@@ -1,15 +1,24 @@
-// 온라인 대전 (PC·안드로이드판): 방을 만든 쪽만 엔진을 돌리고, 손님은 결과를 받아 같은 장면을 본다 (docs/MULTIPLAYER.md)
+// 온라인 대전: 방을 만든 쪽만 엔진을 돌리고, 손님은 결과를 받아 같은 장면을 본다 (docs/MULTIPLAYER.md)
 // 엔진을 고도화해도 여기서 다시 계산하는 것은 없다. 구조체에 칸이 생기면 net.c 의 표에 한 줄만 더한다 (make -C native net-check 가 빠진 칸을 잡는다)
 #pragma once
 #include "engine.h"
 
+#if defined(SPIKE_HOST) || defined(M3D)
+#define SPIKE_NET
+#endif
 #ifdef SPIKE_HOST
+#define NET_LAN true       // 같은 와이파이의 방을 코드 없이 찾는다
+#else
+#define NET_LAN false      // DS 는 방 코드로만 (전송: net_ds.c)
+#endif
+
+#ifdef SPIKE_NET
 enum { NM_OFF, NM_HOST, NM_SEARCH, NM_JOIN, NM_CODE };                 // 바깥(전송)에 시키는 일
 enum { NS_OFF, NS_WAIT, NS_SEARCH, NS_JOIN, NS_HELLO, NS_READY, NS_PLAY };   // 지금 상태. READY: 두 팀이 정해져 경기를 열 차례
 #define NET_ROOMS 3
 typedef struct { uint8_t team; bool same; } NetRoom;             // 방 주인의 팀, 버전이 같은가
 
-// 바깥에 맡기는 전송 (native/host.c → scripts/net.gd). 보낸 순서대로, 빠짐없이 닿아야 한다
+// 바깥에 맡기는 전송 (PC: native/host.c → scripts/net.gd, DS: net_ds.c). 보낸 순서대로, 빠짐없이 닿아야 한다
 void plat_net_cmd(int mode, int arg);
 void plat_net_send(const uint8_t *msg, int len);
 int plat_net_recv(uint8_t *msg, int cap);                        // 없으면 0

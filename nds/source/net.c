@@ -1,10 +1,10 @@
 // 온라인 대전: 구조체 ↔ 바이트(표 하나로), 메시지와 순서. 전송은 plat_net_* 로 바깥에 맡긴다
-#ifdef SPIKE_HOST
+#include "net.h"
+#ifdef SPIKE_NET
 #include <math.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
-#include "net.h"
 #include "version.h"
 #include "view.h"
 
@@ -98,7 +98,11 @@ static const Fld SHEET_F[] = {
 #define TAB(t) t, (int)(sizeof(t) / sizeof(t[0]))
 
 // ─────────────────────────────── 쓰기·읽기 (작은 쪽부터, 기기마다 같게)
+#ifdef SPIKE_HOST
 #define MSG_MAX 65536
+#else
+#define MSG_MAX 16384      // 재 본 가장 큰 메시지는 9.6KB (net-check). DS 는 메모리가 작다
+#endif
 typedef struct { uint8_t *b; int n, cap; bool bad; } Buf;
 static void put(Buf *b, uint32_t v, int size) {
     if (b->n + size > b->cap) { b->bad = true; return; }
