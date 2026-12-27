@@ -38,7 +38,9 @@ static const Fld COACH_F[] = {
     F(Coach, cover, uint8_t, 0, COVER_COUNT - 1), F(Coach, course, uint8_t, 0, CRS_COUNT - 1), F(Coach, tips, uint8_t, 0, TIP_COUNT - 1),
     F(Coach, versus, uint8_t, 0, BVS_COUNT - 1), F(Coach, rough, uint8_t, 0, ROUGH_COUNT - 1), F(Coach, aim, uint8_t, 0, MAX_ROSTER),
     F(Coach, timeout_run, int, 0, 100), F(Coach, sub_energy, float, -1000, 1000), F(Coach, focus, int, -1, PIX), F(Coach, focus_manual, bool, 0, 1),
-    F(Coach, opp_kills, uint8_t, 0, 255), F(Coach, evidence, uint8_t, 0, 255), F(Coach, known, uint16_t, 0, 65535)};
+    F(Coach, opp_kills, uint8_t, 0, 255), F(Coach, evidence, uint8_t, 0, 255), F(Coach, known, uint16_t, 0, 65535),
+    F(Coach, watch, uint8_t, 0, MAX_ROSTER), F(Coach, ctr_pi, uint8_t, 0, MAX_ROSTER), F(Coach, ctr_h, uint8_t, 0, H_COUNT - 1),
+    F(Coach, ctr_hit, uint8_t, 0, 255), F(Coach, ctr_miss, uint8_t, 0, 255), F(Coach, hold, uint8_t, 0, MAX_ROSTER)};
 static const Fld TEAM_F[] = {
     F(Team, rgb, uint8_t, 0, 255), F(Team, rgb2, uint8_t, 0, 255), F(Team, lib_rgb, uint8_t, 0, 255), F(Team, hair, uint8_t, 0, 255),
     F(Team, n, int, 7, MAX_ROSTER), F(Team, starters, int, 0, PIX), F(Team, libero, int, 0, PIX), F(Team, away, bool, 0, 1),
@@ -81,7 +83,7 @@ static const Fld DEC_F[] = {F(Decision, timeout, bool, 0, 1), F(Decision, title,
 typedef struct {
     int plan_zone, plan_pi, focus; bool focus_manual, block_commit, sub_manual;
     float serve_risk, tempo, ace_reliance;
-    uint8_t defense, receive, route, cover, course, tips, versus, rough, aim;
+    uint8_t defense, receive, route, cover, course, tips, versus, rough, aim, watch, ctr_pi, ctr_h, hold;
     int8_t req[2]; bool req_new;                                  // 지금 교체: 새로 부탁했을 때만
     SubPlan plan[SK_COUNT];
 } Sheet;
@@ -91,6 +93,7 @@ static const Fld SHEET_F[] = {
     F(Sheet, defense, uint8_t, 0, DEF_COUNT - 1), F(Sheet, receive, uint8_t, 0, RCV_COUNT - 1), F(Sheet, route, uint8_t, 0, ROUTE_COUNT - 1),
     F(Sheet, cover, uint8_t, 0, COVER_COUNT - 1), F(Sheet, course, uint8_t, 0, CRS_COUNT - 1), F(Sheet, tips, uint8_t, 0, TIP_COUNT - 1),
     F(Sheet, versus, uint8_t, 0, BVS_COUNT - 1), F(Sheet, rough, uint8_t, 0, ROUGH_COUNT - 1), F(Sheet, aim, uint8_t, 0, MAX_ROSTER),
+    F(Sheet, watch, uint8_t, 0, MAX_ROSTER), F(Sheet, ctr_pi, uint8_t, 0, MAX_ROSTER), F(Sheet, ctr_h, uint8_t, 0, H_COUNT - 1), F(Sheet, hold, uint8_t, 0, MAX_ROSTER),
     F(Sheet, req, int8_t, 0, MAX_ROSTER), F(Sheet, req_new, bool, 0, 1)};
 #define TAB(t) t, (int)(sizeof(t) / sizeof(t[0]))
 
@@ -194,7 +197,7 @@ static void get_match(Buf *b, Match *m) {
         get_t(b, tm, TAB(TEAM_F));
         if (tm->n != n || tm->libero >= n || !distinct(tm->starters, 6, n)) b->bad = true;       // 명단 크기는 바뀌지 않는다
         get_t(b, &tm->coach, TAB(COACH_F));
-        if (tm->coach.aim > x.teams[1 - t].n || tm->coach.focus >= x.teams[1 - t].n) b->bad = true;
+        if (tm->coach.watch > x.teams[1 - t].n || tm->coach.ctr_pi > x.teams[1 - t].n || tm->coach.hold > n || tm->coach.aim > x.teams[1 - t].n || tm->coach.focus >= x.teams[1 - t].n) b->bad = true;
         for (int i = 0; i < n && !b->bad; i++) get_t(b, &tm->roster[i], TAB(PLAYER_F));
         for (int k = 0; k < O_COUNT; k++) get_t(b, &x.orders[t][k], TAB(ORDER_F));
         for (int k = 0; k < SK_COUNT; k++) {
@@ -253,6 +256,7 @@ static void sheet_from(const Match *m, int t, Sheet *s) {
     s->serve_risk = c->serve_risk; s->tempo = c->tempo; s->ace_reliance = c->ace_reliance;
     s->defense = c->defense; s->receive = c->receive; s->route = c->route; s->cover = c->cover;
     s->course = c->course; s->tips = c->tips; s->versus = c->versus; s->rough = c->rough; s->aim = c->aim;
+    s->watch = c->watch; s->ctr_pi = c->ctr_pi; s->ctr_h = c->ctr_h; s->hold = c->hold;
     memcpy(s->plan, m->sub_plan[t], sizeof(s->plan));
 }
 static void sheet_to(Match *m, int t, const Sheet *s) {
@@ -263,6 +267,8 @@ static void sheet_to(Match *m, int t, const Sheet *s) {
     c->serve_risk = s->serve_risk; c->tempo = s->tempo; c->ace_reliance = s->ace_reliance;
     c->defense = s->defense; c->receive = s->receive; c->route = s->route; c->cover = s->cover;
     c->course = s->course; c->tips = s->tips; c->versus = s->versus; c->rough = s->rough; c->aim = s->aim;
+    c->watch = s->watch; c->hold = s->hold;
+    if (!s->ctr_pi || coach_knows(c, s->ctr_pi - 1, s->ctr_h)) coach_counter(c, s->ctr_pi - 1, s->ctr_h);      // 간파한 버릇에만 대비할 수 있다
     for (int k = SK_SERVE; k < SK_COUNT; k++) {      // 들어가 있는 예약은 엔진이 돌려보낼 때까지 그대로 둔다
         SubPlan *p = &m->sub_plan[t][k]; const SubPlan *q = &s->plan[k];
         if (p->active || (p->on == q->on && p->out == q->out && p->in == q->in && p->from == q->from)) continue;
@@ -276,7 +282,7 @@ static void get_sheet(Buf *b, const Match *m, int t, Sheet *s) {
     get_t(b, s, TAB(SHEET_F));
     for (int k = 0; k < SK_COUNT; k++) { get_t(b, &s->plan[k], TAB(PLAN_F)); if (s->plan[k].out >= m->teams[t].n || s->plan[k].in >= m->teams[t].n) b->bad = true; }
     const int o = m->teams[1 - t].n;
-    if (s->plan_pi >= o || s->focus >= o || s->aim > o || (s->focus_manual && s->focus < 0) || s->req[0] > m->teams[t].n || s->req[1] > m->teams[t].n) b->bad = true;
+    if (s->plan_pi >= o || s->focus >= o || s->aim > o || s->watch > o || s->ctr_pi > o || s->hold > m->teams[t].n || (s->focus_manual && s->focus < 0) || s->req[0] > m->teams[t].n || s->req[1] > m->teams[t].n) b->bad = true;
 }
 
 // ─────────────────────────────── 메시지와 순서
@@ -390,16 +396,16 @@ bool net_take_rally(Match *m, Rally *r) {
     if (r->nbeats && state == NS_PLAY && m->rally_no > 1) sheet_to(m, 1, &s);      // 보내는 사이 고친 내 작전판은 내 것이 맞다
     return true;
 }
-void net_send_point(const Match *m, const Event *ev, int n, bool host_busy, const Decision *d) {
+void net_send_point(const Match *m, const Event *ev, int n, int host_busy, const Decision *d) {
     guest_dec_on = d != NULL;
     if (d) guest_dec = *d;
     Buf b = out(MS_POINT); put(&b, (uint32_t)m->rally_no, 4); put_match(&b, m);
-    put(&b, host_busy, 1); put(&b, (uint32_t)n, 1);
+    put(&b, (uint32_t)host_busy, 1); put(&b, (uint32_t)n, 1);
     for (int i = 0; i < n; i++) put_t(&b, &ev[i], TAB(EVENT_F));
     put(&b, d != NULL, 1); if (d) put_decision(&b, d);
     send(&b);
 }
-bool net_take_point(Match *m, Event *ev, int *n, bool *host_busy, bool *has_dec, Decision *dec) {
+bool net_take_point(Match *m, Event *ev, int *n, int *host_busy, bool *has_dec, Decision *dec) {
     static Match x;
     if (!n_point) return false;
     Buf b = {in_point, 1, n_point, false};
@@ -408,7 +414,7 @@ bool net_take_point(Match *m, Event *ev, int *n, bool *host_busy, bool *has_dec,
     x = *m;
     if (geti(&b, 4, 0, BIG) != m->rally_no) b.bad = true;
     get_match(&b, &x);
-    *host_busy = geti(&b, 1, 0, 1); *n = geti(&b, 1, 0, 16);
+    *host_busy = geti(&b, 1, 0, 2); *n = geti(&b, 1, 0, 16);
     for (int i = 0; i < *n && !b.bad; i++) { memset(&ev[i], 0, sizeof(Event)); get_t(&b, &ev[i], TAB(EVENT_F)); }
     *has_dec = geti(&b, 1, 0, 1); if (*has_dec) get_decision(&b, dec);
     if (b.bad || b.n != b.cap) { fail("상대가 보낸 자료가 이상하다"); return false; }

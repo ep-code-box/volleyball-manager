@@ -131,6 +131,9 @@ void match_mvp(const Match *m, int *team, int *pi);
 V3 match_world(int team, float d, float zf, float y);
 void match_formation_spots(const Match *m, int team, V2 out[MAX_ROSTER], bool has[MAX_ROSTER]);
 bool coach_knows(const Coach *c, int pi, int habit);
+int match_habit_need(const Coach *c);                          // 버릇 하나를 간파하는 데 필요한 단서 수
+void coach_counter(Coach *c, int pi, int habit);             // 상대 버릇 하나에 대비한다 (pi -1: 그만)
+bool habit_holdable(int h);                                  // 참으라고 시킬 수 있는 버릇인가
 V2 match_receive_spot(const Match *m, int team, int pi);
 enum { ST_WAIT, ST_ATTACK, ST_DEFEND };
 V2 match_stand(const Match *m, int team, int pi, int state, float ay);   // 지금 서 있는 자리 (엔진·화면 공통)

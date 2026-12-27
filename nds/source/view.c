@@ -517,7 +517,9 @@ static void set_rally_homes(void) {
 }
 
 #ifdef SPIKE_HOST
-static bool net_game, net_busy, net_late;      // 온라인으로 연 경기 / 상대가 지시를 고르는 중 / 점수 뒤 소식을 아직 못 받았다
+static int net_busy;                 // 상대가 지시를 고르는 중: 1 결정적 순간, 2 작전타임
+int view_tmo[2];                     // 이 화면에 나온 작전타임 횟수 (검사용)
+static bool net_game, net_late;      // 온라인으로 연 경기 / 점수 뒤 소식을 아직 못 받았다
 static float net_t;
 static void solo_from_net(void) {      // 연결이 끊겼다: 상대 팀은 AI 감독이 이어받는다
     if (!net_game) return;
@@ -810,6 +812,12 @@ static void log_point(const Rally *r, PointInfo info) {
 static void show_events(const Event *ev, int n) {
     for (int i = 0; i < n; i++) {
         char buf[120];
+        if (ev[i].type == EV_SCOUT && ev[i].team != view_me) {      // 상대 벤치가 우리 버릇을 읽었다. 단서를 모으는 중인 것은 알 수 없다
+            const char *q = strncmp(ev[i].text, "분석 · ", strlen("분석 · ")) ? NULL : ev[i].text + strlen("분석 · ");
+            if (!q) continue;
+            snprintf(buf, sizeof(buf), " ▷ 읽혔다! %s", q); ui_log(buf); caption_set(buf + strlen(" ▷ "), ev[i].team);
+            continue;
+        }
         snprintf(buf, sizeof(buf), " ▷ %s %s", M.teams[ev[i].team].short_name, ev[i].text);
         ui_log(buf);
         if (ev[i].type == EV_TIMEOUT) { timeout_team = ev[i].team; const char *w = strchr(ev[i].text, ':'); snprintf(timeout_say, sizeof(timeout_say), "%s", w ? w + 2 : ""); }
@@ -828,8 +836,8 @@ static void bench_turn(bool ask) {
     if (net_host()) {
         static Decision other;
         bool has = ask && match_check_decision(&M, 1, &other);
-        net_busy = has;
-        net_send_point(&M, ev, n, decision_has, has ? &other : NULL);
+        net_busy = has ? 1 + other.timeout : 0;
+        net_send_point(&M, ev, n, decision_has ? 1 + decision.timeout : 0, has ? &other : NULL);
     }
 #endif
 }
@@ -943,7 +951,7 @@ static void crowd_cache(void);
 static void view_begin(void) {
     view_me = 0;
 #ifdef SPIKE_HOST
-    net_game = net_on(); net_busy = net_late = false;
+    net_game = net_on(); net_busy = 0; net_late = false; view_tmo[0] = view_tmo[1] = 0;
     if (net_game) { view_me = net_guest(); M.human_mask = 3; }
 #endif
     crowd_force = true;   // 앞 화면(타이틀·이야기)이 관중석 자리에 그림을 남겼다: 경기마다 새로 그린다
@@ -1322,6 +1330,16 @@ static void start_beat(int i) {
 #ifdef SPIKE_HOST
 static void gate(bool teleport);
 #endif
+// 작전타임: 그 팀이 벤치 앞에 둥글게 모인다
+static void huddle(int t) {
+    for (int pi = 0, i = 0; pi < MAX_ROSTER; pi++) {
+        if (!ps[t][pi].on) continue;
+        float ang = i++ * 6.2831853f / 7.0f;
+        ps[t][pi].home = v3((side(t) == 0 ? -6.0f : 6.0f) + cosf(ang) * 0.9f, 0, -2.6f + sinf(ang) * 0.6f);
+        ps[t][pi].run = false;
+        ps[t][pi].an = AN_NONE;
+    }
+}
 static void to_decide(void) {
     snd(SND_CARD, 0.8f, 0);
     phase = PH_DECIDE; phase_t = 0;
@@ -1330,13 +1348,11 @@ static void to_decide(void) {
 #endif
     int h = view_me;
     if (decision.timeout) {
-        int i = 0;
-        for (int pi = 0; pi < MAX_ROSTER; pi++) {
-            if (!ps[h][pi].on) continue;
-            float ang = i++ * 6.2831853f / 7.0f;
-            ps[h][pi].home = v3((side(h) == 0 ? -6.0f : 6.0f) + cosf(ang) * 0.9f, 0, -2.6f + sinf(ang) * 0.6f);
-            ps[h][pi].run = false;
-        }
+        huddle(h);
+#ifdef SPIKE_HOST
+        view_tmo[h]++;
+        if (net_on()) { snd(SND_BUZZER, 0.7f, 0); vo_say(VO_C_TIMEOUT); vo_say(VO_A_TIMEOUT); }
+#endif
         nbanner = 3;
         snprintf(banner[0], 72, "작전 타임");
         snprintf(banner[1], 72, "%s · %s 감독", M.teams[h].name, M.teams[h].coach.name);
@@ -1374,14 +1390,8 @@ static void to_timeout(void) {
     snd(SND_BUZZER, 0.7f, 0);
     vo_say(VO_C_TIMEOUT); vo_say(VO_A_TIMEOUT);
     phase = PH_TIMEOUT; phase_t = 0;
-    int t = timeout_team, i = 0;
-    for (int pi = 0; pi < MAX_ROSTER; pi++) {
-        if (!ps[t][pi].on) continue;
-        float ang = i++ * 6.2831853f / 7.0f;
-        ps[t][pi].home = v3((side(t) == 0 ? -6.0f : 6.0f) + cosf(ang) * 0.9f, 0, -2.6f + sinf(ang) * 0.6f);
-        ps[t][pi].run = false;
-        ps[t][pi].an = AN_NONE;
-    }
+    int t = timeout_team;
+    huddle(t);
     nbanner = 2;
     snprintf(banner[0], 72, "작전 타임");
     if (timeout_say[0]) snprintf(banner[1], 72, "%s", timeout_say);      // 무엇을 노리는지 알려 줘야 받아칠 수 있다
@@ -1523,16 +1533,28 @@ static bool gate_tp;
 static void gate(bool teleport) {
     gate_tp = teleport; phase = PH_WAIT; phase_t = 0;
     net_ready(&M);
+    if (net_busy == 2) {      // 상대가 부른 작전타임도 이 화면에서 똑같이 본다
+        const int o = 1 - view_me; char b[100];
+        huddle(o); view_tmo[o]++;
+        snd(SND_BUZZER, 0.7f, 0); vo_say(VO_C_TIMEOUT); vo_say(VO_A_TIMEOUT);
+        snprintf(b, sizeof(b), " ▷ %s 작전타임 · %s 감독", M.teams[o].short_name, M.teams[o].coach.name); ui_log(b);
+        nbanner = 3;
+        snprintf(banner[0], 72, "상대 작전 타임");
+        snprintf(banner[1], 72, "%s · %s 감독", M.teams[o].name, M.teams[o].coach.name);
+        snprintf(banner[2], 72, "작전판을 고칠 시간");
+    }
 }
 static void gate_tick(void) {
+    if (net_busy == 2 && phase_t < 3.0f) return;      // 상대가 벌써 골랐어도 모이는 장면은 보여 준다
     if (!net_go(&M)) {
+        if (net_busy == 2) return;
         if (phase_t < 0.8f) return;
         nbanner = 2;
         snprintf(banner[0], 72, "%s", net_busy ? "상대 감독이 지시 중" : "상대를 기다리는 중");
         snprintf(banner[1], 72, "%s · %s 감독", M.teams[1 - view_me].name, M.teams[1 - view_me].coach.name);
         return;
     }
-    nbanner = 0; net_busy = false;
+    nbanner = 0; net_busy = 0;
     if (gate_tp) { nsubs = 0; timeout_team = -1; }
     prepare_rally(gate_tp);
     if (nsubs > 0) to_sub();
@@ -2270,9 +2292,14 @@ void view_update(float rdt) {
     case PH_SUB:
         if (nsubs > 0) { ft = v3(side(subs[0].team) == 0 ? -1.9f : 1.9f, 1.75f, -1.8f); zt = 2.3f; fs = 2.2f; }   // 20도 카메라에서 머리가 잘리지 않게 높여 본다
         break;
+#ifdef SPIKE_HOST
+    case PH_WAIT:
+        if (net_busy != 2) break;      // 상대 작전타임이면 상대 벤치를 비춘다
+#endif
+    // fall through
     case PH_TIMEOUT:
     case PH_DECIDE: {
-        int t = phase == PH_TIMEOUT ? timeout_team : view_me;
+        int t = phase == PH_TIMEOUT ? timeout_team : phase == PH_WAIT ? 1 - view_me : view_me;
         if (t < 0) t = 0;
         ft = v3(side(t) == 0 ? -6.0f : 6.0f, 1.0f, -1.2f);
         zt = 2.6f; fs = 1.8f;

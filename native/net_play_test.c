@@ -65,6 +65,7 @@ static int play(int kind) {
         if (idle > 12000) { printf("%s 멈춤: 종류 %d, 끊김 %d, 상태 %d, %s\n", me ? "손님" : "주인", kind, cut, net_state(), view_debug()); exit(9); }
         if (kind == 1 + me && points == 25) { fclose(f); _exit(7); }      // 갑자기 사라진다
     }
+    { extern int view_tmo[2]; if (!kind) { fprintf(f, "작전타임 %d %d\n", view_tmo[0], view_tmo[1]); if (!me) printf("작전타임: 주인 %d번, 손님 %d번\n", view_tmo[0], view_tmo[1]); } }
     fprintf(f, "끝 %d %d %d:%d mask %d\n", M.nsets, M.winner, M.sets[0], M.sets[1], M.human_mask); fclose(f);
     if (kind == 0) {      // 작전판: 손님이 마지막에 바꾼 값이 주인에게 와 있다
         for (int i = 0; i < 40; i++) { step(0); usleep(2000); }

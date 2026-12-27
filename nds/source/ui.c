@@ -25,7 +25,7 @@ static float dec_t;
 static int card_team = -1, card_pi = -1;
 static bool board_on;
 static int board_sel;   // 작전판 십자키 커서 (regs 인덱스)
-enum { TAB_SERVE, TAB_ATTACK, TAB_COURSE, TAB_DEFENSE, TAB_SUB, TAB_COUNT };
+enum { TAB_SERVE, TAB_ATTACK, TAB_COURSE, TAB_DEFENSE, TAB_HABIT, TAB_SUB, TAB_COUNT };
 static int board_tab;   // 작전판 탭
 static int sub_out = -1, sub_in = -1, sub_kind = SK_NOW, sub_from;   // 교체 탭에서 고르는 중인 것 (sub_from: 0 바로, 1 15점, 2 20점)
 static char toast[80];
@@ -117,7 +117,7 @@ static int nregs;
 static void reg(int x, int y, int w, int h, int kind, int val) {
     if (nregs < 40) regs[nregs++] = (Region){x, y, w, h, kind, val};
 }
-enum { RG_ZONE, RG_PLAYER, RG_RISK, RG_TEMPO, RG_ACE, RG_BLOCK, RG_MARK, RG_AUTO, RG_DEF, RG_RCV, RG_TAB, RG_ROUTE, RG_COVER, RG_SOUT, RG_SIN, RG_SKIND, RG_SFROM, RG_SOK, RG_SDEL, RG_SAUTO, RG_SGO, RG_COURSE, RG_TIPS, RG_VERSUS, RG_ROUGH, RG_AIM };
+enum { RG_ZONE, RG_PLAYER, RG_RISK, RG_TEMPO, RG_ACE, RG_BLOCK, RG_MARK, RG_AUTO, RG_DEF, RG_RCV, RG_TAB, RG_ROUTE, RG_COVER, RG_SOUT, RG_SIN, RG_SKIND, RG_SFROM, RG_SOK, RG_SDEL, RG_SAUTO, RG_SGO, RG_COURSE, RG_TIPS, RG_VERSUS, RG_ROUGH, RG_AIM, RG_WATCH, RG_CTR, RG_HOLD };
 
 // 선택 줄: 이름 + 같은 너비 버튼 n개 (w: 줄 전체 너비)
 static void seg(Canvas *c, int x, int y, int w, const char *label, const char *const *opts, int n, int cur, int kind) {
@@ -144,16 +144,16 @@ static void mini_court(Canvas *c, int x0, int y0, int s) {
 }
 
 static void board_tabs(Canvas *c) {
-    static const char *TB[TAB_COUNT] = {"서브", "공격", "코스", "수비", "교체"};
+    static const char *TB[TAB_COUNT] = {"서브", "공격", "코스", "수비", "버릇", "교체"};
     uint8_t tc = view_me == 0 ? C_T0 : C_T1, ink = cv_ink(M.teams[view_me].rgb);
     cv_rect(c, 0, 0, 256, 18, C_PANEL);
     cv_text(c, &FONT_REG, 6, 2, "작전판", C_WHITE, 0);
     for (int i = 0; i < TAB_COUNT; i++) {
-        int x = 58 + i * 40;
+        int x = 52 + i * 34;
         bool on = board_tab == i;
-        cv_rect(c, x, 1, 37, 15, on ? tc : C_BTN);       // 고른 탭은 아래 팀 색 선과 이어진다
-        cv_text_c(c, &FONT_COND, x, 37, 3, TB[i], on ? ink : C_DIM);
-        reg(x, 1, 37, 16, RG_TAB, i);
+        cv_rect(c, x, 1, 32, 15, on ? tc : C_BTN);       // 고른 탭은 아래 팀 색 선과 이어진다
+        cv_text_c(c, &FONT_COND, x, 32, 3, TB[i], on ? ink : C_DIM);
+        reg(x, 1, 32, 16, RG_TAB, i);
     }
     cv_rect(c, 0, 16, 256, 2, tc);
 }
@@ -330,6 +330,71 @@ static void board_defense(Canvas *c) {
     reg(x, 129, w - 3, 16, RG_MARK, 0);
 }
 
+// ── 버릇 탭: 왼쪽 이름 = 지켜보기, 오른쪽 읽은 버릇 = 대비하기, 아래 = 읽힌 우리 버릇 참기
+static int hold_list(int list[], int hb[]) {      // 지금 코트에서 상대에게 읽힌 우리 선수
+    int c7[7], n = 0;
+    match_court_of(&M, view_me, c7);
+    for (int pos = 1; pos <= 6; pos++) for (int k = 0; k < H_COUNT; k++)
+        if (habit_holdable(k) && coach_knows(&M.teams[1 - view_me].coach, c7[pos], k)) { list[n] = c7[pos]; hb[n++] = k; break; }
+    return n;
+}
+static void board_habit(Canvas *c) {
+    int h = view_me, o = 1 - h, c7[7];
+    const Coach *co = &M.teams[h].coach;
+    const uint8_t tc = h == 0 ? C_T0 : C_T1, ink = cv_ink(M.teams[h].rgb);
+    char buf[96], d[110];
+    cv_text(c, &FONT_COND, 6, 20, "지켜볼 상대", C_DIM, 0);
+    cv_text(c, &FONT_COND, 88, 20, "읽은 버릇 · 누르면 대비", C_DIM, 0);
+    match_court_of(&M, o, c7);
+    const int need = match_habit_need(co);
+    for (int i = 0; i < 6; i++) {
+        const int pi = c7[i + 1], y = 33 + i * 16;
+        const Player *p = &M.teams[o].roster[pi];
+        const bool eye = co->watch == pi + 1;
+        cv_button(c, 4, y, 78, 14, eye ? tc : C_BTN);
+        snprintf(buf, sizeof(buf), "%d %s", p->num, p->name);
+        cv_text_c(c, &FONT_COND, 4, 78, y + 1, buf, eye ? ink : C_WHITE);
+        reg(4, y, 78, 14, RG_WATCH, pi);
+        int x = 88;
+        for (int k = 0; k < H_COUNT; k++) {
+            const int ev = co->evidence[pi][k];
+            if (coach_knows(co, pi, k)) {
+                const bool on = co->ctr_pi == pi + 1 && co->ctr_h == k;
+                const int w = text_w(&FONT_COND, HABITS[k].name) + 8;
+                if (x + w > 254) break;
+                cv_button(c, x, y, w, 14, on ? tc : C_BTN);
+                cv_text(c, &FONT_COND, x + 4, y + 1, HABITS[k].name, on ? ink : C_GOLD, 0);
+                reg(x, y, w, 14, RG_CTR, pi * 16 + k);
+                x += w + 3;
+            } else if (ev) {      // 단서만 있다: 어떤 때의 버릇인지만 보인다
+                snprintf(buf, sizeof(buf), "%s ?", HABITS[k].role);
+                const int w = text_w(&FONT_COND, buf);
+                if (x + w + 28 > 254) break;
+                cv_text(c, &FONT_COND, x, y + 1, buf, C_DIM, 0);
+                cv_gauge(c, x + w + 3, y + 5, 20, 5, 20 * mini(ev, need) / need, C_GOLD, C_BTN);
+                x += w + 29;
+            }
+        }
+        if (x == 88) cv_text(c, &FONT_COND, x, y + 1, "-", C_BTN_LINE, 0);
+    }
+    int list[6], hb[6], n = hold_list(list, hb), cur = -1;
+    for (int i = 0; i < n; i++) if (co->hold == list[i] + 1) cur = i;
+    cv_text(c, &FONT_COND, 6, 133, "읽힌 우리 버릇", C_DIM, 0);
+    if (co->hold && cur < 0) snprintf(buf, sizeof(buf), "%s 참는 중", M.teams[h].roster[co->hold - 1].name);
+    else if (cur >= 0) snprintf(buf, sizeof(buf), "%s '%s' 참기", M.teams[h].roster[list[cur]].name, HABITS[hb[cur]].name);
+    else if (n) snprintf(buf, sizeof(buf), "%d명 · 눌러서 참게 한다", n);
+    else snprintf(buf, sizeof(buf), "아직 없다");
+    cv_button(c, 88, 131, 164, 15, co->hold ? tc : C_BTN);
+    cv_text_c(c, &FONT_COND, 88, 164, 133, buf, co->hold ? ink : n ? C_WHITE : C_DIM);
+    reg(88, 131, 164, 15, RG_HOLD, 0);
+    const Region *r = &regs[board_sel < nregs ? board_sel : 0];
+    if (r->kind == RG_HOLD) snprintf(d, sizeof(d), "참으면 읽히지 않는다 · 대신 플레이가 조금 굳는다");
+    else if (r->kind == RG_CTR && co->ctr_pi == r->val / 16 + 1 && co->ctr_h == r->val % 16) snprintf(d, sizeof(d), "대비 중: 맞음 %d · 빗나감 %d", co->ctr_hit, co->ctr_miss);
+    else if (r->kind == RG_CTR) snprintf(d, sizeof(d), "%s · 다르게 오면 뚫린다", HABITS[r->val % 16].counter);
+    else snprintf(d, sizeof(d), "지켜보는 선수의 버릇은 훨씬 빨리 드러난다");
+    if (toast_t <= 0) cv_text(c, &FONT_COND, 6, 151, d, C_WHITE, 246);
+}
+
 static bool sub_ready;
 // ── 교체 탭: 왼쪽 코트 여섯에서 나갈 선수, 오른쪽 벤치에서 들어올 선수, 아래에서 언제 바꿀지
 static const char *const SUB_WHY[SUB_WHY_COUNT] = {"", "이번 세트 교체를 다 썼다", "코트에 없는 선수", "이미 코트에 있다", "이번 세트에 더 못 바꾼다", "짝이 된 선수와만 다시 바꾼다"};
@@ -422,6 +487,7 @@ static void draw_board(Canvas *c) {
     else if (board_tab == TAB_ATTACK) board_attack(c);
     else if (board_tab == TAB_COURSE) board_course(c);
     else if (board_tab == TAB_DEFENSE) board_defense(c);
+    else if (board_tab == TAB_HABIT) board_habit(c);
     else board_sub(c);
     // 십자키 커서
     if (board_sel >= nregs) board_sel = 0;
@@ -520,6 +586,25 @@ static void board_click(int kind, int val) {
         for (int i = 0; i < n; i++) if (co->aim == list[i] + 1) cur = i;
         if (cur + 1 >= n) { co->aim = 0; set_toast("공격 목적타: 없음"); }
         else { co->aim = (uint8_t)(list[cur + 1] + 1); snprintf(buf, sizeof(buf), "공격 목적타: %s", M.teams[o].roster[list[cur + 1]].name); set_toast(buf); }
+        break;
+    }
+    case RG_WATCH:
+        co->watch = co->watch == val + 1 ? 0 : val + 1;
+        if (co->watch) { snprintf(buf, sizeof(buf), "지켜보기: %s", M.teams[o].roster[val].name); set_toast(buf); } else set_toast("지켜보기: 없음");
+        break;
+    case RG_CTR: {
+        const int pi = val / 16, k = val % 16;
+        if (co->ctr_pi == pi + 1 && co->ctr_h == k) { coach_counter(co, -1, 0); set_toast("버릇 대비: 없음"); break; }
+        coach_counter(co, pi, k);
+        snprintf(buf, sizeof(buf), "대비: %s '%s'", M.teams[o].roster[pi].name, HABITS[k].name); set_toast(buf);
+        break;
+    }
+    case RG_HOLD: {      // 누를 때마다 다음 선수, 끝까지 가면 없음
+        int list[6], hb[6], n = hold_list(list, hb), cur = -1;
+        for (int i = 0; i < n; i++) if (co->hold == list[i] + 1) cur = i;
+        if (!n && !co->hold) { set_toast("상대가 읽은 우리 버릇이 아직 없다"); return; }
+        if ((co->hold && cur < 0) || cur + 1 >= n) { co->hold = 0; set_toast("버릇 참기: 없음"); }
+        else { co->hold = list[cur + 1] + 1; snprintf(buf, sizeof(buf), "버릇 참기: %s", M.teams[h].roster[list[cur + 1]].name); set_toast(buf); }
         break;
     }
     case RG_RISK: co->serve_risk = RISK[val]; set_toast("서브 세기 변경"); break;
@@ -623,14 +708,16 @@ static void draw_player_card(Canvas *c) {
         snprintf(buf, sizeof(buf), "%d", v);
         cv_text(c, &FONT_COND, x + 65, y, buf, v >= 80 ? C_GOLD : C_WHITE, 0);
     }
-    // 습관 (상대가 간파했으면 빨강)
+    // 습관: 우리 선수는 모두(상대가 읽었으면 빨강), 상대 선수는 우리가 읽은 것만. 단서가 있으면 물음표
     x = 7;
     int y = 116;
     const Coach *opp = &M.teams[1 - card_team].coach;
     for (int hb = 0; hb < H_COUNT; hb++) {
         if (!(p->habits >> hb & 1)) continue;
-        bool rd = coach_knows(opp, card_pi, hb);
-        snprintf(buf, sizeof(buf), "%s%s", rd ? "간파됨 " : "습관 ", HABITS[hb].name);
+        bool rd = coach_knows(opp, card_pi, hb), mine = card_team == view_me;
+        if (!mine && !rd && !opp->evidence[card_pi][hb]) continue;
+        if (!mine && !rd) snprintf(buf, sizeof(buf), "%s 버릇 ?", HABITS[hb].role);
+        else snprintf(buf, sizeof(buf), "%s%s", !rd ? "버릇 " : mine ? "읽힘 " : "간파 ", HABITS[hb].name);
         int tw = text_w(&FONT_COND, buf) + 8;
         if (x + tw > 250) break;
         cv_rect(c, x, y, tw, 13, rd ? C_RED : C_BTN);
@@ -703,12 +790,13 @@ static void draw_log(Canvas *c) {
     cv_text(c, &FONT_COND, 6, 42, "문자중계", C_DIM, 0);
     // 진행 중인 지시
     int x = 50;
-    static const char *ON[] = {"맡겨라", "빠른배구", "목적타", "넣는서브", "강서브", "습관대비", "집중마크", "수비집중", "멘탈", "속임수", "공격목적타", "길게", "연타금지", "손노리기"};
+    static const char *ON[] = {"맡겨라", "빠른배구", "목적타", "넣는서브", "강서브", "버릇대비", "집중마크", "수비집중", "멘탈", "속임수", "공격목적타", "길게", "연타금지", "손노리기"};
     for (int k = 0; k < O_COUNT; k++) {
         const Order *o = &M.orders[view_me][k];
-        if (!o->active) continue;
+        const bool ctr = k == O_COUNTER && M.teams[view_me].coach.ctr_pi;      // 버릇 대비는 작전판에 있다
+        if (!o->active && !ctr) continue;
         char buf[24];
-        if (o->left >= 90) snprintf(buf, sizeof(buf), "%s", ON[k]);
+        if (ctr || o->left >= 90) snprintf(buf, sizeof(buf), "%s", ON[k]);
         else snprintf(buf, sizeof(buf), "%s %d", ON[k], o->left);
         int tw = text_w(&FONT_COND, buf) + 8;
         if (x + tw > 254) break;
@@ -721,7 +809,7 @@ static void draw_log(Canvas *c) {
     for (int i = 0; i < 7 && i < nlog; i++) {
         int a, b, t;
         const char *raw = logs[nlog - 1 - i], *s = log_split(raw, &a, &b, &t);
-        bool order = raw[0] == ' ' && (strstr(raw, "지시 적중") || strstr(raw, "▶ 지시"));
+        bool order = raw[0] == ' ' && (strstr(raw, " 적중!") || strstr(raw, "▶ 지시"));
         uint8_t tc = t == 0 ? C_T0 : t == 1 ? C_T1 : C_GRAY;
         if (i == 0) {
             cv_rect(c, 0, 56, 256, 21, t >= 0 ? C_T0M + t : C_BTN);

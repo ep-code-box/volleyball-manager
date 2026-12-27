@@ -182,6 +182,11 @@ tactic-check:
 	cc -O2 -I$(NDS) -include string.h tactic_test.c $(NDS)/engine.c $(NDS)/data.c -lm -o /tmp/spike_tactic && /tmp/spike_tactic
 .PHONY: tactic-check
 
+# 버릇 읽기·대비·참기가 승부에 주는 영향
+habit-check:
+	cc -O2 -I$(NDS) -w habit_test.c $(NDS)/engine.c $(NDS)/data.c -lm -o /tmp/spike_habit && /tmp/spike_habit
+.PHONY: habit-check
+
 # 아이폰판 확장 (맥 + Xcode 필요): make -C native ios  →  ../bin/libspike_ios.a (정적 라이브러리)
 ios:
 	@mkdir -p ../bin /tmp/spike_ios_obj
