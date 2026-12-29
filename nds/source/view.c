@@ -97,6 +97,7 @@ typedef struct {
     bool rolled;                 // 구르기 디그는 뒤돌아선 채 끝난다: 다음 동작이 그 방향을 이어받는다
     bool was_flip, flip_known;   // 앞 장면의 좌우: 돌아설 때 거울처럼 뒤집지 않고 몸을 돌린다
     float turn;        // 걷고 뛸 때 화면 안쪽(+)·앞쪽(-)으로 돌아선 각도: 위아래로 움직이면 등이나 얼굴이 보인다
+    V3 gpos; float gth; bool gon, gthon;   // 안전장치(guard_motion·guard_turn)가 기억하는 앞 장면의 자리와 몸 방향
     float back_t;      // 블로킹 착지 뒤 다음 자리로 뛰기까지 남은 시간 (0 이면 없음)
 } PState;
 
@@ -267,12 +268,17 @@ static float an_end(int an) {
 }
 
 Match M;
+#ifdef SPIKE_HOST
+typedef struct { float x, z, th, now; int clip; bool on; } Drawn;      // 검사용: 이번 장면에 실제로 그린 몸 (native/jump_test.c)
+static Drawn view_drawn[2][MAX_ROSTER]; static bool view_drawn_on;
+#endif
 int view_me;
 #define NET_THINK 20.0f   // 온라인에서 지시를 고르는 시간 (초)
 static Rally R;
 static PState ps[2][MAX_ROSTER];
 int dbg_catch, dbg_net_n, dbg_net_low; float dbg_catch_max, dbg_net_min;   // 계측: 접촉 맞추기가 최고 속력을 넘긴 횟수, 가장 빨랐던 속력 (native/contact_test.c)
 static int phase;
+static float feed_u = 1, feed_len; static V3 feed_from; static bool feed_roll;      // 서버에게 돌아오는 공: feed_u 1 = 손에 있다, -1 = 이번 장면에 시작
 static float phase_t, toss_t = -1, tm_, speed = 1, cos_t, sin_t, cam_x;
 static bool cut_on = true, cut_queued;
 static int bi;
@@ -389,6 +395,22 @@ static float camera_fit(float y, float z) {
 }
 
 // 빠른 좌우 이동과 낮은 공을 놓치지 않도록 실제 화면 여백을 확인한다.
+// 카메라의 마지막 문 (2026-12-29 jump-check): 득점 뒤 서브 준비로 넘어갈 때 화면이 한 장 만에 100점, 작전타임 뒤에는 600점 넘게 튀어
+// 선수가 모두 순간이동한 것처럼 보였다. 하이라이트·컷신처럼 일부러 장면을 바꾸는 때가 아니면, 튈 만큼을 짧은 이동으로 풀어 준다
+static bool cam_cut = true;
+static void camera_glide(void) {
+    static V2 last, off; static float gt = 9, len = 1;
+    if (replay_on || phase == PH_CUT || cam_cut) { gt = 9; last = pf; cam_cut = replay_on || phase == PH_CUT; return; }
+    gt += camera_frame_dt;
+    float u = clampf(gt / len, 0, 1), k = 1 - u * u * (3 - 2 * u), z = maxf(zoom, 0.1f);
+    V2 at = v2(pf.x + off.x * k, pf.y + off.y * k);
+    float dx = (last.x - at.x) * z, dy = (last.y - at.y) * z, lim = maxf(20.0f, 1200.0f * camera_frame_dt);
+    if (phase != PH_PLAY && dx * dx + dy * dy > lim * lim) {      // 랠리 중에는 공을 화면에 두는 것이 먼저다 (camera-check)
+        off = v2(last.x - pf.x, last.y - pf.y);
+        len = clampf(sqrtf(off.x * off.x + off.y * off.y) * z / 430.0f, 0.35f, 1.6f); gt = 0; at = last;
+    }
+    pf = last = at;
+}
 static void camera_keep_ball(void) {
     float desired=0, desired_x=0, sx=0, sy=0, floor_y=0;
     // 공을 들고 걷거나 드리블할 때는 몸통을 따라가는 중계 초점을 쓴다.
@@ -432,6 +454,7 @@ static void camera_keep_ball(void) {
     }
     pf.x+=camera_guard_x/maxf(zoom,0.1f);
     pf.y+=camera_guard_y/maxf(zoom,0.1f);
+    camera_glide();
 }
 
 // 실제 화면 동작 기록. 경기 계산은 재실행하지 않고 위치·자세·공만 재생한다.
@@ -495,6 +518,11 @@ void view_cam(float *z, float *px, float *py) {
     *py = pf.y - (SCR_CY + shake_off.y) / zoom + ARENA_OFF;   // 경기 배경은 60픽셀 내려 그린다 (관중석이 캔버스 위로 잘리지 않게)
 }
 static V2 p2(V3 p) { V3 v = proj(p); return v2(v.x, v.y); }
+#define OFF_Z (-6.0f)      // 교체 선수가 드나드는 화면 밖 자리
+static bool __attribute__((unused)) body_seen(V3 p) {
+    V2 a = p2(p), b = p2(v3(p.x, 2.1f, p.z));
+    return a.x > -24 && a.x < 280 && b.y < 196;
+}
 static float depth_of(V3 p) { return to_view(p).z; }
 
 static V3 arc(V3 a, V3 c, float peak, float t) {
@@ -581,7 +609,7 @@ static void prepare_rally(bool teleport) {
                 ps[t][i].run = false;
             } else if (was[i] && !stays[i] && !teleport) {   // 리베로와 바뀌는 선수: 사라지지 않고 사이드라인으로 걸어 나간다
                 ps[t][i].leaving = true;
-                ps[t][i].home = v3(ps[t][i].pos.x, 0, -1.7f);
+                ps[t][i].home = v3(ps[t][i].pos.x, 0, OFF_Z);
                 ps[t][i].run = false;
                 ps[t][i].an = AN_NONE;
             } else if (!stays[i]) { ps[t][i].on = false; ps[t][i].leaving = false; }
@@ -594,8 +622,9 @@ static void prepare_rally(bool teleport) {
                 bool sub_in = false;
                 for (int k = 0; k < nsubs; k++) if (subs[k].team == t && subs[k].in == pi) sub_in = true;
                 if (sub_in && !teleport) st->pos = v3(side(t) == 0 ? -2.2f : 2.2f, 0, -2.6f);   // 교체 구역에서 입장
-                else if (!teleport) st->pos = v3(homes[pi].x, 0, -1.5f);                  // 리베로: 사이드에서
+                else if (!teleport) st->pos = v3(homes[pi].x, 0, OFF_Z);                 // 리베로: 화면 밖에서 걸어 들어온다
                 st->an = AN_NONE; st->leaving = false; st->vx = st->vz = 0;
+                st->gon = st->gthon = false;      // 새로 자리를 잡았다 (guard_reset)
             }
             st->on = true;
             st->home = homes[pi];
@@ -606,7 +635,8 @@ static void prepare_rally(bool teleport) {
     }
     PState *srv = &ps[s][R.server];
     srv->home = R.serve_pos;
-    if (teleport) { srv->pos = R.serve_pos; ball = v3(R.serve_pos.x, 1.1f, R.serve_pos.z); }
+    feed_from = ball; feed_u = teleport ? 1 : -1; if (teleport) cam_cut = true;
+    if (teleport) { srv->pos = R.serve_pos; srv->gon = srv->gthon = false; ball = v3(R.serve_pos.x, 1.1f, R.serve_pos.z); }
     snprintf(point_tag, sizeof(point_tag), "%s", match_point_state(&M));
     point_tag_team = match_point_team(&M);
 }
@@ -1065,6 +1095,7 @@ static void view_begin(void) {
     net_game = net_on(); net_busy = 0; net_late = false; view_tmo[0] = view_tmo[1] = 0;
     if (net_game) { view_me = net_guest(); M.human_mask = 3; }
 #endif
+    cam_cut = true;
     crowd_force = true;   // 앞 화면(타이틀·이야기)이 관중석 자리에 그림을 남겼다: 경기마다 새로 그린다
     crowd_cache();
     float th = CAM_DEG * 3.14159265f / 180.0f;
@@ -1348,7 +1379,7 @@ static void start_beat(int i) {
                 V3 sf = stand_for_f(nb->team, nb->pi, b->to, an, fc, yaw);
                 float qr = quirk_of(&M.teams[nb->team].roster[nb->pi]).run;
                 float ex = sf.x - np->pos.x, ez = sf.z - np->pos.z, ed = sqrtf(ex * ex + ez * ez);
-                float reach = maxf(0.3f, qr * 0.9f * b->dur - qr * qr / (2.0f * ACCEL));   // 서 있다 출발해 가속하는 시간을 뺀 거리. 동료를 비켜 도는 만큼 1할 여유
+                float reach = maxf(0.3f, qr * 0.9f * maxf(0, b->dur - (blocking_anim(np->an) ? (np->jt >= 0 ? JUMP_DUR - np->jt : 0) + maxf(np->back_t, 0) : 0)) - qr * qr / (2.0f * ACCEL));   // 서 있다 출발해 가속하는 시간을 뺀 거리. 동료를 비켜 도는 만큼 1할 여유
                 if (ed > reach) { float k = (ed - reach) / ed; b->to.x -= ex * k; b->to.z -= ez * k; }
             }
             run_to(nb->team, nb->pi, stand_for_f(nb->team, nb->pi, b->to, an, fc, yaw), maxf(b->dur - arrive_lead(an), 0.15f));
@@ -1361,6 +1392,10 @@ static void start_beat(int i) {
             const SprFrame *cf = touch_fr(nb->team, npl, an, fc, yaw, &cdx, NULL);
             if (jump > 0) jump *= jump_curve(0.34f / JUMP_DUR);
             b->to = hand_world(npl, np->to, jump, cf, cdx);
+            if (b->to.y < 2.24f) {      // 네트 아래에서 받는 손이 상대 코트로 넘어가면 그만큼 물러선다 (거기서 네트를 넘기려고 공이 38m 까지 솟았다)
+                float sgn = side(nb->team) == 0 ? -1.0f : 1.0f, over = 0.15f - b->to.x * sgn;
+                if (over > 0) { np->to.x += sgn * over; b->to = hand_world(npl, np->to, jump, cf, cdx); }
+            }
             anim(nb->team, nb->pi, an, b->dur);
             np->facing = fc; np->yaw = yaw;
             np->toucher = true;
@@ -1399,7 +1434,13 @@ static void start_beat(int i) {
             for (int k = 0; k < nw; k++) {
                 int bp_ = who[k];
                 float bz = spot[k];
-                run_to(bt_, bp_, v3(bx + (bx < 0 ? -1.0f : 1.0f) * BLK_BACK * absf((float)(k - lead)), 0, bz), maxf(b->dur - 0.25f, 0.15f));      // 뜨기 전에 도착한다
+                V3 bt3 = v3(bx + (bx < 0 ? -1.0f : 1.0f) * BLK_BACK * absf((float)(k - lead)), 0, bz), bf = ps[bt_][bp_].pos;
+                bool hits = k == lead && (af == BK_BLOCK || af == BK_TOUCH);
+                if (!hits) {      // 뛰어서 못 닿는 자리면 닿는 데까지만 가서 뜬다 (마지막 0.4초에 초속 14m 로 끌려가던 것)
+                    float ex = bt3.x - bf.x, ez = bt3.z - bf.z, ed = sqrtf(ex * ex + ez * ez), can = maxf(0.3f, 7.0f * (b->dur - 0.22f) - 0.8f);
+                    if (ed > can) { bt3.x = bf.x + ex * can / ed; bt3.z = bf.z + ez * can / ed; }
+                }
+                run_to(bt_, bp_, bt3, maxf(b->dur - 0.25f, 0.15f));      // 뜨기 전에 도착한다
                 float late = k == lead ? 0 : 0.04f + 0.03f * absf((float)(k - lead));      // 돕는 사람은 막는 사람을 보고 조금 늦게 뜬다
                 ps[bt_][bp_].jd = maxf(0, b->dur - 0.22f + late);
                 ps[bt_][bp_].jh = blk_jump(bt_, bp_, ps[bt_][bp_].to);
@@ -1889,7 +1930,7 @@ static void __attribute__((noinline)) spread(int t, int pi, float dt) {
         float nl = sqrtf(nx * nx + nz * nz);
         float px = st->pos.x + nx / nl * push;
         if ((side(t) == 0 ? px > -0.4f : px < 0.4f)) nx = -nx * 0.3f;   // 네트를 넘지 않게: 뒤로
-        st->pos.x += nx / nl * push; st->pos.z = clampf(st->pos.z + nz / nl * push, -0.5f, 9.5f);
+        st->pos.x += nx / nl * push; st->pos.z = clampf(st->pos.z + nz / nl * push, minf(st->pos.z, -0.5f), maxf(st->pos.z, 9.5f));
     }
 }
 // 세트가 끝나면 코트가 바뀌어 side() 가 뒤집힌다: 예전엔 모두 네트 앞으로 순간이동해 몸이 포개졌다. 다음 세트까지 그 자리에 선다
@@ -1943,6 +1984,7 @@ HOT static void update_players(float dt) {
                                                    st->an == AN_HIFIVE || st->an == AN_HUDDLE);
             float spd = st->run ? st->spd : clampf(dist / 1.9f, 1.0f, 2.6f);   // 제자리로 돌아갈 땐 걸어서 (남은 거리에 맞춰)
             bool carry_server=phase==PH_SETUP && t==R.serving && pi==R.server && toss_t<0;
+            if (st->leaving) spd = 2.4f;
             if(carry_server)spd=clampf(dist/1.4f,1.65f,2.4f);
             if (stay) spd = 0;
             // 동작 자세(리시브·토스 등)로 있는 동안엔 미끄러지지 않게 속도를 낮춘다 (다이빙·구르기는 제외)
@@ -1954,6 +1996,7 @@ HOT static void update_players(float dt) {
                 float left = -st->at - (blocking_anim(st->an) ? 0.31f : 0);      // 블로커는 뜨는 순간까지
                 if (left < 0.4f && left > -0.05f) {
                     float need = dist / maxf(left, dt);
+                    if (!st->toucher) need = minf(need, MAX_RUN);
                     if (need > want) { want = need; st->cs = maxf(st->cs, need); if (need > st->need_max) st->need_max = need; }
                 }
             }
@@ -1964,7 +2007,9 @@ HOT static void update_players(float dt) {
             if (dist <= step || (dist < 0.03f)) {
                 st->pos = v3(target.x, 0, target.z);
                 st->cs = 0;
-                if (st->leaving && phase != PH_SUB && phase != PH_AFTER) { st->on = false; st->leaving = false; }
+                if (st->leaving && phase != PH_SUB && phase != PH_AFTER) {      // 화면에 보이는 채로 사라지지 않는다
+                    if (st->home.z <= OFF_Z || !body_seen(st->pos)) { st->on = false; st->leaving = false; } else st->home.z = OFF_Z;
+                }
                 // 공을 기다리는 동안(접촉 전 동작)은 자리를 지킨다: 일찍 도착해 0.7초 뒤 run 이 풀리면 목표가 원래 자리(home)로
                 // 바뀌어 공이 오기 전에 걸어 나갔다 (2026-11-26: 토스·리시브 때 공이 손에서 18~52cm 어긋난 원인)
                 if (st->run && !(st->an && st->at < 0)) { st->hold -= dt; if (st->hold <= 0) st->run = false; }
@@ -1974,16 +2019,21 @@ HOT static void update_players(float dt) {
                 else if (phase == PH_PLAY && st->run && !(diving_anim(st->an) && st->at > -0.45f)) dodge_dir(t, pi, dist, step, &ux, &uz);
                 st->pos.x += ux * step; st->pos.z += uz * step;
             }
+            V3 free_at = st->pos;
             if (!(diving_anim(st->an) && st->at > -0.45f && st->at < (st->an == AN_DIVEROLL ? 1.4f : 0.9f))) body_push(t, pi, dt);   // 나는 선수는 밀리지 않는다 (상대가 비킨다)
             // 같은 팀 선수끼리 화면에서 겹치면 밀어낸다. 카메라가 옆에서 보므로 앞뒤(z)로 1.8m 떨어져도 그림은 겹친다:
             // z를 줄인 거리로 재고, 밀 때는 화면 가로(x)로 주로 비켜 선다. 동작 중인 선수는 그대로, 비키는 쪽은 한가한 선수
             if (st->an == AN_NONE && st->jt < 0 && !stay && !rest && !carry_server && !(phase == PH_AFTER && t == after_w))
                 spread(t, pi, dt);
+            {   // 비켜서는 것도 발로 한다: 밀려나는 빠르기는 초속 3m 까지 (받고 나서 한두 장 만에 40cm 를 옆으로 옮겨졌다)
+                float px = st->pos.x - free_at.x, pz = st->pos.z - free_at.z, pd = sqrtf(px * px + pz * pz), lim = 3.0f * dt;
+                if (pd > lim) { st->pos.x = free_at.x + px * lim / pd; st->pos.z = free_at.z + pz * lim / pd; }
+            }
             // 서 있는 선수는 네트에서 0.8m 안으로 들어오지 않는다 (큰 그림의 팔이 네트를 뚫어 보였다). 동작·점프 중은 그대로
             if (st->an == AN_NONE && st->jt < 0 && !rest) {
                 float lim = 0.8f;
-                if (side(t) == 0 && st->pos.x > -lim) st->pos.x = -lim;
-                if (side(t) == 1 && st->pos.x < lim) st->pos.x = lim;
+                float in = side(t) == 0 ? st->pos.x + lim : lim - st->pos.x;      // 네트 쪽으로 들어온 만큼, 한 걸음에 물러선다 (한 장 만에 옮기던 것)
+                if (in > 0) st->pos.x += (side(t) == 0 ? -1 : 1) * minf(in, step + 1.8f * dt);
             }
 #ifdef M3D
             // 몸을 날린 뒤에는 가던 쪽으로 미끄러지다 멈추고, 일어날 때까지 그 자리에 있는다 (누운 채 제자리로 끌려가던 것)
@@ -2066,6 +2116,29 @@ static int serve_pre(const Player *p, float t, int *ua, int *ub) {
 }
 #endif
 
+// 지난 점수에서 굴러간 공은 서버에게 돌아온다 (예전엔 60m 밖의 공이 한 장 만에 손에 붙었다: 2026-12-29 jump-check).
+// 화면 안에 있던 공은 바닥을 굴러오고, 화면 밖에 있던 공은 바로 바깥에서 누가 던져 준다. 불릴 때 ball 은 서버의 손 자리다
+static void feed_ball(float dt) {
+    if (feed_u >= 1) return;
+    V3 hand = ball;
+    if (feed_u < 0) {
+        float dx = feed_from.x - hand.x, dz = feed_from.z - hand.z, d = sqrtf(dx * dx + dz * dz), k = 1;
+        V2 at = p2(feed_from); feed_roll = at.x > -12 && at.x < 268 && at.y > -12 && at.y < 204 && d < 14;
+        if (!feed_roll) for (k = 0.05f; k < 1; k += minf(0.05f, 0.5f / maxf(d, 0.5f))) {      // 보이지 않는 곳 가운데 가장 가까운 데서 온다
+            V2 q = p2(v3(hand.x + dx * k, 1.2f, hand.z + dz * k));
+            if (q.x < -60 || q.x > 316) break;      // 카메라가 움직여도 아직 밖인 자리
+        }
+        if (k >= 1) { k = 1; feed_roll = true; }
+        feed_from = v3(hand.x + dx * k, feed_roll ? feed_from.y : 1.2f, hand.z + dz * k);
+        feed_len = clampf(d * k / 11.0f, 0.45f, 1.3f); feed_u = 0;
+    }
+    feed_u = minf(1, feed_u + dt / feed_len);
+    float u = feed_u;
+    ball = v3(lerpf(feed_from.x, hand.x, u), lerpf(feed_from.y, hand.y, u), lerpf(feed_from.z, hand.z, u));
+    if (feed_roll) { float w = clampf((u - 0.6f) / 0.4f, 0, 1); ball.y = lerpf(minf(feed_from.y, 0.0f) , hand.y, w * w * (3 - 2 * w)); }
+    else ball.y += 4 * u * (1 - u) * 1.3f;
+    ball_ang += 9.0f * dt;
+}
 static void update_setup(float dt) {
     int s = R.serving;
     PState *srv = &ps[s][R.server];
@@ -2081,10 +2154,19 @@ static void update_setup(float dt) {
         int carry_frame=pick_frame(s, R.server, srv, &fl);
         const SprFrame *idf = spr_of(hair_frame(svp, carry_frame));
         float dir = fl ? -1.0f : 1.0f;
-        ball=hand_world(svp,srv->pos,0,idf,dir);
+        ball=hand_world(svp,srv->pos,0,feed_u < 1 ? spr_of(hair_frame(svp, BOUNCE_FR)) : idf,dir);
+#ifdef M3D
+        {   // 공은 몸이 도는 만큼 같이 돈다 (예전엔 공이 좌우로만 붙어 있어 몸을 한 장 만에 뒤집어 맞췄다: 2026-12-29 사용자 "순간이동")
+            float ox = absf(ball.x - srv->pos.x), th = srv->gthon ? srv->gth : fl ? 3.14159f : 0;      // 화면에 그린 몸 방향 그대로
+            ball.x = srv->pos.x + ox * cosf(th); ball.z = srv->pos.z + ox * sinf(th);
+        }
+#endif
+        feed_ball(dt);
         float dist = sqrtf((srv->pos.x - sp.x) * (srv->pos.x - sp.x) + (srv->pos.z - sp.z) * (srv->pos.z - sp.z));
         // 멀리 있어도 시간이 지났다고 서브 위치로 순간이동시키지 않는다.
-        if (phase_t > 0.5f && dist < 0.035f) { toss_t = 0; srv->pos = sp; snd(SND_WHISTLE, 0.45f, 0); if (speed <= 1) vo_serve(&M, &R); }
+        static float settle;      // 다 돌아선 뒤에 공을 튕긴다 (그려지지 않아 방향이 안 바뀌는 때를 위해 0.6초까지만 기다린다)
+        if (phase_t < 0.1f || dist >= 0.035f) settle = 0; else settle += dt;
+        if (phase_t > 0.5f && feed_u >= 1 && dist < 0.035f && (settle > 0.6f || (srv->gthon && cosf(srv->gth) * (side(s) == 0 ? 1 : -1) > 0.99f))) { toss_t = 0; srv->pos = sp; snd(SND_WHISTLE, 0.45f, 0); if (speed <= 1) vo_serve(&M, &R); }
         return;
     }
     // 서브 루틴(공 튕기기) → 토스 → 런업·점프
@@ -2230,7 +2312,7 @@ static V3 flight_sample(V3 a, V3 c, float T, float t, float gm, V3 *velocity) {
         float tn = -logf(1 - un * E) / k;
         if (tn > 0 && tn < T) {
             float wn = (T * un - tn) / k, lin = a.y + hy * un;
-            if (wn > 0.0001f) g = maxf(g, (2.42f - lin) / wn);
+            if (wn > 0.0001f) g = maxf(g, minf((2.42f - lin) / wn, maxf(g, 72.0f / (T * T))));      // 띄우는 높이는 9m 까지만
         }
     }
     if (velocity) {
@@ -2348,7 +2430,29 @@ static void update_play(float dt) {
     }
 }
 
+// 순간이동 막는 마지막 문 (2026-12-29 사용자 "코드로 무결성을 확보할 순 없는가"): 어디서 자리를 어떻게 바꿨든
+// 그려지는 선수는 한 장에 GUARD_V 보다 멀리 가지 못한다. 나머지 거리는 다음 장면들에서 따라간다. 자리를 일부러 새로 잡는 곳(경기·세트 시작, 교체 입장)은
+// 예외로 적어 둔다: guard_reset. 정상이면 한 번도 걸리지 않는 문이고, 걸린 횟수(guard_hits)는 make -C native jump-check 가 본다
+#define GUARD_V 12.0f
+int guard_hits;
+static void guard_reset(PState *st) { st->gon = st->gthon = false; }
+static void guard_motion(float dt) {
+    for (int t = 0; t < 2; t++) for (int i = 0; i < MAX_ROSTER; i++) {
+        PState *st = &ps[t][i];
+        if (!st->on) { guard_reset(st); continue; }
+        if (st->gon) {
+            float dx = st->pos.x - st->gpos.x, dz = st->pos.z - st->gpos.z, d = sqrtf(dx * dx + dz * dz), lim = GUARD_V * dt + 0.04f;
+            if (d > lim) { st->pos.x = st->gpos.x + dx * lim / d; st->pos.z = st->gpos.z + dz * lim / d; guard_hits++; }
+        }
+        st->gpos = st->pos; st->gon = true;
+    }
+}
+static void update_frame(float rdt);
 void view_update(float rdt) {
+    update_frame(rdt);
+    if (!replay_on) guard_motion(rdt * maxi(speed, 1));
+}
+static void update_frame(float rdt) {
     camera_frame_dt=clampf(rdt,0.001f,0.05f);
 #ifdef SPIKE_NET
     if (replay_on && net_skipped(&M) && R.winner != view_me) { view_skips[2]++; replay_stop(); return; }
@@ -2952,9 +3056,10 @@ static int pick_frame(int t, int pi, PState *st, bool *flip) {
     *flip = side(t) == 1;    // 기본: 네트를 본다 (팀0 오른쪽, 팀1 왼쪽)
     float sp = sqrtf(st->vx * st->vx + st->vz * st->vz);
     float motion_speed=maxf(sp,st->cs);
-    if(phase==PH_SETUP && t==R.serving && pi==R.server && toss_t<0) {
+    if(phase==PH_SETUP && t==R.serving && pi==R.server && toss_t<0 && feed_u>=1) {
         // 공을 든 양팔은 고정하고 전용 보행 주기만 진행한다. 공도 이 프레임의 받침점에 붙인다.
         if((side(t)==0?-st->vx:st->vx)>0.1f) *flip=!*flip;
+        st->gait_moving = sp >= 0.22f;
 #ifdef M3D
         return sp<0.22f ? M3_HOLD : m3_loop(M3_CARRY, st->dist/M3_WALK_M);
 #endif
@@ -3243,7 +3348,7 @@ static void draw_player(int t, int pi) {
             if (st->an && st->yaw != 0 && c == M3_OF[st->an]) want = st->yaw;
             if (c == M3_DIGROLL) st->rolled = st->at > 0.6f;
             else if (st->rolled) { st->rolled = false; st->turn += st->turn > 0 ? -3.14159f : 3.14159f; }
-            if (st->flip_known && st->was_flip != flip && !(st->toucher && st->an && absf(st->at) < 0.15f) && c != M3_CARRY && c != M3_BOUNCE) {
+            if (st->flip_known && st->was_flip != flip && !(st->toucher && st->an && st->at > -0.05f && st->at < 0.15f)) {
                 // 좌우가 바뀌어도 몸이 보던 쪽은 그대로 두고 거기서부터 돌아선다 (한 장 만에 거울처럼 뒤집히던 것)
                 float k = 3.14159f - st->turn;
                 if (k > 3.14159f) k -= 6.28319f;
@@ -3253,7 +3358,27 @@ static void draw_player(int t, int pi) {
             st->was_flip = flip; st->flip_known = true;
             float ease = st->an && st->at > -0.35f ? 0.30f : 0.16f;
             if (st->toucher && st->an && st->at > -0.2f && st->at < 0.05f) ease = clampf(0.03f / maxf(-st->at, 0.001f), ease, 1);   // 닿는 순간에는 다 돌아 있다
-            st->turn += (want - st->turn) * ease;
+            {   // 한 장에 도는 양을 막는다: 뒤로 돌아서는 데 0.2초쯤 (닿는 순간에 맞춰 트는 선수는 빼고)
+#ifdef SPIKE_HOST
+                const float cap = 0.26f;
+#else
+                const float cap = 0.50f;      // DS 는 초당 30장 안팎
+#endif
+                float dq = (want - st->turn) * ease;
+                if (!(st->toucher && st->an && st->at > -0.2f && st->at < 0.05f)) dq = clampf(dq, -cap, cap);
+                st->turn += dq;
+                // 마지막 문: 화면에 보이는 몸 방향(좌우 뒤집기까지 합친 것)은 한 장에 GUARD_TURN 넘게 돌지 않는다. 구르기는 뒤돌아 끝나므로 이어받는 장면만 뺀다
+                float th = flip ? 3.14159f - st->turn : st->turn, dth = th - st->gth;
+                while (dth > 3.14159f) dth -= 6.28319f;
+                while (dth < -3.14159f) dth += 6.28319f;
+                if (st->gthon && c != M3_DIGROLL && absf(dth) > cap * 2.2f) { th = st->gth + (dth > 0 ? cap : -cap) * 2.2f; st->turn = flip ? 3.14159f - th : th; }
+                while (st->turn > 3.14159f) st->turn -= 6.28319f;
+                while (st->turn < -3.14159f) st->turn += 6.28319f;
+                st->gth = th; st->gthon = c != M3_DIGROLL;
+#ifdef SPIKE_HOST
+                if (view_drawn_on) view_drawn[t][pi] = (Drawn){st->pos.x, st->pos.z, th, now - 10, c, true};
+#endif
+            }
         }
         int mc = c >= M3_LUNGE ? c - M3_LUNGE + M3_MOVES : c;      // motion.bin 에는 위아래로 돌아선 동작이 없어 번호가 다르다
         Look lk = looks[t][pi];

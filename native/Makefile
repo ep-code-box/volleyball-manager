@@ -52,6 +52,12 @@ contact:
 .PHONY: contact
 
 # 막는 손이 때리는 손보다 조금 낮고 네트 위인지, 공이 화면 위로 안 나가는지: make -C native height
+# 화면에 그려진 몸과 공이 한 장 사이에 순간이동하지 않는가: 여덟 번 나눠 돌린다
+jump-check:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -arch arm64 -o /tmp/spike_jump $(filter-out gdext.c $(NDS)/view.c,$(SRC)) jump_test.c -lm
+	@printf '%s\n' 17 27 37 47 57 67 77 87 | xargs -P 4 -I{} /tmp/spike_jump {}
+.PHONY: jump-check
+
 height:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -arch arm64 -o /tmp/spike_height $(filter-out gdext.c $(NDS)/view.c,$(SRC)) height_test.c -lm && /tmp/spike_height
 .PHONY: height

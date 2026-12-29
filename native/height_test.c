@@ -1,5 +1,5 @@
 // 검사: 막는 손·때리는 손·네트의 높이 관계 (m, 네트 2.24)
-//   make -C native height   (docs/PLAN_v0.6.5.md 높이 정리)
+//   make -C native height   (docs/PLAN_v0.6.6.md 높이 정리)
 #include <stdio.h>
 #include <stdlib.h>
 #include "host.h"

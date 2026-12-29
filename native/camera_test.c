@@ -38,6 +38,7 @@ int main(void) {
     phase=PH_SETUP;R.serving=0;R.server=0;ps[0][0].an=AN_NONE;
     for(int routine=0;routine<2;routine++) {
         toss_t=routine?0.2f:-1;zoom=2.8f;focus=v3(-7,1,1);cam_x=-3;
+        cam_cut=true;      // 화면을 새로 놓는다 (camera_glide 가 이어 붙이지 않게)
         V3 f=proj_base(focus);V2 expected=v2(0,0);
         for(int i=0;i<20;i++) {
             pf=v2(f.x,f.y);camera_guard_x=14;camera_guard_y=-9;
