@@ -1215,6 +1215,15 @@ static void block_back(int t, int pi) {
     run_to(t, pi, to, 1.1f);
 }
 
+// from 에서 to 로 뛰는 길이 토스한 세터의 몸을 지나면, 자기가 있던 쪽으로 비켜 뜰 자리(z)를 돌려준다 (규격 N2)
+#define SETTER_GAP 0.95f
+static float clear_of(V3 from, V3 to, V3 s) {
+    float ux = to.x - from.x, uz = to.z - from.z, l2 = maxf(ux * ux + uz * uz, 0.01f);
+    float k = clampf(((s.x - from.x) * ux + (s.z - from.z) * uz) / l2, 0, 1);
+    float x = from.x + ux * k - s.x, z = from.z + uz * k - s.z;
+    if (x * x + z * z >= SETTER_GAP * SETTER_GAP) return to.z;
+    return clampf(s.z + (from.z < s.z ? -SETTER_GAP : SETTER_GAP), 0.6f, 8.4f);
+}
 // 동시 도움닫기: 토스가 올라가면 실제로 때리지 않는 전위 공격수도 자기 공격 자리로 뛰어든다. 미들은 빠른 토스 때
 // 속공처럼 먼저 뜬다 (상대 블로커를 묶는 미끼). 중계 영상에서는 매번 셋 이상이 함께 뛴다 (VOLLEYBALL_RESEARCH 6-3)
 static void decoys(const Beat *b, const Beat *nb) {
@@ -1232,6 +1241,7 @@ static void decoys(const Beat *b, const Beat *nb) {
         float go = mid ? tl * 0.6f : tl - 0.1f;
         if (go < 0.35f) continue;
         V3 to = match_world(t, hit.x, hit.y, 0);
+        to.z = clear_of(st->pos, to, ps[t][b->pi].pos);
         float d = sqrtf((to.x - st->pos.x) * (to.x - st->pos.x) + (to.z - st->pos.z) * (to.z - st->pos.z));
         if (mid && b->decoy != pi) go = tl;                               // 미끼가 아니면 뒤따라 들어가기만 한다
         if (d > quirk_of(&M.teams[t].roster[pi]).run * go) continue;      // 못 닿는 자리면 뛰지 않는다 (자리를 잃은 선수)
@@ -1375,12 +1385,19 @@ static void start_beat(int i) {
 #endif
             // 최고 속력으로도 접촉 시각까지 못 닿는 자리면 공이 가는 자리(타점·디그 지점)를 선수 쪽으로 당긴다
             // (세터는 공격수가 닿는 곳으로 올린다. 2026-11-26: 접촉 3%에서 마지막 순간 10~17m/s 로 미끄러졌다)
-            if (nb->kind == BK_ATTACK || nb->kind == BK_DIG || nb->kind == BK_PASS || nb->kind == BK_SET) {
+            for (int again = 0; again < 2 && (nb->kind == BK_ATTACK || nb->kind == BK_DIG || nb->kind == BK_PASS || nb->kind == BK_SET); again++) {
                 V3 sf = stand_for_f(nb->team, nb->pi, b->to, an, fc, yaw);
                 float qr = quirk_of(&M.teams[nb->team].roster[nb->pi]).run;
                 float ex = sf.x - np->pos.x, ez = sf.z - np->pos.z, ed = sqrtf(ex * ex + ez * ez);
                 float reach = maxf(0.3f, qr * 0.9f * maxf(0, b->dur - (blocking_anim(np->an) ? (np->jt >= 0 ? JUMP_DUR - np->jt : 0) + maxf(np->back_t, 0) : 0)) - qr * qr / (2.0f * ACCEL));   // 서 있다 출발해 가속하는 시간을 뺀 거리. 동료를 비켜 도는 만큼 1할 여유
                 if (ed > reach) { float k = (ed - reach) / ed; b->to.x -= ex * k; b->to.z -= ez * k; }
+                // 당기고 나니 몸을 날릴 거리가 아니면 옆으로 뻗어 받고, 그 자세로 닿는 자리를 다시 잰다 (rules-check M1)
+                if (!diving_anim(an) || dive_fits(np->pos, stand_for_f(nb->team, nb->pi, b->to, an, fc, yaw), b->dur)) break;
+#ifdef M3D
+                an = AN_DIGSIDE;
+#else
+                break;
+#endif
             }
             run_to(nb->team, nb->pi, stand_for_f(nb->team, nb->pi, b->to, an, fc, yaw), maxf(b->dur - arrive_lead(an), 0.15f));
             const Player *npl = &M.teams[nb->team].roster[nb->pi];
@@ -1840,18 +1857,18 @@ void view_skip_set(void) {
 // 걷는 사람: 앞길 1.9m 안에 사람이 있으면 빈 쪽으로 비스듬히 돌아간다. 정면이면 둘 다 자기 오른쪽으로 비켜 엇갈린다
 #define AVOID_LOOK 1.9f
 #define AVOID_R 0.80f
-static void __attribute__((noinline)) avoid_dir(int t, int pi, float dist, float *ux, float *uz) {
+static void __attribute__((noinline)) avoid_dir(int t, int pi, float dist, float look, float *ux, float *uz) {      // look: 몇 m 앞까지 보나
     const PState *st = &ps[t][pi]; float side_sum = 0, bx = 0, bz = 0;
     for (int o = 0; o < MAX_ROSTER; o++) {
         const PState *ot = &ps[t][o];
         if (o == pi || !ot->on) continue;
         float rx = ot->pos.x + ot->vx * 0.30f - st->pos.x, rz = ot->pos.z + ot->vz * 0.30f - st->pos.z;
-        if (rx > 2.2f || rx < -2.2f || rz > 2.2f || rz < -2.2f) continue;
+        if (rx > look + 0.3f || rx < -look - 0.3f || rz > look + 0.3f || rz < -look - 0.3f) continue;
         float qx = st->pos.x - ot->pos.x, qz = st->pos.z - ot->pos.z, q2 = qx * qx + qz * qz;
         if (q2 < 0.65f * 0.65f && q2 > 0.0001f) { float q = sqrtf(q2), k = (0.65f - q) / 0.65f * 2.2f / q; bx += qx * k; bz += qz * k; }      // 어깨가 닿을 만큼 가까우면 벌어진다
         float f = rx * *ux + rz * *uz, l = rz * *ux - rx * *uz;      // 앞으로 얼마, 옆으로 얼마
-        if (f < -0.15f || f > AVOID_LOOK || f > dist + 0.5f || l > AVOID_R || l < -AVOID_R) continue;
-        float w = (1 - maxf(f, 0) / AVOID_LOOK) * (1 - absf(l) / AVOID_R * 0.7f);
+        if (f < -0.15f || f > look || f > dist + 0.5f || l > AVOID_R || l < -AVOID_R) continue;
+        float w = (1 - maxf(f, 0) / look) * (1 - absf(l) / AVOID_R * 0.7f);
         side_sum += (l > 0.10f ? -1.0f : l < -0.10f ? 1.0f : -1.0f) * w;
     }
     if (side_sum == 0 && bx == 0 && bz == 0) return;
@@ -1864,9 +1881,23 @@ static void __attribute__((noinline)) dodge_dir(int t, int pi, float dist, float
 #ifndef NO_AVOID
     const PState *st = &ps[t][pi];
     if (dist <= 0.6f || st->jt >= 0 || (st->an != AN_NONE && st->at >= -0.3f)) return;
+    if (st->toucher && st->at < 0 && dist > -st->at * MAX_RUN * 0.9f) return;      // 공을 만질 사람이 시간이 빠듯하면 곧장: 돌아가느라 맴돌다 마지막에 끌려갔다
     float ux0 = *ux, in = side(t) == 0 ? 1.0f : -1.0f;      // in: 네트 쪽
-    avoid_dir(t, pi, dist, ux, uz);
-    if (absf(st->pos.x) < 1.4f && (*ux - ux0) * in > 0.05f) *ux = ux0 - (*ux - ux0);      // 네트 앞에서는 동료의 뒤로 돌아간다
+    float look = maxf(AVOID_LOOK, st->cs * 0.6f);      // 0.6초 앞까지 본다: 마주 뛰면 두 배로 빨리 가까워진다
+    // 마주 뛰어오는 동료: 네트에서 먼 쪽(비슷하면 번호가 작은 쪽)이 크게 돌고, 가까운 쪽은 제 길로 간다.
+    // 정하지 않으면 가운데 선 선수를 둘 다 뒤로 돌다가 서로 부딪친다 (서브 뒤 전위가 자리를 맞바꿀 때)
+    int meet = 0;
+    for (int o = 0; o < MAX_ROSTER; o++) {
+        const PState *ot = &ps[t][o];
+        if (o == pi || !ot->on || ot->vx * *ux + ot->vz * *uz > -1.5f) continue;
+        float rx = ot->pos.x - st->pos.x, rz = ot->pos.z - st->pos.z, f = rx * *ux + rz * *uz, l = rz * *ux - rx * *uz;
+        if (f < 0 || f > look * 1.6f || absf(l) > 0.95f) continue;
+        float deep = absf(st->pos.x) - absf(ot->pos.x);
+        meet = deep > 0.25f || (deep > -0.25f && pi < o) ? 1 : -1;
+    }
+    avoid_dir(t, pi, dist, look, ux, uz);
+    if (meet > 0) { *ux -= in * 0.55f; float k = 1 / sqrtf(maxf(*ux * *ux + *uz * *uz, 0.01f)); *ux *= k; *uz *= k; }
+    else if (absf(st->pos.x) < 1.4f && (*ux - ux0) * in > 0.05f && !meet) *ux = ux0 - (*ux - ux0);      // 네트 앞에서는 동료의 뒤로 돌아간다
     if ((st->pos.x + *ux * step) * in > -0.6f && *ux * in > 0) *ux = 0;                  // 돌아가다 네트에 들어가지 않게
 #endif
 }
@@ -2015,7 +2046,7 @@ HOT static void update_players(float dt) {
                 if (st->run && !(st->an && st->at < 0)) { st->hold -= dt; if (st->hold <= 0) st->run = false; }
             } else {
                 float ux = dx / dist, uz = dz / dist;
-                if (walk_in && dist > 0.25f) avoid_dir(t, pi, dist, &ux, &uz);
+                if (walk_in && dist > 0.25f) avoid_dir(t, pi, dist, AVOID_LOOK, &ux, &uz);
                 else if (phase == PH_PLAY && st->run && !(diving_anim(st->an) && st->at > -0.45f)) dodge_dir(t, pi, dist, step, &ux, &uz);
                 st->pos.x += ux * step; st->pos.z += uz * step;
             }

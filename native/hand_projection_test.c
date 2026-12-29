@@ -26,11 +26,13 @@ int main(void) {
         PState walk={.pos={-4,0,3},.vx=1,.vz=0.8f,.dist=1.08f*phase_sample[k],.jt=-1};
         assert(pick_frame(0,0,&walk,&flip)==walks[k]);
     }
+    // 규칙 G2: 2m 안쪽으로 물러날 때만 네트를 본 채 뒷걸음, 더 멀면 돌아서 간다 (docs/ENGINE_SPEC.md)
     // 뒷걸음도 새 8장을 역순으로 쓰고 예전 4장 대체 이름으로 돌아가지 않는다.
     R.beats[0].team=1;
     for(int k=0;k<8;k++) {
-        PState back={.pos={-4,0,3},.vx=-1,.dist=1.08f*(1-phase_sample[7-k]),.jt=-1};
+        PState back={.pos={-4,0,3},.home={-5,0,3},.vx=-1,.dist=1.08f*(1-phase_sample[7-k]),.jt=-1};
         assert(pick_frame(0,0,&back,&flip)==walks[7-k] && !flip);
+        PState far=back; far.home.x=-7; far.gait_moving=far.gait_back=false; pick_frame(0,0,&far,&flip); assert(flip);
     }
     R.beats[0].team=0;
     PState wait={.pos={-4,0,3},.jt=-1};
@@ -38,7 +40,7 @@ int main(void) {
     R.beats[0].team=1;
     assert(pick_frame(0,0,&wait,&flip)==FR_DIG0);
     wait.pos.x=-0.9f;assert(pick_frame(0,0,&wait,&flip)==FR_BLOCKREADY);
-    wait.pos.x=-4;wait.an=AN_PASS;wait.at=-0.7f;
+    wait.pos.x=-4;wait.home=wait.pos;wait.an=AN_PASS;wait.at=-0.7f;      // 규칙 M4: 다 와 있을 때만 받는 자세를 미리 잡는다
     assert(pick_frame(0,0,&wait,&flip)==FR_DIG0);
     wait.at=-0.18f;assert(pick_frame(0,0,&wait,&flip)==FR_DIG_MID1);
     wait.at=0;assert(pick_frame(0,0,&wait,&flip)==FR_DIG1);
@@ -80,7 +82,9 @@ int main(void) {
         assert(high.x-low.x<0.12f && high.y-low.y<0.12f);
     }
     update_setup(1.0f/60);assert(toss_t<0 && ps[0][0].pos.x==-6);
-    ps[0][0].pos=R.serve_pos;update_setup(1.0f/60);assert(toss_t==0);
+    // 규칙 P3: 자리에 서면 네트 쪽으로 돌아설 틈(길어야 0.6초)을 두고 튕기기 시작한다
+    ps[0][0].pos=R.serve_pos;int turnf=0;while(toss_t<0 && turnf<45){update_setup(1.0f/60);turnf++;}
+    assert(toss_t==0 && turnf>1 && ps[0][0].pos.x==R.serve_pos.x);
     printf("실제 화면 손·공 투영 %d조건 검증, 최대 오차 %.5f픽셀\n",n,worst);
     return 0;
 }

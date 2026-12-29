@@ -21,6 +21,11 @@ $(OUT): $(SRC) $(wildcard $(NDS)/*.h) shim/nds.h host.h
 clean:
 	rm -f $(OUT)
 
+# 모든 검사를 한 번에, 지난 기준과 달라진 수치까지: make -C native check   (의도한 변화면 ACCEPT=1 로 기준을 새로 적는다)
+check:
+	@python3 -u check.py
+.PHONY: check
+
 # 밸런스 점검 (같은 C 엔진으로 300경기): make -C native sim
 sim:
 	cc -O2 -I$(NDS) ../nds/tools/host_test.c $(NDS)/engine.c $(NDS)/data.c -lm -o /tmp/spike_sim && /tmp/spike_sim
@@ -51,13 +56,19 @@ contact:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w $(X) -arch arm64 -o /tmp/spike_contact $(filter-out gdext.c,$(SRC)) contact_test.c -lm && /tmp/spike_contact
 .PHONY: contact
 
-# 막는 손이 때리는 손보다 조금 낮고 네트 위인지, 공이 화면 위로 안 나가는지: make -C native height
 # 화면에 그려진 몸과 공이 한 장 사이에 순간이동하지 않는가: 여덟 번 나눠 돌린다
 jump-check:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -arch arm64 -o /tmp/spike_jump $(filter-out gdext.c $(NDS)/view.c,$(SRC)) jump_test.c -lm
 	@printf '%s\n' 17 27 37 47 57 67 77 87 | xargs -P 4 -I{} /tmp/spike_jump {}
 .PHONY: jump-check
 
+# 랠리 규칙 (docs/ENGINE_SPEC.md): 몸을 날리는 기준, 받은 자세로 안 미끄러짐, 제 코트, 여섯 명, 공 높이
+rules-check:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -arch arm64 -o /tmp/spike_rules $(filter-out gdext.c $(NDS)/view.c,$(SRC)) rules_test.c -lm
+	@printf '%s\n' 17 27 37 47 | xargs -P 4 -I{} /tmp/spike_rules {}
+.PHONY: rules-check
+
+# 막는 손이 때리는 손보다 조금 낮고 네트 위인지, 공이 화면 위로 안 나가는지: make -C native height
 height:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -arch arm64 -o /tmp/spike_height $(filter-out gdext.c $(NDS)/view.c,$(SRC)) height_test.c -lm && /tmp/spike_height
 .PHONY: height
@@ -70,7 +81,7 @@ PASS_O := $(patsubst %.c,/tmp/spike_pass_o/%.o,$(notdir $(filter-out gdext.c $(N
 vpath %.c $(NDS)
 pass: $(PASS_O)
 	@cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -arch arm64 -o /tmp/spike_pass $(PASS_O) pass_test.c -lm
-	@for s in 777 5 42 9; do /tmp/spike_pass 30000 $$s & done; wait
+	@printf '%s\n' 777 5 42 9 | xargs -P 4 -I{} /tmp/spike_pass 30000 {}
 .PHONY: pass
 
 # 시뮬레이션 통계 (엔진만, 화면 없음): make -C native stats [N=300]
@@ -185,7 +196,8 @@ story-run-check:
 
 # 랠리 전 제자리로 걸을 때 서로 겹치지 않는지
 walk-check:
-	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w $(X) -o /tmp/spike_walk $(filter-out gdext.c $(NDS)/view.c,$(SRC)) walk_test.c -lm && /tmp/spike_walk
+	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w $(X) -o /tmp/spike_walk $(filter-out gdext.c $(NDS)/view.c,$(SRC)) walk_test.c -lm
+	@printf '%s\n' 777 5 42 | xargs -P 3 -I{} /tmp/spike_walk {}
 .PHONY: walk-check
 
 # 공격 코스 지시(작전판 코스 탭)의 효과와 균형

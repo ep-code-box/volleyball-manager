@@ -38,7 +38,7 @@ int main(int argc, char **argv) {
         if (f > 200 && phase == PH_END && f % 120 == 0) d = 8;
         memset(view_drawn, 0, sizeof view_drawn);
         int set0 = M.set_no; host_frame(d, d, -1, -1, 0);
-        bool cut = f < 300 || replay_on || rp0 || phase == PH_CUT || ph0 == PH_CUT || M.set_no != set0 || phase == PH_END;
+        bool cut = f < 300 || replay_on || rp0 || phase == PH_CUT || ph0 == PH_CUT || M.set_no != set0 || phase == PH_END || (ph0 == PH_SETBREAK && phase != ph0);      // 마지막: 5세트 코트 교대
         for (int t = 0; t < 2; t++) for (int i = 0; i < MAX_ROSTER; i++) {
             Drawn *n = &view_drawn[t][i]; bool on = n->on && !cut && body_seen(v3(n->x, 0, n->z));
             float x = n->x + hip(n->clip, n->now) * cosf(n->th), z = n->z + hip(n->clip, n->now) * sinf(n->th);

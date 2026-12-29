@@ -41,5 +41,7 @@ int main(int argc, char **argv) {
     }
     printf("[씨앗 %d] 블로킹 %d번 중 겹쳐 뜬 것 %d, 늦은 것 %d | 랠리 겹침: 블로커끼리 %d, 블로커와 동료 %d, 동료끼리 %d, 상대와 %d |", seed, blocks, over, late, kind[0], kind[1], kind[2], kind[3]);
     for (int k = 0; k < 16; k++) if (tot[k]) printf(" 국면%d: %d번(깊게 %d프레임)/%d프레임", k, nn[k], dd_[k], tot[k]);
-    puts(""); return 0;
+    puts("");
+    // 규칙 N2: 블로커는 겹치지 않고, 동료끼리는 한 경기에 여섯 번까지 (어깨가 스치는 정도. v0.6.5 에서 20번 안팎으로 는 것을 놓쳤다)
+    return over || late || kind[0] || kind[1] || kind[3] || kind[2] > 6;
 }

@@ -2,10 +2,11 @@
 #include "../nds/source/view.c"
 #include <stdio.h>
 #include "host.h"
-int main(void) {
-    host_init(1, 777);
+#include <stdlib.h>
+int main(int argc, char **argv) {
+    host_init(1, argc > 1 ? atoi(argv[1]) : 777);
     int serves = 0, sv = 0, pairs = 0, walkf = 0; float tsum = 0, tmax = 0, dmin = 9; bool was = false; int hit_serves = 0; bool hit = false;
-    for (int f = 0; f < 120000; f++) {
+    for (int f = 0; f < 40000; f++) {
         unsigned d = 0; if (f == 10) d = 128; if (f == 20) d = 1; if (f > 200 && phase == PH_END && f % 120 == 0) d = 8; if (f == 120) d = 8; if (phase == PH_DECIDE && f % 30 == 0) d = 1;
         host_frame(d, d, -1, -1, 0);
         bool go = phase == PH_SETUP && toss_t < 0;
@@ -23,5 +24,5 @@ int main(void) {
         was = go;
     }
     printf("서브 %d번, 걸어 들어가는 화면 %d장\n서버가 동료와 45cm 안으로 겹친 화면 %d장 (서브 %d번에서), 전체 겹침 %d장, 서버가 가장 가까웠던 거리 %.2fm\n서브 자리까지 평균 %.1f초, 가장 길게 %.1f초\n", serves, walkf, sv, hit_serves, pairs, dmin, tsum / serves, tmax);
-    return tmax > 12 || serves < 20;
+    return tmax > 12 || serves < 15 || sv || pairs > 10;      // 규칙 N6: 서버는 0, 전체는 모였다 흩어지는 순간의 몇 장까지
 }

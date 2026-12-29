@@ -25,5 +25,6 @@ int main(int argc, char **argv) {
     printf("접촉 맞추느라 최고 속력(8.5m/s)을 넘긴 접촉 %d번, 가장 빨랐던 속력 %.1fm/s\n", dbg_catch, dbg_catch_max);
     { extern int dbg_roll_n, dbg_roll_cut; printf("구르기 디그 %d번, 일어서기 전에 끊긴 것 %d번\n", dbg_roll_n, dbg_roll_cut); }
     printf("네트 넘기 %d번, 네트(2.24m)+공 높이보다 낮게 넘은 것 %d번, 가장 낮게 넘은 높이 %.2fm\n", dbg_net_n, dbg_net_low, dbg_net_min);
+    { extern int dbg_roll_cut; if (n < 30 || mx > 0.05f || bad || dbg_net_low || dbg_roll_cut) { puts("어김: B1(손과 공 5cm)·B4(네트 위로)·M5(구르기 끊김) 가운데 하나"); return 1; } }
     return 0;
 }
