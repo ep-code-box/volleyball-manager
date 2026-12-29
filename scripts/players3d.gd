@@ -155,6 +155,7 @@ class Body:
 	var look := ""           # 지금 입힌 색
 	var clip := -1
 	var blend := 1.0
+	var blend_len := BLEND
 	var clip_t := 0.0
 	var from_rot := []
 	var from_pos := Vector3.ZERO
@@ -562,10 +563,12 @@ func update_actors(core, dt: float) -> void:
 					if bone_ids[k] == hips:
 						b.from_rot[k] = Quaternion(Vector3.UP, PI) * (b.from_rot[k] as Quaternion)
 				b.from_pos = Vector3(-b.from_pos.x, b.from_pos.y, -b.from_pos.z)
+			var rise := an.position_track_interpolate(0, t).y - b.from_pos.y   # 낮은 자세에서 일어서 걷거나 뛸 때는 높이 차이만큼 천천히 잇는다
+			b.blend_len = BLEND + clampf(rise - 0.1, 0.0, 0.3) * 0.5
 			b.clip = c
 		b.seen = tick
 		b.clip_t = a[o + 2]
-		b.blend = minf(1.0, b.blend + dt / BLEND)
+		b.blend = minf(1.0, b.blend + dt / b.blend_len)
 		var w := smoothstep(0.0, 1.0, b.blend)
 		b.pos = an.position_track_interpolate(0, t)
 		if w < 1.0:

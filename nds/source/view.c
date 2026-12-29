@@ -78,6 +78,7 @@ typedef struct {
     bool leaving;      // 교체돼 나가는 중 (교체 장면 동안만 그린다)
     float hair_a, hair_w;   // 포니테일 흔들림 (스프링)
     uint8_t facing;    // 공을 다룰 때 보는 방향 0~7: 0 E(네트 쪽) 1 NE 2 N(등) 3 NW 4 W 5 SW 6 S(카메라) 7 SE (docs/POSE_CATALOG.md 1절)
+    bool gait_back;    // 이번 걸음은 네트를 본 채 뒷걸음 (출발할 때 정하고 멈출 때까지 바꾸지 않는다)
     bool gait_moving;  // 느린 걸음의 시작·정지 경계에서 서기 자세가 끼어들지 않게 유지
     uint8_t gait_kind; // 0 걷기, 1 조깅, 2 달리기. 속도 경계에서 그림이 반복 교체되지 않게 유지
     uint8_t gait_vert; // DS 그림: 0 옆모습, 1 등(화면 위로), 2 얼굴(화면 아래로). 대각선에서 그림이 깜빡 바뀌지 않게 유지
@@ -785,7 +786,7 @@ static uint8_t facing_to(int team, V3 from, V3 to) {
 #ifdef M3D
 #define RCV_EARLY 0.16f
 #define LUNGE_PRE 0.30f      // 한 팔 뻗어 받기: 발을 내딛는 때부터 손 짚고 일어서는 때까지는 이동 동작으로 바꾸지 않는다
-#define LUNGE_POST 0.50f
+#define LUNGE_POST 0.70f
 #else
 #define RCV_EARLY 0.035f
 #define LUNGE_PRE 0.035f
@@ -794,6 +795,7 @@ static uint8_t facing_to(int team, V3 from, V3 to) {
 static bool blocking_anim(int an) { return an == AN_BLOCK || an == AN_SOFTBLOCK || an == AN_HELPBLOCK; }
 static bool diving_anim(int an) { return an==AN_DIVE || an==AN_DIVEROLL || an==AN_PANCAKE; }
 static bool receiving_anim(int an);
+static float up_at(int an);
 static uint8_t dive_facing(int team,V3 from,V3 to) {
     // 현재 원화는 옆모습이다. 입사점 대신 이동 목적지의 좌우를 따라 반전한다.
     return (to.x-from.x)*(side(team)==0?1.0f:-1.0f)<0 ? 4:0;
@@ -832,6 +834,12 @@ static float free_after(const Beat *nb) {
     return 9;
 }
 #define ROLL_UP 1.46f      // 구르기에서 발을 딛고 일어서기 시작하는 때
+// 몸을 날리는 것(구르기·다이빙·팬케이크)은 실제로 멀리 빠르게 옮겨 갈 때만. 엔진은 지키던 자리에서 공까지만 재므로, 이미 공 가까이 온 선수도
+// 날린다고 적는다. 그때는 한 발 내디뎌 받는다 (2026-12-29 사용자 "그냥 디그인데 롤링한 것처럼", "엔진이 롤링 디그랑 헷갈려 하는 느낌")
+static bool dive_fits(V3 from, V3 to, float dur) {
+    float dx = to.x - from.x, dz = to.z - from.z, d = sqrtf(dx * dx + dz * dz);
+    return d >= 1.2f && d >= 2.2f * dur;
+}
 static int action_for(const Beat *cur, const Beat *nb, const PState *st) {
     float dx = cur->to.x - st->pos.x, dz = cur->to.z - st->pos.z, d = sqrtf(dx * dx + dz * dz);
 #ifdef M3D
@@ -1322,6 +1330,7 @@ static void start_beat(int i) {
 #ifdef M3D
             if (diving_anim(an) || an == AN_DIGSIDE) {
                 fc = dive_dir(0, nb->team, np->pos, b->to); yaw = aim_yaw(np->pos, b->to, 1.4f);
+                if (diving_anim(an) && !dive_fits(np->pos, stand_for_f(nb->team, nb->pi, b->to, an, fc, yaw), b->dur)) an = AN_DIGSIDE;
                 V3 l = stand_for_f(nb->team, nb->pi, b->to, an, fc, yaw);
                 if ((l.x - np->pos.x) * (b->to.x - np->pos.x) + (l.z - np->pos.z) * (b->to.z - np->pos.z) <= 0) {      // 팔 길이 안: 뒤로 물러나며 날지 않고 낮게 받는다
                     an = AN_DIGLOW; fc = facing_to(nb->team, b->to, ball_from); yaw = 0;
@@ -1339,7 +1348,7 @@ static void start_beat(int i) {
                 V3 sf = stand_for_f(nb->team, nb->pi, b->to, an, fc, yaw);
                 float qr = quirk_of(&M.teams[nb->team].roster[nb->pi]).run;
                 float ex = sf.x - np->pos.x, ez = sf.z - np->pos.z, ed = sqrtf(ex * ex + ez * ez);
-                float reach = maxf(0.3f, qr * b->dur - qr * qr / (2.0f * ACCEL));   // 서 있다 출발해 가속하는 시간을 뺀 거리
+                float reach = maxf(0.3f, qr * 0.9f * b->dur - qr * qr / (2.0f * ACCEL));   // 서 있다 출발해 가속하는 시간을 뺀 거리. 동료를 비켜 도는 만큼 1할 여유
                 if (ed > reach) { float k = (ed - reach) / ed; b->to.x -= ex * k; b->to.z -= ez * k; }
             }
             run_to(nb->team, nb->pi, stand_for_f(nb->team, nb->pi, b->to, an, fc, yaw), maxf(b->dur - arrive_lead(an), 0.15f));
@@ -1407,6 +1416,10 @@ static void start_beat(int i) {
             float dy_=aim_yaw(ps[mt][mp].pos,b->moves[k].to,1.4f);
             V3 land=stand_for_f(mt,mp,b->moves[k].to,dv,fc,dy_), at=ps[mt][mp].pos, aim=b->moves[k].to;
             if((land.x-at.x)*(aim.x-at.x)+(land.z-at.z)*(aim.z-at.z)<0) land=at;   // 팔 길이 안의 공: 물러나지 않고 그 자리에서 뻗는다
+            if (!dive_fits(at, land, b->dur)) {
+                dv = AN_DIGSIDE; land = stand_for_f(mt, mp, aim, dv, fc, dy_);
+                if ((land.x - at.x) * (aim.x - at.x) + (land.z - at.z) * (aim.z - at.z) < 0) land = at;
+            }
             run_to(mt,mp,land,b->dur*1.3f);
             anim(b->moves[k].team, b->moves[k].pi, dv, b->dur);   // 못 받는 공에 몸을 날린다
             ps[mt][mp].facing=fc; ps[mt][mp].yaw=dy_;
@@ -1442,9 +1455,18 @@ static void start_beat(int i) {
                     }
                 }
                 float dx = to.x - st->pos.x, dz = to.z - st->pos.z;
-                if (dx * dx + dz * dz < 0.09f) continue;
+                float far2 = dx * dx + dz * dz;
+                if (far2 < (b->kind == BK_SET && t != own ? 0.25f : 0.81f)) { if (!st->run) continue; to = st->pos; far2 = 0; }      // 이미 그 근처다: 자잘하게 고쳐 서지 않는다
+                // 공이 한 번 움직일 때마다 가던 길을 되돌아 뛰지 않는다 (2026-12-29 사용자 "부산스런 움직임"): 목표가 거의 같으면 가던 대로, 새 자리가 등 뒤로 가까우면 그 자리에 선다
+                if (st->run && far2 > 0) {
+                    float cx = to.x - st->to.x, cz = to.z - st->to.z;
+                    if (cx * cx + cz * cz < 0.49f) continue;
+                    if (far2 < 1.7f && dx * st->vx + dz * st->vz < 0) { to = st->pos; far2 = 0; }
+                }
+                if (far2 == 0) { st->home = v3(st->pos.x, 0, st->pos.z); st->run = false; continue; }
                 st->home = to;   // 도착 뒤에도 그 자리에 머문다 (로테이션 자리로 돌아가지 않게)
                 run_to(t, pi, to, b->kind == BK_SET && t != own ? maxf(b->dur, 0.3f) : maxf(b->dur * 1.4f, 0.6f));   // 공격이 오기 전에 자리를 잡는다
+                st->spd = clampf(sqrtf(far2) / ((b->kind == BK_SET && t != own ? maxf(b->dur, 0.3f) : maxf(b->dur * 1.4f, 0.6f)) * 0.72f), 1.3f, st->spd);      // 가까운 자리는 튀어 나가지 않고 걸어서
                 st->hold = 0.2f;
             }
     }
@@ -1857,6 +1879,7 @@ static void __attribute__((noinline)) spread(int t, int pi, float dt) {
         if (ox > SEP_R || ox < -SEP_R) continue;   // 대부분 여기서 걸러진다 (FPU가 없어 제곱근이 비싸다)
         float od2 = ox * ox + oz * oz * SEP_ZK * SEP_ZK;
         if (od2 >= SEP_R * SEP_R) continue;
+        if (phase == PH_PLAY && st->cs < 0.15f && od2 > SEP_R * SEP_R * 0.36f) continue;      // 서 있는 선수는 많이 겹칠 때만 비킨다
         float od = sqrtf(od2);
         if (od < 0.001f) { ox = (pi < o) ? -0.1f : 0.1f; od = 0.1f; }
         bool busy = ot->an != AN_NONE || ot->jt >= 0 ||
@@ -1902,13 +1925,17 @@ HOT static void update_players(float dt) {
 #endif
             if (walk_in && t == R.serving && pi != R.server && toss_t < 0 && !st->leaving) give_way(t, pi, &target);
             float dx = target.x - st->pos.x, dz = target.z - st->pos.z, dist = sqrtf(dx * dx + dz * dz);
+            // 랠리 중 다 와서 서 있는 선수는 반 걸음 남짓 어긋난 자리를 맞추려고 다시 발을 떼지 않는다 (동료에게 밀렸다 되돌아오기를 되풀이했다)
+            if (phase == PH_PLAY && st->an == AN_NONE && !st->leaving && st->cs < 0.15f && dist < 0.55f) {
+                st->run = false; st->home = target = v3(st->pos.x, 0, st->pos.z); dx = dz = dist = 0;
+            }
             // 공을 만진 뒤(접촉 0.12초 후) 다음 자리가 멀면 동작 자세를 풀고 걷기·달리기로 (리시브 자세로 미끄러지지 않게)
             // 다이빙·구르기·환호 같은 몸 전체 동작과 점프 중은 끝까지
-            if (st->an && st->at > (st->an==AN_DIGSIDE?LUNGE_POST:receiving_anim(st->an)?0.10f:0.12f) && dist > (receiving_anim(st->an)?0.15f:0.45f) && st->jt < 0) {
+            if (st->an && st->at > (receiving_anim(st->an) ? up_at(st->an) : 0.12f) && dist > (receiving_anim(st->an)?0.15f:0.45f) && st->jt < 0) {
                 int a = st->an;
                 bool whole = RUNBACK(a) || a == AN_DIVE || a == AN_DIVEROLL || a == AN_PANCAKE || a == AN_CHEER || a == AN_CHEER2 ||
                              a == AN_SAD || a == AN_HUDDLE || a == AN_HIFIVE;
-                if (diving_anim(a) && st->at > (a == AN_DIVEROLL ? 1.80f : 1.0f)) whole = false;      // 두 발로 일어섰으면 바로 움직인다
+                if (diving_anim(a) && st->at > (a == AN_DIVEROLL ? 1.86f : 1.10f)) whole = false;      // 두 발로 일어섰으면 바로 움직인다
                 if (!whole) st->an = AN_NONE;
             }
             // 환호·실망·하이파이브·허들 중에는 그 자리에서 (미끄러지지 않게)
@@ -1919,7 +1946,7 @@ HOT static void update_players(float dt) {
             if(carry_server)spd=clampf(dist/1.4f,1.65f,2.4f);
             if (stay) spd = 0;
             // 동작 자세(리시브·토스 등)로 있는 동안엔 미끄러지지 않게 속도를 낮춘다 (다이빙·구르기는 제외)
-            if (st->an && st->at >= 0 && !diving_anim(st->an) && !stay) spd = minf(spd, 1.1f);
+            if (st->an && st->at >= 0 && !diving_anim(st->an) && !stay) spd = receiving_anim(st->an) ? 0 : minf(spd, 1.1f);      // 쪼그려 받은 채로는 옮겨 가지 않는다
             float want = minf(spd, sqrtf(2.0f * ACCEL * dist) + 0.4f);          // 도착 지점에서 멈출 수 있게 미리 감속
             // 접촉 0.4초 전부터는 남은 거리를 남은 시간에 맞춰 반드시 도착한다 (2026-11-26: 빠른 토스에 도움닫기가 늦어
             // 공을 달리면서 치거나 깊이로 1.9m 빗나갔다). 못 받는 공에 몸을 날리는 다이빙은 빼고
@@ -2904,6 +2931,16 @@ static bool walking_frame(int f) {
     }
 }
 
+// 공을 받은 뒤 다리를 펴고 일어서서 걸음을 뗄 수 있는 때 (초).
+// 닿고 0.1초 만에 달리기로 바꿔 쪼그린 몸이 단번에 56cm 솟던 것 (2026-12-29 사용자 "낮은 리시브 디그 하고 비정상적인 움직임")
+static float up_at(int an) {
+#ifdef M3D
+    int c = M3_OF[an];
+    return c == M3_LUNGE ? LUNGE_POST : c == M3_PASSLOW ? 0.40f : c == M3_PASS ? 0.22f : 0.16f;
+#else
+    return an == AN_DIGSIDE ? LUNGE_POST : 0.10f;
+#endif
+}
 static int pick_frame(int t, int pi, PState *st, bool *flip) {
     if (replay_on) {
         const ReplayPlayer *p = &replay_frames[(replay_first + replay_index) % REPLAY_N].players[t][pi];
@@ -2928,7 +2965,8 @@ static int pick_frame(int t, int pi, PState *st, bool *flip) {
     V3 move_target=st->run?st->to:st->home;
     float remaining=absf(move_target.x-st->pos.x)+absf(move_target.z-st->pos.z);
     bool migrating=motion_speed>0.2f && remaining>0.04f;
-    bool moving_receive=receiving_anim(st->an) && migrating && (st->at< (st->an==AN_DIGSIDE ? -LUNGE_PRE : -RCV_EARLY) || st->at>(st->an==AN_DIGSIDE ? LUNGE_POST-0.02f : 0.075f));
+    // 갈 길이 남았으면 아직 발을 떼기 전이어도 받는 자세를 미리 비치지 않는다 (받는 자세 → 걷기 → 받는 자세로 깜빡였다)
+    bool moving_receive=receiving_anim(st->an) && ((st->at< (st->an==AN_DIGSIDE ? -LUNGE_PRE : -RCV_EARLY) && (migrating || remaining>0.3f)) || (migrating && st->at>up_at(st->an)-0.02f));
     if (st->an && !moving_receive && st->at >= an_start(st->an)) {
 #ifdef M3D
         if (st->an == AN_SAD && (pi & 1)) return m3_at(M3_SAD2, st->at);   // 실망은 두 가지로
@@ -2946,7 +2984,9 @@ static int pick_frame(int t, int pi, PState *st, bool *flip) {
 #else
     if (phase == PH_SETUP && t == R.serving && pi == R.server && toss_t >= 0 && bounce_frame) return BOUNCE_FR;
 #endif
-    st->gait_moving=motion_speed>(st->gait_moving?0.12f:0.28f);
+    bool was_moving=st->gait_moving;
+    st->gait_moving=motion_speed>(was_moving?0.12f:0.28f);
+    if (st->gait_moving && !was_moving) st->gait_back = remaining < 2.0f;
     if (st->gait_moving) {
         float away = side(t) == 0 ? -st->vx : st->vx;
         if(away>0.45f)st->gait_away=true;
@@ -2955,11 +2995,12 @@ static int pick_frame(int t, int pi, PState *st, bool *flip) {
         if(st->gait_kind==1 && sp<2.0f)st->gait_kind=0;
         if(st->gait_kind==0 && sp>2.4f)st->gait_kind=1;
         if(st->gait_kind==1 && sp>3.3f)st->gait_kind=2;
+        if(st->gait_kind>(st->gait_side ? 1 : 0))st->gait_back=false;      // 돌아서 뛰기 시작했으면 느려져도 다시 뒤집지 않는다
         bool urgent=st->an!=AN_NONE && st->at<0;
         bool in_play = defensive_wait(t,st) || urgent;
 #ifdef M3D
         // 수비하며 옆으로 옮길 때는 등을 돌리지 않고 옆걸음으로 따라간다 (중계 화면: 네트 앞 블로커와 후위 모두)
-        st->gait_side = defensive_wait(t,st) && !urgent && st->gait_kind<2 && absf(st->vz) > absf(st->vx) * (st->gait_side ? 0.8f : 1.4f);
+        st->gait_side = (defensive_wait(t,st) || (phase == PH_PLAY && st->gait_back)) && !urgent && st->gait_kind<2 && absf(st->vz) > absf(st->vx) * (st->gait_side ? 0.8f : 1.4f);
         if (st->gait_side) return m3_loop(st->vz > 0 ? M3_SIDE_F : M3_SIDE_N, st->dist/M3_SIDE_M);
 #endif
 #ifdef M3D_VERT
@@ -2970,13 +3011,14 @@ static int pick_frame(int t, int pi, PState *st, bool *flip) {
         }
 #endif
         // 경기 중이어도 급한 접촉·수비가 아닌 느린 자리 이동은 팔을 풀고 걷는다.
+        in_play |= phase == PH_PLAY && st->gait_back;      // 랠리 중 짧은 물러남은 네트를 본 채 뒷걸음으로
         if(!in_play && st->gait_kind==0) {
             if(st->gait_away)*flip=!*flip;
             return walk_frame_at(st->dist,false);
         }
         // 옆걸음·블로킹 이동 대체 그림은 손을 모은 정지 자세라 이동에 쓰지 않는다.
         // 별도 이동 원화가 생기기 전까지는 이동 방향과 속도에 맞는 보행을 사용한다.
-        if(in_play && st->gait_away && st->gait_kind==0)return walk_frame_at(st->dist,true);
+        if(in_play && st->gait_back && st->gait_away && st->gait_kind==0)return walk_frame_at(st->dist,true);
         if(st->gait_away)*flip=!*flip;
         if(st->gait_kind==0)return walk_frame_at(st->dist,false);
         if(st->gait_kind==1) {
@@ -3194,7 +3236,9 @@ static void draw_player(int t, int pi) {
         if (!replay_on) {
             if (st->gait_moving && (c == M3_WALK || c == M3_CARRY || c == M3_JOG || c == M3_RUN)) {
                 float along = flip ? -st->vx : st->vx;
-                want = along < -0.3f ? atan2f(-st->vz, -along) : atan2f(st->vz, maxf(along, 0.01f));   // 뒷걸음이면 몸은 앞을 본 채로
+                bool back = c == M3_WALK && st->gait_away && flip == (side(t) == 1);      // 뒷걸음이면 몸은 앞을 본 채로
+                want = back ? atan2f(-st->vz, maxf(-along, 0.01f)) : atan2f(st->vz, maxf(along, 0.01f));
+                want *= clampf(st->cs / 1.2f, 0, 1);      // 서다시피 할 때는 몸을 틀지 않는다
             }
             if (st->an && st->yaw != 0 && c == M3_OF[st->an]) want = st->yaw;
             if (c == M3_DIGROLL) st->rolled = st->at > 0.6f;

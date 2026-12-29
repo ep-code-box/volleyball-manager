@@ -14,6 +14,7 @@
 "from": 시각 을 적으면 그 시각부터만 그린다 (되풀이 동작의 첫 바퀴는 머리카락을 흔들어 두는 데만 쓴다)
 job 의 "bones": true 면 그림 대신 뼈 움직임을 bones.json 으로 적는다 (PC 판 실시간 3D 모델용, tools/mk3d_pc.py)
 "spin": [[시각, 도], …] 를 적으면 바닥에 있는 몸을 통째로 옆으로 놓인 축 둘레로 굴린다 (롤링 디그, 뒤로 넘어가면 −). "slew": 그동안 몸을 위에서 볼 때 돌린 각도
+"tilt": [[시각, 도], …] 구르는 동안 몸을 통째로 옆으로 기울인 각도 (− = 오른쪽 어깨 쪽). 클수록 물구나무처럼 솟지 않고 어깨로 비스듬히 넘는다
 "bob": [키마다 골반 높이(m)] 을 적으면 발이 땅에서 떨어지는 되풀이 동작(달리기): 골반이 그 높이를 따르고 발은 바닥을 뚫지 않는다
 "clasp": false 면 주먹을 쥐어도 두 손을 모으지 않는다
 """
@@ -193,7 +194,7 @@ def run(arm, job, shoot, OUT):
         if walk and (p["fk"][0] > 0 or "slew" in S):                                     # 엎드린 몸: 바닥보다 내려간 만큼 들어 올린다
             sp = pchip([a for a, _ in S["spin"]], [b for _, b in S["spin"]], t) if "spin" in S else 0
             if sp or "slew" in S:                                                       # 통째로 굴린다: 관절 각도는 그대로, 골반을 지나는 축으로만
-                c = H[B("C_Hips")].copy(); q = Quaternion(Z, rad(pchip([a for a, _ in S["slew"]], [b for _, b in S["slew"]], t))) @ Quaternion(X, rad(sp))
+                c = H[B("C_Hips")].copy(); q = Quaternion(Z, rad(pchip([a for a, _ in S["slew"]], [b for _, b in S["slew"]], t))) @ Quaternion(X, rad(sp)) @ Quaternion(Y, rad(pchip([a for a, _ in S["tilt"]], [b for _, b in S["tilt"]], t) if "tilt" in S else 0))
                 up_ = {b.name for b in rig.b[B("C_Hips")].parent_recursive}; R = {n: r if n in up_ else q @ r for n, r in R.items()}; H = {n: h if n in up_ else c + q @ (h - c) for n, h in H.items()}
             low += min(0.0, min(H[B(n)].z - low - r for n, r in FLOOR + ([("C_Head", 0.09), ("L_UpperArm", 0.06), ("R_UpperArm", 0.06), ("L_LowerLeg", 0.06)] if "spin" in S else []))) * p["fk"][0]
         return R, H, low, mid
