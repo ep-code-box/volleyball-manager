@@ -9,6 +9,7 @@ EYES=int(os.environ.get('DS_EYES','1'))      # 시안: 눈 그림 두 가지. 1 
 # 색 32개: 0~5 피부(어두운 것부터, 4 가 기준) 6 볼 7~14 머리(어두운 것부터, 10 이 기준) 15 선 16 흰자그늘 17 흰자 18~20 눈동자 21 입속 22 이 23 입술 24 눈썹 25~28 헤어밴드 자리의 머리 29~31 넓은 수건만 덮는 자리 (밴드를 하면 live3d.c 가 그 칸 색만 바꾼다)
 COL=[[196,138,130],[222,170,160],[238,202,192],[247,222,214],[252,237,231],[255,246,240],[248,208,196],[26,26,32],[36,36,42],[46,46,51],[64,64,64],[72,72,72],[84,84,83],[92,92,92],[108,108,108],
      [34,22,34],[214,204,214],[250,244,242],[74,42,32],[128,80,52],[200,146,92],[112,36,48],[254,254,250],[200,112,106],[40,40,46],[36,36,42],[51,51,55],[72,72,72],[92,92,92],[36,36,42],[60,60,61],[84,84,83]]; KIND=[1]*7+[2]*8+[0]*9+[2]*8
+BANGS=len(COL); COL+=COL[7:15]*2; KIND+=[2]*16      # 32~39: 헤어밴드 밑의 앞머리, 40~47: 그 가운데 밴드 바로 밑 한 줄 (둘 다 7~14 와 같은 색). 밴드를 하면 live3d.c 가 이마 색으로 바꾼다
 def rgb(i,skin,hair):      # 색 번호 → 색. 머리는 선수 머리색에 곱하고 밝은 단계는 흰빛을 조금 더한다 (live3d.c 와 같은 식)
     c=np.array(COL[i],float)
     return np.minimum(255,c*np.array(skin,float)/[252,237,231]) if KIND[i]==1 else np.minimum(255,c*np.array(hair,float)/64+max(0,COL[i][0]-64)*.45) if KIND[i]==2 else c
@@ -109,8 +110,9 @@ def paint(st,ex,k):
     def shrink(v,mk): v=np.where(mk,v,0).reshape(h,K,w,K).sum((1,3)); n=mk.reshape(h,K,w,K).sum((1,3)); return v/np.maximum(1,n),n
     sv,sn=shrink(s_,skin); hv,hn=shrink(hs,~skin); bn=(blush&skin).reshape(h,K,w,K).mean((1,3)); sk=sn>=K*K/2; a=np.where(sk,np.clip(np.round(4+sv),0,5),np.clip(np.round(10+hv),7,14)).astype(np.uint8); a[sk&(bn>.5)&(a>=3)]=6
     rim=~sk&(np.roll(sk,-1,0)|np.roll(sk,1,1)|np.roll(sk,-1,1)); rim[-1]=False; a[rim]=np.minimum(a[rim],8)      # 얼굴에 닿는 머리 끝: 어두운 선
-    fw=np.cos(np.radians((np.arange(w)+.5-w/2)/w*360)); ey,ex_=np.mgrid[0:h,0:w]; lat=90-(ey+.5)/h*151; d=lat-(33+7*fw[None])      # 헤어밴드가 지나는 높이: 이마 위에서 뒤통수 아래로 조금 기운다
+    fw=np.cos(np.radians((np.arange(w)+.5-w/2)/w*360)); ey,ex_=np.mgrid[0:h,0:w]; lat=90-(ey+.5)/h*151; d=lat-(31+6*fw[None])      # 헤어밴드가 지나는 높이: 이마 위에서 뒤통수 아래로 조금 기운다
     hair_=(a>=7)&(a<=14); core=hair_&(abs(d)<4.8); wide=hair_&(abs(d)<9.5)&~core; a[core]=25+np.clip((a[core].astype(int)-7)//2,0,3); a[wide]=29+np.clip((a[wide].astype(int)-7)//3,0,2)
+    bang=(a>=7)&(a<=14)&(d<0)&(lat>-4)&(abs(np.interp((np.arange(w)+.5)/w,[0,.18,.82,1.],[-180,-60,60,180]))[None]<54); a[bang]+=BANGS-7; a[bang&np.isin(np.roll(a,1,0),[25,26,27,28,29,30,31])]+=8
     def put(rows,x,y,flip):
         for i,q in enumerate(rows):
             for j,ch in enumerate(q):

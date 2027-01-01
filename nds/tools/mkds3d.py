@@ -97,6 +97,32 @@ def shorts(pat,P_):      # P_: 선 자세의 몸 위 자리(m)
     if pat==8: w=h+np.sin(np.arctan2(px,s-.012)*4)*.016; z[band(w,-.012,.010)|band(w,.028,.044)]=1; z[w<-.040]=1
     return z
 # 몸 색: 0 피부 1 피부그늘 2 바탕 3 바탕그늘 4 둘째 5 셋째 6 옆판 7 흰천 8 흰천그늘 9 보호대 10 반바지 11 띠1 12 띠2
+# 경기용 작은 모델의 무늬: 화면의 한 점이 그림 두 줄이라, 네 줄(160)보다 가는 줄은 점박이로 깨진다. 같은 도안을 굵고 적은 줄로 다시 그린다 (PC·컷신은 위의 motif·shorts 그대로)
+def motif_ds(pat,u,v):
+    rear=u>.5; x=(u-np.where(rear,.75,.25))*2048; y=v*1600; ax=abs(x); z=np.zeros(u.shape,int)
+    if pat==1: q=y-1020+ax*.85; z[band(q,-150,70)]=1; z[band(q,70,200)]=2
+    if pat==2: q=y+x*.8; z[q>=1150]=1; z[band(q,1000,1150)]=2
+    if pat==3: w=y+np.sin(x/512*6.2832)*60; z[band(w,930,1130)]=1; z[w>=1130]=2
+    if pat==4: q=y-ax*.62; z[q<230]=1; z[band(q,230,370)]=2
+    if pat==5: z[band(y,640,810)|band(y,980,1150)|(y>=1320)]=1
+    if pat==6: z[np.where(rear,-x,x)>0]=1
+    if pat==7:
+        r=np.hypot(x+380,y-1760); k=abs((np.arctan2(1760-y,x+380)/.62+.25)%1-.5)*2; z[(k>.5)&band(r,500,1120)]=1; z[r<500]=2
+    if pat==8:
+        c=x/512*6.2832; f=y+np.sin(c+.6)*60; z[(f>=1230)|band(f,880,1050)]=1
+        for b,cx,cy,w,h in ((0,250,400,190,120),(1,0,620,300,120)): z[(rear==bool(b))&(abs(x-cx)<w)&(abs(y-cy)<h)]=2
+    return z
+def shorts_ds(pat,P_):
+    px,h,s=P_[:,0],P_[:,1]-.90,P_[:,2]+.012; z=np.zeros(len(px),int); out=abs(px)>=.075
+    if pat==1: z[out&(abs(s)<.048-h*.42)]=1
+    if pat==2: z[out&band(s+h*.8,-.030,.030)]=1
+    if pat==3: z[band(h,.022,.050)]=1; z[h<.022]=2
+    if pat==4: z[band(s,-.024,.024)]=1
+    if pat==5: z[band(h,.018,.046)]=1
+    if pat==6: z[px<0]=1
+    if pat==7: z[out&(abs(s)<.026)]=1
+    if pat==8: z[h<.014]=1
+    return z
 TB={'cloth':tex('CLOTH_01'),'skin':tex('Body_00_SKIN'),'shoe':tex('Shoes')}
 sys.path.insert(0,str(N/'tools')); import ds_body; TB_=(ds_body.TW,ds_body.TH_)      # 몸 그림 폭·높이
 def srctri():      # 원본 몸·옷·신발의 삼각형 (굵기를 재는 데만 쓴다)
@@ -107,7 +133,7 @@ def srctri():      # 원본 몸·옷·신발의 삼각형 (굵기를 재는 데�
     return np.concatenate(o)
 import ds_head
 TH=ds_head.SIZE; STY=len(ds_head.STYLE)
-_t=[ds_body.paint(k['pat'],motif,shorts) for k in KITS]; BT={l:_t for l in LODS}; HT={l:[[ds_head.paint(s,e,l) for e in EXPR] for s in range(ds_head.NTEX)] for l in LODS}      # 머리 그림은 모양 열여덟이 열두 벌을 나눠 쓴다 (ds_head.STYLE)
+_t=[ds_body.paint(k['pat'],motif_ds,shorts_ds) for k in KITS]; BT={l:_t for l in LODS}; HT={l:[[ds_head.paint(s,e,l) for e in EXPR] for s in range(ds_head.NTEX)] for l in LODS}      # 머리 그림은 모양 열여덟이 열두 벌을 나눠 쓴다 (ds_head.STYLE)
 _s=srctri(); BODY={k:ds_body.build(_s,k=='h',SLOT) for k in LODS}
 MESH=[('body_'+k,BODY[k]) for k in LODS]+[(f'head{q}_{k}',ds_head.build(q,k,{b:i for i,b in enumerate(BN)})) for q in range(STY) for k in LODS]
 def corner(c,size):      # 꼭짓점 하나를 3D 칩에 보낼 정수로: (뼈, 자리, 법선, 그림 자리)
@@ -226,7 +252,7 @@ def write():
     kc=lambda k:'{'+', '.join('{%d,%d,%d}'%(c>>16,c>>8&255,c&255) for c in (int(x,16) for x in k))+'}'
     H=['// 자동 생성: tools/mkds3d.py','#pragma once','#include <stdint.h>',f'#define L3_BONES {NB}',f'#define L3_KEYS {len(KEY)}',f'#define L3_CLIPS {len(clips)}',f'#define L3_KITS {len(KITS)}',f'#define L3_EXPR {len(EXPR)}',f'#define L3_STYLES {STY}',f'#define L3_HEADS {ds_head.NTEX}   // 머리 그림 벌 수',f'#define L3_FRONT {FR[0]}   // 한 명이 쓰는 면',f'#define L3_VERT {FR[1]}    // 한 명이 쓰는 꼭짓점',f'#define L3_PAIRS {len(PAIR)}   // 두 뼈를 반씩 섞는 행렬: L3_BONES 번 자리부터','static const uint8_t L3_PAIR[L3_PAIRS][2] = {'+', '.join('{%d,%d}'%(BN.index(a),BN.index(b)) for a,b in PAIR)+'};','#define L3_SEC_BODY 3','#define L3_SEC_HEAD 4',f'#define L3_BODY_COLS {len(ds_body.PAL)}',f'#define L3_ZONE0 {ds_body.ZONE0}   // 장비 구역의 첫 색 번호, 구역마다 {ds_body.ZLV}단계',f'#define L3_SEC_TEX {3+len(MESH)}',f'#define L3_BODY_BYTES {TB_[0]*TB_[1]}',f'#define L3_HEAD_BYTES {TH["l"][0]*TH["l"][1]}',
        *[f'#define L3_{n}_FMT ({int(np.log2(z[0]))-3}u << 20 | {int(np.log2(z[1]))-3}u << 23 | 4u << 26)' for n,z in (('BODY',TB_),('HEAD',TH['l']))],
-       *['#define L3_L%s %.5ff'%(a,b) for a,b in zip('XYZ',-(CAM@SUN)*.98)],'#define L3_CAMI {'+', '.join('{'+', '.join(str(int(round(x*4096))) for x in r)+'}' for r in CAM)+'}   // 1/4096','#define L3_CAM {'+', '.join('{'+', '.join('%.6ff'%x for x in r)+'}' for r in CAM)+'}',f'#define L3_HEAD_COLS {len(ds_head.COL)}','#define L3_HEAD_PAL {'+', '.join('{%d,%d,%d,%d}'%(k,*c) for k,c in zip(ds_head.KIND,ds_head.COL))+'}   // 종류(1 피부색 2 머리색)·색','#define L3_BODY_PAL {'+', '.join('{%d,%d,%d,%d,%d}'%(v[0],*((v[1:4]) if v[0]>=8 else [int(round(x*128)) for x in v[1:4]]),0 if v[0]>=8 else v[4]) for v in ds_body.PAL)+'}   // 재질(0 피부 1~7 팀색 8·9 그대로)·곱(1/128) 또는 색·더하기',
+       *['#define L3_L%s %.5ff'%(a,b) for a,b in zip('XYZ',-(CAM@SUN)*.98)],'#define L3_CAMI {'+', '.join('{'+', '.join(str(int(round(x*4096))) for x in r)+'}' for r in CAM)+'}   // 1/4096','#define L3_CAM {'+', '.join('{'+', '.join('%.6ff'%x for x in r)+'}' for r in CAM)+'}',f'#define L3_HEAD_COLS {len(ds_head.COL)}',f'#define L3_BANGS {ds_head.BANGS}   // 밴드 밑 앞머리의 첫 색 번호','#define L3_HEAD_PAL {'+', '.join('{%d,%d,%d,%d}'%(k,*c) for k,c in zip(ds_head.KIND,ds_head.COL))+'}   // 종류(1 피부색 2 머리색)·색','#define L3_BODY_PAL {'+', '.join('{%d,%d,%d,%d,%d}'%(v[0],*((v[1:4]) if v[0]>=8 else [int(round(x*128)) for x in v[1:4]]),0 if v[0]>=8 else v[4]) for v in ds_body.PAL)+'}   // 재질(0 피부 1~7 팀색 8·9 그대로)·곱(1/128) 또는 색·더하기',
        f'static const uint8_t L3_HEAD_OF[L3_STYLES] = {{{",".join(str(a) for a,_ in ds_head.STYLE)}}};      // 머리 모양 → 머리 그림',
        '// 장비 [종류][구역][단계] → 그 자리에 쓸 몸 색 번호 (mkds3d.py wear)',*[f'static const uint8_t {n}[{len(T)}][{len(T[0])}][{ds_body.ZLV}] = {{'+','.join('{'+','.join('{'+','.join(str(ds_body.FIRST[int(m)][0]+l) for l in LVL[int(m)])+'}' for m in q)+'}' for q in T)+'};' for n,T in (('L3_LEG',LEGM),('L3_ARM',ARMM))],
        'static const int8_t L3_PAR[L3_BONES] = {'+','.join(map(str,PAR))+'};','// 팀 옷: 팀 줄임말, 바탕·둘째·셋째·옆판·반바지·띠1·띠2 (앞은 선수, 뒤는 리베로)','typedef struct { char sn[4]; uint8_t c[2][7][3]; } L3Kit;',
@@ -245,6 +271,7 @@ def wear(b,h,kit,leg,arm,band):
     for z,m in enumerate(LEGM[leg]+ARMM[arm]):
         for l in range(ds_body.ZLV): b[ds_body.ZONE0+z*ds_body.ZLV+l]=b[ds_body.FIRST[int(m)][0]+LVL[int(m)][l]]
     if band:
+        for i in range(ds_head.BANGS,len(ds_head.COL)): h[i]=h[3 if i<ds_head.BANGS+8 else 1]      # 앞머리를 밴드 안으로 넣어 이마가 드러난다
         c=np.array(kit[0] if band==2 else (54,52,66) if band==3 else (250,248,246),float); K=(.74,.86,.95,1.)
         for i in range(4): h[25+i]=c*K[i]
         if band==1:
@@ -252,7 +279,7 @@ def wear(b,h,kit,leg,arm,band):
     return b,h
 def draw(img,zb,cx,cy_,ppm,c,t,st,ex,kit,lib,turn=0,lod=0,look=(0,0,0)):
     A_,o_=mixed(*pose(c,t)); K=KITS[kit]['libero' if lib else 'main']; K=[np.array([int(x,16)>>16,int(x,16)>>8&255,int(x,16)&255]) for x in K]; kk=K
-    BP,HPP=wear([ds_body.rgb(i,(250,222,206),kk) for i in range(len(ds_body.PAL))],[ds_head.rgb(i,(250,222,206),HAIRC[(st*3+kit)%len(HAIRC)]) for i in range(32)],kk,*look); RY=np.array([[np.cos(turn),0,np.sin(turn)],[0,1,0],[-np.sin(turn),0,np.cos(turn)]]); C=CAM@RY
+    BP,HPP=wear([ds_body.rgb(i,(250,222,206),kk) for i in range(len(ds_body.PAL))],[ds_head.rgb(i,(250,222,206),HAIRC[(st*3+kit)%len(HAIRC)]) for i in range(len(ds_head.COL))],kk,*look); RY=np.array([[np.cos(turn),0,np.sin(turn)],[0,1,0],[-np.sin(turn),0,np.cos(turn)]]); C=CAM@RY
     for nm,T,tx,pal in (('b',MESH[0][1],BT['l'][kit],BP),('h',MESH[1+st][1],HT['l'][ds_head.STYLE[st][0]][ex],HPP)):
         for tr in T:
             X=[C@(A_[b]@p+o_[b]) for b,p,_,_,_ in tr]; nn=[(C@A_[b]@(q/max(1e-9,np.linalg.norm(q))))@(CAM@SUN) for b,_,q,_,_ in tr]; S=[(cx+x[0]*ppm,cy_-x[1]*ppm,x[2]) for x in X]; ar=(S[1][0]-S[0][0])*(S[2][1]-S[0][1])-(S[2][0]-S[0][0])*(S[1][1]-S[0][1])

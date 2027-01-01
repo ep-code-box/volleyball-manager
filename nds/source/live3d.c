@@ -57,8 +57,8 @@ static uint32_t frame_no;
 extern volatile uint32_t vblanks;      // main.c: 1/60초마다 하나
 static uint32_t vb_now, vb_last;       // 이번·지난 화면을 그리기 시작한 때
 static int kit_of[2];
-#define BPAL 96                     // 몸 색표 칸 (장비 구역까지, 16의 배수). 그 뒤 32칸이 머리
-#define PALN (BPAL + 32)
+#define BPAL 96                     // 몸 색표 칸 (장비 구역까지, 16의 배수). 그 뒤가 머리
+#define PALN (BPAL + 48)             // 머리 32칸 + 밴드 밑 앞머리 16칸
 static uint16_t pal[NIDS * PALN];   // 선수마다
 static uint32_t texbody[2], texhead[L3_HEADS][L3_EXPR];      // 머리 그림은 이번 경기에 나오는 모양만 올린다
 static uint8_t hair_of[NIDS];
@@ -223,6 +223,7 @@ void r3_live_player(int id, int team, bool libero, int skin, const uint8_t hair[
     if (lk->band) {      // 헤어밴드: 25~28 가운데 띠, 29~31 은 넓은 수건만
         static const uint8_t DARK[3] = {54, 52, 66}, WHITE[3] = {250, 248, 246}, K[7] = {95, 110, 122, 128, 102, 118, 128};
         const uint8_t *c = lk->band == BAND_TEAM ? k[0] : lk->band == BAND_BLACK ? DARK : WHITE;
+        for (int i = L3_BANGS; i < L3_HEAD_COLS; i++) h[i] = h[i < L3_BANGS + 8 ? 3 : 1];      // 앞머리는 밴드 안으로 넣어 이마가 드러난다: 남겨 두면 작은 화면에서 눈과 붙어 검은 띠로 보인다. 밴드 바로 밑 한 줄은 그림자
         for (int i = 0; i < (lk->band == BAND_TOWEL ? 7 : 4); i++) h[25 + i] = c5(c[0] * K[i] >> 7, c[1] * K[i] >> 7, c[2] * K[i] >> 7);
     }
 }
@@ -239,7 +240,7 @@ void r3_live_begin(void) {
     scene_last = r3_scene_vtx > 900 ? r3_scene_vtx : 900;      // 컷신에서 돌아온 첫 화면은 지난 값이 0 이다: 코트·네트 몫을 늘 남겨 둔다
     on_last = on_now;
     on_now = hero_now = r3_scene_vtx = 0;
-    static const int T[4] = {RGB15(26, 23, 25), RGB15(28, 25, 26), RGB15(30, 28, 29), RGB15(31, 31, 31)};
+    static const int T[4] = {RGB15(26, 24, 25), RGB15(28, 26, 27), RGB15(30, 29, 29), RGB15(31, 31, 31)};
     for (int i = 0; i < 32; i++) GFX_TOON_TABLE[i] = (uint16_t)T[i < 2 ? 0 : i < 5 ? 1 : i < 8 ? 2 : 3];
     glLight(0, RGB15(31, 31, 31), floattov10(L3_LX), floattov10(L3_LY), floattov10(L3_LZ));
     GFX_DIFFUSE_AMBIENT = 0x7FFF; GFX_SPECULAR_EMISSION = 0;

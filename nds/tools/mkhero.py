@@ -58,7 +58,7 @@ def parts(style, h):
     for q, s in zip(old, src):
         c = pick(at, s); f = ((c[:, 0] > 170) & (c[:, 0] > c[:, 2] + 5)).mean(); X = np.array([v[1] for v in s]); m = X.mean(0); n = np.cross(X[1] - X[0], X[2] - X[0]); n /= max(1e-12, np.linalg.norm(n)); up = np.array([0, 1., 0]); skin = f >= .12
         if skin and on_neck(X): continue
-        P = [sink(x, skin) for x in X]; hair = np.isin(pick(I, q), (*range(7, 15), *range(25, 32))).mean() > .6 and abs(m[0]) > .050      # 경기용 그림에서 머리카락이 덮는 자리 (단발의 귀)
+        P = [sink(x, skin) for x in X]; hair = np.isin(pick(I, q), (*range(7, 15), *range(25, len(ds_head.COL)))).mean() > .6 and abs(m[0]) > .050      # 경기용 그림에서 머리카락이 덮는 자리 (단발의 귀)
         if skin and not hair and n[2] > -.2 and m[1] > 1.488 and abs(m[0]) < .066: o.append([(v[0], x, up, v[3], v[4]) for v, x in zip(q, P)])
         elif f > .5 and not hair: sk.append([(v[0], x, up, tone(2 * np.clip((v[1][1] - 1.440 - .10 * abs(v[1][0])) / .018, 0, 1) * np.clip((v[1][2] + .075) / .03, 0, 1) if 1.40 < v[1][1] < 1.497 else 0), .5) for v, x in zip(s, P)])
         else: o.append([(v[0], x, v[2], v[3], v[4]) for v, x in zip(q, P)])
