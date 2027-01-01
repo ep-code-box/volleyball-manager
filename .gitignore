@@ -36,3 +36,6 @@ nds/gfx/motion/
 # 작업 중 시안·중간 결과 (수 GB). 필요한 것만 골라 다른 폴더로 옮겨 커밋한다
 /work/
 /nds/art/toon_test/
+
+# 중계 서버 올리는 도구가 남기는 것
+relay/.wrangler/
