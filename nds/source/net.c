@@ -33,7 +33,7 @@ static const Fld PLAYER_F[] = {
     F(Player, potential, uint16_t, 0, 65535), F(Player, awakened, uint16_t, 0, 65535), F(Player, fatigue, int8_t, -128, 127)};
 static const Fld COACH_F[] = {
     F(Coach, tactics, uint8_t, 0, 255), F(Coach, motivation, uint8_t, 0, 255), F(Coach, serve_risk, float, 0, 1), F(Coach, serve_weak, bool, 0, 1),
-    F(Coach, tempo, float, 0, 1), F(Coach, ace_reliance, float, 0, 1), F(Coach, block_commit, bool, 0, 1),
+    F(Coach, tempo, float, 0, 1), F(Coach, ace_reliance, float, 0, 1), F(Coach, block_commit, bool, 0, 1), F(Coach, serve_ace, bool, 0, 1), F(Coach, read_course, bool, 0, 1),
     F(Coach, defense, uint8_t, 0, DEF_COUNT - 1), F(Coach, receive, uint8_t, 0, RCV_COUNT - 1), F(Coach, route, uint8_t, 0, ROUTE_COUNT - 1),
     F(Coach, cover, uint8_t, 0, COVER_COUNT - 1), F(Coach, course, uint8_t, 0, CRS_COUNT - 1), F(Coach, tips, uint8_t, 0, TIP_COUNT - 1),
     F(Coach, versus, uint8_t, 0, BVS_COUNT - 1), F(Coach, rough, uint8_t, 0, ROUGH_COUNT - 1), F(Coach, aim, uint8_t, 0, MAX_ROSTER),
@@ -306,8 +306,8 @@ static Decision guest_dec; static bool guest_dec_on;
 
 // 온라인 규격 번호: 게임 버전과 따로 간다 (2026-12-27 사용자 "네트웍 호환성이랑 ui는 별도니깐").
 // 화면·소리·그림만 바뀐 새 버전은 그대로 두어 옛 버전과도 붙는다. 주고받는 약속이나 팀·선수 자료가 바뀌었을 때만 올린다
-// (net-check 가 알려 준다). 값이 "v0.6.0" 인 것은 그 판이 게임 버전 글자를 섞어 썼기 때문: 이미 나간 판과 계속 붙게 이어 쓴다
-#define NET_VERSION "v0.6.0"
+// (net-check 가 알려 준다). v0.6.0~v0.6.6 은 모두 "v0.6.0" 이었고, 팀별 대형과 파스프링스 전용 수비로 "v0.6.7" 이 됐다: 그 앞 판과는 못 붙는다
+#define NET_VERSION "v0.6.7"
 uint32_t net_tag(void) {      // 규격 번호와 표를 함께 섞는다: 엔진에 칸이 늘면 저절로 달라진다
     static const struct { const Fld *f; int n; } ALL[] = {{TAB(PLAYER_F)}, {TAB(COACH_F)}, {TAB(TEAM_F)}, {TAB(ORDER_F)}, {TAB(PLAN_F)}, {TAB(MATCH_F)}, {TAB(MOVE_F)}, {TAB(BEAT_F)}, {TAB(RALLY_F)},
                                                           {TAB(EVENT_F)}, {TAB(CARD_F)}, {TAB(DEC_F)}, {TAB(SHEET_F)}};
@@ -345,6 +345,26 @@ void net_close(void) {
 void net_found(const NetRoom *r, int n) { nroom = n < 0 ? 0 : n > NET_ROOMS ? NET_ROOMS : n; memcpy(room, r, sizeof(NetRoom) * (size_t)nroom); }
 const NetRoom *net_rooms(int *n) { *n = nroom; return room; }
 int net_state(void) { return state; }
+// ─────────────────────────────── 새 버전 안내
+static int latest;
+int net_version_code(const char *s) {      // 번호마다 세 자리까지. 바깥에서 온 글자라 꼴이 다르면 버린다
+    int v[3];
+    if (*s == 'v') s++;
+    for (int i = 0; i < 3; i++) {
+        int n = 0, x = 0;
+        while (*s >= '0' && *s <= '9' && n < 4) { x = x * 10 + (*s++ - '0'); n++; }
+        if (!n || n > 3 || (i < 2 && *s++ != '.')) return 0;
+        v[i] = x;
+    }
+    return *s && *s != '\n' && *s != '\r' ? 0 : v[0] * 1000000 + v[1] * 1000 + v[2];
+}
+void net_latest(int code) { latest = code > 0 && code <= 999999999 ? code : 0; }
+const char *net_new_version(void) {
+    static char b[16];
+    if (latest <= net_version_code(GAME_VERSION)) return NULL;
+    snprintf(b, sizeof(b), "v%d.%d.%d", latest / 1000000 % 1000, latest / 1000 % 1000, latest % 1000);
+    return b;
+}
 const char *net_error(void) { const char *e = err; err = NULL; return e; }
 void net_teams(int *h, int *g) { *h = host_team; *g = guest_team; }
 void net_begin(void) { state = NS_PLAY; }

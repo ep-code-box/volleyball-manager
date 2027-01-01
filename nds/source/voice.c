@@ -139,6 +139,7 @@ void vo_point(const Match *m, const Rally *r, PointInfo info) {
 
 #ifndef SPIKE_HOST
 #include <nds.h>
+#include "r3d.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <malloc.h>
@@ -166,7 +167,7 @@ bool plat_voice_ready(int clip) {
     if (held != clip) { held = clip; got = 0; fseek(vf, (long)dir[clip][0], SEEK_SET); }
     if (got < n) {
         uint32_t k = n - got < CHUNK ? n - got : CHUNK;
-        if (fread(vbuf[cur] + got, 1, k, vf) != k) { fclose(vf); vf = NULL; return true; }
+        r3_live_wait(); if (fread(vbuf[cur] + got, 1, k, vf) != k) { fclose(vf); vf = NULL; return true; }
         got += k;
         if (got >= n) DC_FlushRange(vbuf[cur], n);
     }

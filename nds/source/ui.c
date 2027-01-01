@@ -270,8 +270,8 @@ static void board_attack(Canvas *c) {
 }
 
 // ── 코스 탭: 때리는 사람에게 하는 지시. 0 은 모두 선수에게 맡긴다
-static const char *const CRS_D[CRS_COUNT] = {"선수가 수비를 보고 고른다", "크로스 위주: 코트를 길게 쓴다 · 몰수록 읽힌다", "직선 위주: 블로커 옆을 뚫는다 · 몰수록 읽힌다", "길게: 블로커 손 위로 엔드라인 앞까지 · 범실 늘어남"};
-static const char *const TIP_D[TIP_COUNT] = {"선수에게 맡긴다", "금지: 끝까지 강타 · 수비가 뒤에서 기다린다", "자주: 앞을 비운 수비에 강함 · 읽히면 쉬운 공"};
+static const char *const CRS_D[CRS_COUNT] = {"선수가 수비를 보고 고른다", "크로스 위주: 공격 쪽으로 몰린 수비에 강함 · 읽힌다", "직선 위주: 블로커 옆을 뚫는다 · 몰수록 읽힌다", "길게: 한 명이 앞으로 나온 수비에 강함 · 범실 늘어남"};
+static const char *const TIP_D[TIP_COUNT] = {"선수에게 맡긴다", "금지: 끝까지 강타 · 수비가 뒤에서 기다린다", "자주: 뒤를 넓게 선 수비에 강함 · 읽히면 쉬운 공"};
 static const char *const BVS_D[BVS_COUNT] = {"선수에게 맡긴다", "뚫기: 손을 피하지 않고 강하게", "손 노리기: 맞혀서 밖으로 · 빗맞으면 범실"};
 static const char *const RGH_D[ROUGH_COUNT] = {"선수에게 맡긴다", "안전: 넘기고 수비로 버틴다", "강타: 득점을 노린다 · 범실 늘어남"};
 static void board_course(Canvas *c) {
@@ -310,6 +310,12 @@ static void board_course(Canvas *c) {
 }
 
 // ── 수비 탭: 우리 수비 대형 그림 + 대형·리시브·블로킹·마크
+// 대형의 장단점 (규격 E9·E10): 엔진의 값(engine.c "대형의 크기")과 같은 짝이다. 고치면 같이 고친다. 폭은 text-check 가 잰다
+#define DEF_D_W 104
+static const char *const DEF_D[DEF_COUNT][2] = {{"강타에 강함", "블록 뒤 페인트 약함"}, {"직선 강타에 강함", "크로스 강타 약함"}, {"페인트·연타에 강함", "깊은 강타 약함"}};
+static const char *const DEF_MSG[DEF_COUNT] = {"페리미터: 강타에 강하고 페인트에 약함", "로테이션: 직선에 강하고 크로스에 약함", "미들업: 페인트에 강하고 깊은 강타에 약함"};
+static const char *const RCV_MSG[RCV_COUNT] = {"리시브 3인: 속공이 늘고 에이스를 더 먹는다", "리시브 4인: 가운데", "리시브 5인: 에이스가 줄고 공격이 느리다"};
+static const char *const SEAM_MSG = "사이로: 셋이 받는 상대에 강함 · 범실 늘어남";      // 규격 E12
 static void board_defense(Canvas *c) {
     int h = view_me, o = 1 - h;
     Coach *co = &M.teams[h].coach;
@@ -332,10 +338,9 @@ static void board_defense(Canvas *c) {
     }
     #undef MX
     #undef MY
-    static const char *DD[3][2] = {{"강타에 강함", "블록 뒤 페인트 약함"}, {"공격 쪽 뒤가 페인트", "깊은 가운데 약함"}, {"페인트에 가장 강함", "깊은 곳 약함"}};
     int d = co->defense % DEF_COUNT;
-    cv_text(c, &FONT_COND, X0, Y0 + 9 * S + 3, DD[d][0], C_GREEN, 104);
-    cv_text(c, &FONT_COND, X0, Y0 + 9 * S + 15, DD[d][1], C_RED, 104);
+    cv_text(c, &FONT_COND, X0, Y0 + 9 * S + 3, DEF_D[d][0], C_GREEN, DEF_D_W);
+    cv_text(c, &FONT_COND, X0, Y0 + 9 * S + 15, DEF_D[d][1], C_RED, DEF_D_W);
     // 오른쪽
     int x = 118, w = 134;
     static const char *D3[] = {"페리미터", "로테이션", "미들업"}, *V3n[] = {"3인", "4인", "5인"}, *B2[] = {"리드", "커밋"};
@@ -537,7 +542,7 @@ static void board_click(int kind, int val) {
     case RG_ZONE:
         if (M.plan_zone[h] == val) M.plan_zone[h] = -1;
         else { M.plan_zone[h] = val; M.plan_pi[h] = -1; }
-        set_toast(M.plan_zone[h] < 0 ? "서브 목표: 자동" : "서브 목표 구역 지정");
+        set_toast(M.plan_zone[h] < 0 ? "서브 목표: 자동" : M.plan_zone[h] == Z_SEAM ? SEAM_MSG : "서브 목표 구역 지정");
         break;
     case RG_PLAYER:
         if (M.plan_pi[h] == val) M.plan_pi[h] = -1;
@@ -618,12 +623,10 @@ static void board_click(int kind, int val) {
     case RG_ACE: co->ace_reliance = ACE[val]; set_toast("공격 배분 변경"); break;
     case RG_BLOCK: co->block_commit = val == 1; set_toast(val ? "블로킹: 커밋" : "블로킹: 리드"); break;
     case RG_DEF: {
-        static const char *msg[] = {"페리미터: 강타에 강하고 페인트에 약함", "로테이션: 페인트 대비, 가운데 깊은 곳 약함", "미들업: 페인트에 가장 강함"};
-        co->defense = val; set_toast(msg[val]); break;
+        co->defense = val; set_toast(DEF_MSG[val]); break;
     }
     case RG_RCV: {
-        static const char *msg[] = {"리시브 3인: 리베로·아웃사이드", "리시브 4인", "리시브 5인: 세터 빼고 전원"};
-        co->receive = val; set_toast(msg[val]); break;
+        co->receive = val; set_toast(RCV_MSG[val]); break;
     }
     case RG_MARK: {
         int c7[7], list[6], n = 0;
@@ -912,19 +915,24 @@ void ui_update(uint32_t down, uint32_t held, int tx, int ty, bool touched) {
 
 int ui_state(void) { return (dec_on ? 1 : 0) | (board_on ? 2 : 0) | (view_over() ? 4 : 0) | (toast_t > 0 && !dec_on ? (text_w(&FONT_COND, toast) + 10) << 8 : 0); }
 
-uint32_t ui_dbg[3];
-void ui_draw(Canvas *c) {
-    uint32_t t0 = cpuGetTiming();
-    cv_clear(c, C_PANEL);
-    ui_dbg[0] = (cpuGetTiming() - t0) / 34;
-    if (dec_on) draw_decision(c);
-    else if (board_on) draw_board(c);
-    else {
+// 아래 화면을 세 토막으로 그린다: 0 바탕과 위쪽, 1 카드·기록, 2 알림과 단추. 다음 토막 번호를 돌려준다 (0 = 다 그렸다).
+// DS 는 한 번에 다 그리면 6~8ms 라 한 장을 놓친다: 남는 시간에 한 토막씩 그리고 다 됐을 때만 내보낸다 (game.c)
+int ui_kind(void) { return dec_on ? 1 : board_on ? 2 : 0; }
+int ui_draw_part(Canvas *c, int part) {
+    static int was; const int now = dec_on ? 1 : board_on ? 2 : 4 + card_team * 32 + card_pi;
+    if (part && now != was) part = 0;      // 그리는 사이 화면이 바뀌었다: 처음부터
+    was = now;
+    if (part == 0) {
+        cv_clear(c, C_PANEL);
+        if (dec_on) { draw_decision(c); return 2; }
+        if (board_on) { draw_board(c); return 2; }
         draw_table(c);
-        if (card_team >= 0) draw_player_card(c);
-        else draw_log(c);
+        return 1;
     }
-    ui_dbg[1] = (cpuGetTiming() - t0) / 34;
+    if (part == 1) {
+        if (card_team >= 0) draw_player_card(c); else draw_log(c);
+        return 2;
+    }
     if (toast_t > 0 && !dec_on) {
         int tw = text_w(&FONT_COND, toast) + 10;
         cv_round(c, 128 - tw / 2, 150, tw, 14, 2, C_GOLD);
@@ -936,4 +944,6 @@ void ui_draw(Canvas *c) {
     btn_draw(c, 1, "작전판", board_on);
     btn_draw(c, 2, view_over() ? (story_in_story_match() ? "계속 ▶" : "다시 고르기") : net_on() ? "나가기" : "세트 스킵", view_over() && story_in_story_match());
     btn_draw(c, 3, view_cut_enabled() ? "컷신 ON" : "컷신 OFF", view_cut_enabled());
+    return 0;
 }
+void ui_draw(Canvas *c) { for (int k = 0; (k = ui_draw_part(c, k)) != 0;) ; }

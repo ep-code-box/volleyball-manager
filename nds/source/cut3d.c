@@ -15,7 +15,7 @@ enum { CK = 64, CW, CT, CTD, CTL, CTK, CTM, CDK, CG, CH1, CH2, CH3, CH4, CC_END 
 static Col pal[CC_END - CK];
 static const Team *tm;
 static const Player *pl;
-static Canvas *cv[2];      // 0 뒤(BG3) 1 앞(HUD)
+static Canvas *cv[3];      // 0 뒤(BG3) 1 앞(HUD) 2 stash (DS: 다음 장면을 미리 그려 둔다)
 static int layer, kind;
 static float cue_at;           // 여기까지 소리를 냈다
 static bool bg_new;
@@ -28,7 +28,8 @@ static bool once(int key) { bool n = key != last_key; last_key = key; bg_new = n
 #endif
 #ifndef SPIKE_HOST
 static uint8_t *stash;         // 멈춘 앞 그림(유리 조각의 바탕)을 담아 두고 복사해 쓴다
-static int stash_id;
+static int stash_id;           // 거기 든 그림: 1 유리 바탕, 2~4 금이 번진 단계
+static int stash_at, card_at;  // 미리 그리기: 다음에 할 걸음 (한 장에 몰면 15~20ms 가 튀어 30장을 깬다)
 static uint8_t head[256];      // 관중 머리 윤곽 (칸마다 높이)
 #endif
 
@@ -63,7 +64,7 @@ __attribute__((target("arm"), optimize("O3"))) static void poly(const V2 *p, int
         int j = i + 1 < n ? i + 1 : 0, u = Y[i] < Y[j] ? i : j, d = u == i ? j : i;
         int s = maxi(a, (Y[u] + 127) >> 8), e = mini(b, ((Y[d] + 127) >> 8) - 1);
         if (Y[u] == Y[d] || s > e) continue;
-        int k = (int)(((int64_t)(X[d] - X[u]) << 12) / (Y[d] - Y[u]));                 // 기울기 .12
+        int k = div64((int64_t)(X[d] - X[u]) << 12, Y[d] - Y[u]);                 // 기울기 .12 (나눗셈 장치)
         ey0[ne] = s; ey1[ne] = e; ex[ne] = X[u] + (int)(((int64_t)((s << 8) + 128 - Y[u]) * k) >> 12); sl[ne] = k; ne++;
     }
     cv_mark(cv_, a, b + 1);
@@ -108,15 +109,20 @@ static void tone(float ax, float by, float c0, int col) {
         }
 #else
     static const uint8_t M[4][8] = {{12, 6, 2, 6, 12, 16, 16, 16}, {8, 3, 1, 3, 8, 14, 16, 14}, {12, 16, 16, 16, 12, 6, 2, 6}, {8, 14, 16, 14, 8, 3, 1, 3}};   // 45도로 엇갈린 점
+    static uint32_t K[4][17][2];      // 줄·크기마다 여덟 점 가운데 칠할 자리: 한 점씩 견주지 않고 네 점을 한꺼번에 쓴다
+    if (!K[0][16][0]) for (int y = 0; y < 4; y++) for (int k = 1; k <= 16; k++) for (int i = 0; i < 8; i++) if (M[y][i] <= k) K[y][k][i >> 2] |= 0xFFu << ((i & 3) * 8);
     Canvas *c = cv[layer]; cv_mark(c, 0, 192);
+    const uint32_t ink = (uint32_t)col * 0x01010101u;
     int ia = (int)(ax * 3.75f * 8 * 4096 * 16), ib = (int)(by * 3.75f * 4096 * 16), v0 = (int)((c0 + by * -90) * 4096 * 16);
     for (int y = 0; y < 192; y++, v0 += ib) {
         if (v0 <= 0 && v0 + ia * 31 <= 0) continue;
-        int v = v0; uint8_t *r = c->px + y * 256; const uint8_t *m = M[(y >> 0) & 3];
-        for (int x = 0; x < 256; x += 8, v += ia) {
+        int v = v0; uint32_t *r = (uint32_t *)(void *)(c->px + y * 256); const uint32_t (*m)[2] = (const uint32_t (*)[2])K[y & 3];
+        for (int x = 0; x < 32; x++, v += ia, r += 2) {
             int k = v >> 12;
             if (k <= 0) continue;
-            for (int i = 0; i < 8; i++) if (m[i] <= k) r[x + i] = (uint8_t)col;
+            if (k >= 16) { r[0] = r[1] = ink; continue; }
+            const uint32_t a = m[k][0], b = m[k][1];
+            r[0] = (r[0] & ~a) | (ink & a); r[1] = (r[1] & ~b) | (ink & b);
         }
     }
 #endif
@@ -169,19 +175,24 @@ static void number(int v, float x, float y, float h, float w, float skew, int co
 #define SN 13
 #define SR 5
 static V2 grid[SN][SR + 1];
+static float crack_r[SN][SR];      // 맞은 점에서 떨어진 거리
 static void cracks(float cx, float cy, int seed) {
     static const float R[SR + 1] = {0, 60, 170, 340, 620, 1300};
+    static float kx, ky; static int ks = -1;
+    if (seed == ks && cx == kx && cy == ky) return;      // 같은 금을 장마다 다시 셈하지 않는다
+    kx = cx; ky = cy; ks = seed;
     rs = (uint32_t)seed * 104729u + 5;
     for (int i = 0; i < SN; i++) {
         float a = (i + rn(-.36f, .36f)) / SN * 6.2831853f;
         for (int k = 0; k <= SR; k++) { float r = R[k] * rn(.75f, 1.25f), b = a + (k ? rn(-.1f, .1f) : 0); grid[i][k] = v2(cx + r * cosf(b), cy + r * sinf(b)); }
     }
+    for (int i = 0; i < SN; i++) for (int k = 0; k < SR; k++) crack_r[i][k] = hypotf(grid[i][k].x - cx, grid[i][k].y - cy);
 }
-static void crack_lines(float rmin, float rmax, float w, int col, float cx, float cy) {
-    for (int i = 0; i < SN; i++)
+static void crack_lines(float rmin, float rmax, float w, int col, int i0, int i1) {      // 거리가 rmin~rmax 인 조각, 살 i0~i1-1
+    for (int i = i0; i < i1; i++)
         for (int k = 0; k < SR; k++) {
             V2 a = grid[i][k], b = grid[i][k + 1], d = grid[(i + 1) % SN][k + 1];
-            float r = hypotf(a.x - cx, a.y - cy);
+            const float r = crack_r[i][k];
             if (r < rmin || r > rmax) continue;
             line(a.x, a.y, b.x, b.y, w, col);
             line(b.x, b.y, d.x, d.y, w, col);
@@ -244,6 +255,32 @@ static void ball_in(float f, float ang, float k) {
     view_ball_at(b[0], b[1], b[2] * k, ang);
 }
 
+// ─────────────────────────────── 미리 그리기 (DS): 앞 장면이 도는 동안 다음 장면의 멈춘 그림을 한 걸음씩 그려 둔다
+#ifndef SPIKE_HOST
+static void glass_step(void) {      // 유리 조각의 바탕: 도약 장면 동안
+    if (!stash || stash_id == 1) return;
+    const int was = layer; layer = 2;
+    if (stash_at == 0) { clear(CDK); quad(-100, -100, 250, -100, -40, 640, -400, 640, CTK); }
+    else if (stash_at == 1) cracks(610, 250, 8);
+    else crack_lines(-1, 2000, 4, CTM, stash_at - 2, stash_at - 1);
+    if (++stash_at == SN + 2) { stash_id = 1; stash_at = 0; }
+    layer = was;
+}
+static void crack_step(float hx, float hy, int id) {      // 타격: 맞은 점에서 번지는 금. 단계마다 늘어난 만큼만 덧그린다
+    static const float R[5] = {0, 0, 230, 600, 1500};
+    if (!stash || stash_id >= id) return;
+    const int was = layer; layer = 2;
+    if (stash_id < 2) { clear(C_CLEAR); cracks(hx, hy, 5); crack_lines(40, R[2], 4, CK, 0, SN); stash_id = 2; }
+    while (stash_id < id) {
+        for (int i = 0; i < SN; i++) for (int k = 0; k < SR; k++) if (crack_r[i][k] > R[stash_id] && crack_r[i][k] <= R[stash_id + 1] && crack_r[i][k] >= 40) {
+            const V2 a = grid[i][k], b = grid[i][k + 1], d = grid[(i + 1) % SN][k + 1]; line(a.x, a.y, b.x, b.y, 4, CK); line(b.x, b.y, d.x, d.y, 4, CK);
+        }
+        stash_id++;
+    }
+    layer = was;
+}
+#endif
+
 // ─────────────────────────────── 1 도약
 static void shot_jump(float i) {
     float u = clampf(i / 19, 0, 1);
@@ -269,6 +306,9 @@ static void shot_jump(float i) {
     r3_cut_char(0, &v, 0, 0);
     r3_cut_front();
     ball_in(minf(i, 19), 3.6f - i * .3f, 1);
+#ifndef SPIKE_HOST
+    glass_step();
+#endif
 }
 
 // ─────────────────────────────── 2 유리 조각 컷인
@@ -289,7 +329,7 @@ static void shot_glass(float i) {
 #ifdef SPIKE_HOST
     clear(CDK);
     quad(-100, -100, 250, -100, -40, 640, -400, 640, CTK);
-    crack_lines(-1, 2000, 3, CTM, 610, 250);
+    crack_lines(-1, 2000, 3, CTM, 0, SN);
     frame_poly(h, 4, 15, CK); frame_poly(h, 4, 9, CW); poly(h, 4, CT);
     // 손 조각: 타격 자세의 손을 크게
     CutView hv = base_view(CUT_FULL, 23 - kind * CUT_KIND_FRAMES);      // 손은 늘 스파이크의 펼친 손
@@ -320,13 +360,12 @@ static void shot_glass(float i) {
     r3_cut_front();
     if (i >= 3) { r3_circle(SX(bx), SY(by), br + 1, C(CK), 31); view_ball_at(SX(bx), SY(by), br, .6f + u * 2); }
     layer = 1;
-    if (stash && stash_id == 1) { cv_mark(cv[1], 0, 192); memcpy(cv[1]->px, stash, 256 * 192); }
+    if (stash) { while (stash_id != 1) glass_step(); cv_mark(cv[1], 0, 192); memcpy(cv[1]->px, stash, 256 * 192); }
     else {
         clear(CDK);
         quad(-100, -100, 250, -100, -40, 640, -400, 640, CTK);
         cracks(610, 250, 8);
-        crack_lines(-1, 2000, 4, CTM, 610, 250);
-        if (stash) { memcpy(stash, cv[1]->px, 256 * 192); stash_id = 1; }
+        crack_lines(-1, 2000, 4, CTM, 0, SN);
     }
     if (i >= 1) {
         frame_poly(h, 4, 15, CK); frame_poly(h, 4, 9, CW); poly(h, 4, CT);
@@ -341,6 +380,9 @@ static void shot_glass(float i) {
 #endif
 }
 
+#ifndef SPIKE_HOST
+static void card_step(void);
+#endif
 // ─────────────────────────────── 3 타격
 static void shot_hit(float i) {
     float b[3] = {126, 48, 14};
@@ -355,6 +397,10 @@ static void shot_hit(float i) {
         r3_cut_char(0, &v, 0, 0);
         r3_cut_front();
         ball_in(f, .4f, 1);
+#ifndef SPIKE_HOST
+        if (i >= 1) crack_step(hx, hy, 2);
+        if (i >= 3) { v = base_view(CUT_FULL, 23); v.rim_px = 1.7f; v.scale = 1.16f; r3_cut_warm(&v); }
+#endif
         return;
     }
     i -= 4;
@@ -372,28 +418,33 @@ static void shot_hit(float i) {
     float br = b[2] * (1.12f - .1f * ez(i / 3));
     r3_circle(b[0], b[1], br + 2, C(CK), 31);
     view_ball_at(b[0], b[1], br, .4f + i * .02f);
+#ifndef SPIKE_HOST
+    if (i >= 1 && i < 2) { v.scale = 1.16f - .12f * ez((i + 1) / 6); r3_cut_warm(&v); }      // 다음 장은 배경·금을 함께 새로 그린다: 바깥선 자세를 미리
+#endif
     if (i < 2) return;
     layer = 1;
 #ifndef SPIKE_HOST
     int id = i < 3 ? 2 : i < 5 ? 3 : 4;
-    if (stash && stash_id == id) { cv_mark(cv[1], 0, 192); memcpy(cv[1]->px, stash, 256 * 192); return; }
-    cracks(hx, hy, 5); crack_lines(40, id == 2 ? 230 : id == 3 ? 600 : 1500, 4, CK, hx, hy);
-    if (stash) { memcpy(stash, cv[1]->px, 256 * 192); stash_id = id; }
+    if (stash) { crack_step(hx, hy, id); cv_mark(cv[1], 0, 192); memcpy(cv[1]->px, stash, 256 * 192); }
+    else { cracks(hx, hy, 5); crack_lines(40, id == 2 ? 230 : id == 3 ? 600 : 1500, 4, CK, 0, SN); }
+    if (i >= 6 && !bg_new) card_step();      // 마무리 바탕을 뒤 그림 자리에 미리 그린다. 내보내는 것은 마무리의 첫 장이다 (bg_new)
+    if (i >= 8) { v = base_view(CUT_BUST, 24); v.scale = 1; v.rim_px = 2.6f; r3_cut_warm(&v); }
 #else
-    cracks(hx, hy, 5); crack_lines(40, (i - 1) * 230, 4, CK, hx, hy);
+    cracks(hx, hy, 5); crack_lines(40, (i - 1) * 230, 4, CK, 0, SN);
 #endif
 }
 
 // ─────────────────────────────── 4 마무리
-static void card_back(float i, int g0, int g1) {      // i = 99: 글자 g0~g1 만
-    layer = 0;
-    if (i > 90) goto word;
+static void card_part(int k) {      // 마무리의 바탕을 세 걸음으로
+    if (k == 0) {
     clear(CW);
     quad(250, -100, 970, -100, 970, 480, 330, 640, CT);
     quad(250, -100, 330, 640, 100, 640, 180, -100, CT);
     quad(480, -100, 720, -100, 310, 640, 150, 640, CTD);
+    } else if (k == 1) {
     tone(.00192f, .00111f, -1.30f, CTD);
     quad(-10, 540, 970, 440, 970, 640, -10, 640, CK);
+    } else {
     // 작은 조각: 도약 실루엣
     static const V2 PN[4] = {{212, 76}, {470, 24}, {520, 310}, {300, 372}};
     frame_poly(PN, 4, 13, CK); frame_poly(PN, 4, 7, CW); poly(PN, 4, CG);
@@ -404,6 +455,19 @@ static void card_back(float i, int g0, int g1) {      // i = 99: 글자 g0~g1 �
         for (int q = 0; q < 3; q++) { const int16_t *c = CUT_SIL_V[CUT_SIL_T[k][q]]; p[q] = v2(372 + c[0], 196 + c[1]); }
         poly(p, 3, CK);
     }
+    }
+}
+#ifndef SPIKE_HOST
+static void card_step(void) { if (card_at >= 3) return; const int was = layer; layer = 0; card_part(card_at++); layer = was; }
+#endif
+static void card_back(float i, int g0, int g1) {      // i = 99: 글자 g0~g1 만
+    layer = 0;
+    if (i > 90) goto word;
+#ifndef SPIKE_HOST
+    while (card_at < 3) card_step();
+#else
+    card_part(0); card_part(1); card_part(2);
+#endif
 word:;
     int nw = WORD[kind].n;
     float gh = nw == 4 ? 138 : nw == 3 ? 182 : 226, gs = nw == 4 ? 158 : nw == 3 ? 212 : 262;
@@ -467,7 +531,7 @@ static void shot_card(float i, Canvas *hud) {
 
 bool cut3_start(int k, const Team *t, const Player *p) {
 #ifndef SPIKE_HOST
-    crowd_profile(); stash_id = 0;
+    crowd_profile(); stash_id = stash_at = card_at = 0;
     if (!stash) stash = malloc(256 * 192);      // 없으면 매번 그린다 (느릴 뿐)
 #endif
 #ifndef SPIKE_HOST
@@ -491,6 +555,9 @@ void cut3_end(void) {
 
 bool cut3_draw(float t, Canvas *hud, Canvas *bg) {
     cv[0] = bg; cv[1] = hud;
+#ifndef SPIKE_HOST
+    static Canvas sc; sc = (Canvas){stash, 256, 192}; cv[2] = &sc;
+#endif
     colors();
     bg_new = true;
     float i = t * 30;

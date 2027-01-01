@@ -3,6 +3,8 @@
 NDS := ../nds/source
 # 검사가 사람의 저장 파일을 읽거나 덮어쓰지 않게
 export SPIKE_SAVE := -
+# 화면 검사는 대형이 다른 팀으로도 돌린다: 해강전자(다섯이 받음) 대 파스프링스, 스틸윙즈(한 명 앞으로) 대 2군(넷이 받음)
+FORMS = 4,7 3,5
 SRC := $(filter-out $(NDS)/main.c $(NDS)/r3d.c,$(wildcard $(NDS)/*.c)) r3d_host.c host.c gdext.c
 OUT := ../bin/libspike.dylib
 CFLAGS := -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -fPIC -fvisibility=hidden -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 -w
@@ -22,6 +24,10 @@ clean:
 	rm -f $(OUT)
 
 # 모든 검사를 한 번에, 지난 기준과 달라진 수치까지: make -C native check   (의도한 변화면 ACCEPT=1 로 기준을 새로 적는다)
+# 여러 경기를 나눠 도는 검사가 한꺼번에 돌리는 수. 기계가 바쁘면 make -C native check PAR=2 JOBS=1 처럼 줄인다
+PAR ?= 4
+PAR3 := $(shell [ $(PAR) -lt 3 ] && echo $(PAR) || echo 3)
+PAR2 := $(shell [ $(PAR) -lt 2 ] && echo $(PAR) || echo 2)
 check:
 	@python3 -u check.py
 .PHONY: check
@@ -52,20 +58,31 @@ $(ANDROID_OUT): $(SRC) $(wildcard $(NDS)/*.h) shim/nds.h host.h Makefile
 .PHONY: android
 
 # 공이 손에 붙는지 (접촉 순간 손-공 거리): make -C native contact
+# 3D 판은 구르기 디그가 나오는 경기를 하나 더 돌린다 (첫 경기에는 안 나와 규격 M5 를 재지 못한다. 구르기가 0번이면 실패)
 contact:
-	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w $(X) -arch arm64 -o /tmp/spike_contact $(filter-out gdext.c,$(SRC)) contact_test.c -lm && /tmp/spike_contact
+	cc -O2 -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w $(X) -arch arm64 -o /tmp/spike_contact $(filter-out gdext.c,$(SRC)) contact_test.c -lm && /tmp/spike_contact $(if $(X),&& /tmp/spike_contact 40000 307 1)
 .PHONY: contact
 
 # 화면에 그려진 몸과 공이 한 장 사이에 순간이동하지 않는가: 여덟 번 나눠 돌린다
 jump-check:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -arch arm64 -o /tmp/spike_jump $(filter-out gdext.c $(NDS)/view.c,$(SRC)) jump_test.c -lm
-	@printf '%s\n' 17 27 37 47 57 67 77 87 | xargs -P 4 -I{} /tmp/spike_jump {}
+	@printf '%s\n' 17 27 37 47 57 67 77 87 | xargs -P $(PAR) -I{} /tmp/spike_jump {}
+	@for t in $(FORMS); do printf '%s\n' 17 27 | SPIKE_TEAMS=$$t xargs -P $(PAR2) -I{} /tmp/spike_jump {} || exit 1; done
 .PHONY: jump-check
 
-# 랠리 규칙 (docs/ENGINE_SPEC.md): 몸을 날리는 기준, 받은 자세로 안 미끄러짐, 제 코트, 여섯 명, 공 높이
+# 득점 뒤: 같은 자세가 셋을 넘지 않고, 이긴 팀이 모이거나 손을 마주치는가
+after-check:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -arch arm64 -o /tmp/spike_after $(filter-out gdext.c $(NDS)/view.c,$(SRC)) after_test.c -lm
+	@printf '%s\n' 14 17 37 57 | xargs -P $(PAR) -I{} /tmp/spike_after {}
+.PHONY: after-check
+
+# 랠리 규칙 (docs/ENGINE_SPEC.md): 몸을 날리는 기준, 받은 자세로 안 미끄러짐, 제 코트, 여섯 명, 공 높이, 수비 자리·움직임(N7~N12)
+# 스무 경기를 본다: 기본 팀과 네 짝(RULE_TEAMS) × 씨앗 넷. 여덟 경기만 볼 때는 수비 자리(N8)가 3,5 씨앗 47 에서만 어긋나는 것을 놓쳤다 (2027-01-01)
+RULE_TEAMS = 4,7 3,5 6,1 7,3
 rules-check:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -arch arm64 -o /tmp/spike_rules $(filter-out gdext.c $(NDS)/view.c,$(SRC)) rules_test.c -lm
-	@printf '%s\n' 17 27 37 47 | xargs -P 4 -I{} /tmp/spike_rules {}
+	@printf '%s\n' 17 27 37 47 | xargs -P $(PAR) -I{} /tmp/spike_rules {}
+	@for t in $(RULE_TEAMS); do printf '%s\n' 17 27 37 47 | SPIKE_TEAMS=$$t xargs -P $(PAR2) -I{} /tmp/spike_rules {} || exit 1; done
 .PHONY: rules-check
 
 # 막는 손이 때리는 손보다 조금 낮고 네트 위인지, 공이 화면 위로 안 나가는지: make -C native height
@@ -81,7 +98,8 @@ PASS_O := $(patsubst %.c,/tmp/spike_pass_o/%.o,$(notdir $(filter-out gdext.c $(N
 vpath %.c $(NDS)
 pass: $(PASS_O)
 	@cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -arch arm64 -o /tmp/spike_pass $(PASS_O) pass_test.c -lm
-	@printf '%s\n' 777 5 42 9 | xargs -P 4 -I{} /tmp/spike_pass 30000 {}
+	@printf '%s\n' 777 5 42 9 | xargs -P $(PAR) -I{} /tmp/spike_pass 30000 {}
+	@for t in $(FORMS); do printf '%s\n' 777 5 | SPIKE_TEAMS=$$t xargs -P $(PAR2) -I{} /tmp/spike_pass 30000 {} || exit 1; done
 .PHONY: pass
 
 # 시뮬레이션 통계 (엔진만, 화면 없음): make -C native stats [N=300]
@@ -180,6 +198,18 @@ engine-print:
 	cc -O2 -std=gnu11 -I$(NDS) -o /tmp/spike_engine_print engine_print_test.c $(NDS)/engine.c $(NDS)/data.c -lm && /tmp/spike_engine_print
 .PHONY: engine-print
 
+# 팀별 대형이 모두 다른지, 파스프링스가 코스를 더 잘 읽고 에이스에게 서브하는지
+form-check:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -o /tmp/spike_form form_test.c $(NDS)/engine.c $(NDS)/data.c -lm && /tmp/spike_form
+.PHONY: form-check
+
+# 승률 표 (검사가 아니라 재는 도구라 check 에 안 들어간다): 팀끼리 N 경기씩 (O=팀 번호면 그 팀만), 이야기 1~8화 N 판
+balance:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -o /tmp/spike_balance balance.c $(NDS)/engine.c $(NDS)/data.c -lm && /tmp/spike_balance $(or $(N),2000) $(O)
+story-bal:
+	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w -o /tmp/spike_story_bal $(filter-out gdext.c $(NDS)/story.c,$(SRC)) story_bal.c -lm && /tmp/spike_story_bal $(or $(N),80)
+.PHONY: balance story-bal
+
 # 온라인 대전: 주고받는 자료 (빠진 칸·깨진 자료)
 net-check:
 	cc -O2 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -std=gnu11 -DSPIKE_HOST -Ishim -I$(NDS) -I. -w -o /tmp/spike_net_test net_test.c $(NDS)/engine.c $(NDS)/data.c -lm && /tmp/spike_net_test
@@ -197,7 +227,7 @@ story-run-check:
 # 랠리 전 제자리로 걸을 때 서로 겹치지 않는지
 walk-check:
 	cc -O2 -std=gnu11 -DSPIKE_HOST -DM3D -Ishim -I$(NDS) -I. -w $(X) -o /tmp/spike_walk $(filter-out gdext.c $(NDS)/view.c,$(SRC)) walk_test.c -lm
-	@printf '%s\n' 777 5 42 | xargs -P 3 -I{} /tmp/spike_walk {}
+	@printf '%s\n' 777 5 42 | xargs -P $(PAR3) -I{} /tmp/spike_walk {}
 .PHONY: walk-check
 
 # 공격 코스 지시(작전판 코스 탭)의 효과와 균형

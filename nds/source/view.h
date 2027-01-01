@@ -27,6 +27,10 @@ void view_draw(Canvas *hud, Canvas *crowd, bool *crowd_dirty);
 void view_skip_set(void);
 void view_demo_cut(void);
 void view_cam(float *zoom, float *tex_x, float *tex_y);   // 관중 배경 확대용
+#define VIEW_HUD_ROWS 40              // 윗줄 표시(점수판·세트 표시·LIVE)가 놓이는 줄 수. 그 아래의 자막 띠·배너·카드는 옅어지지 않는다
+int view_hud_fade(void);              // 공이 윗줄 표시 뒤로 지나갈 때 그 줄을 얼마나 옅게 얹나: 0(또렷) ~ 10 (16분의 몇을 뒤 그림에 내주나)
+extern int view_hud_from;                // 이번 장의 표시는 이 줄부터 아래만 바뀌었다 (0 = 모두)
+extern const uint8_t *view_crowd_src;      // 관중 그림이 미리 그려 둔 것이면 그 자리 (없으면 NULL: crowd 캔버스)
 void view_resolve(int card);          // 결정 카드 선택
 void view_set_speed(float s);
 float view_speed(void);
@@ -62,3 +66,6 @@ extern int view_skips[3];         // 검사용: 내가 넘김 / 넘기려다 막
 
 // 관리 화면의 작은 기존 초상. 일반 대사 초상 배치와 독립적이다.
 void view_stage_portrait_rect(int side, int id, bool lit, int x, int y, int w, int h);
+bool view_rally_busy(void);      // 다음 랠리를 나눠 계산하는 중 (DS): 그동안 조작을 붙들어 둔다
+int view_scene(void);            // 지금 장면의 종류 (단계·다시보기): 화면 빠르기를 장면마다 정한다 (main.c)
+enum { VIEW_SCENE_RALLY = 1, VIEW_SCENE_CUT = 2 };      // view.c 의 PH_PLAY·PH_CUT (거기서 같은지 확인한다)

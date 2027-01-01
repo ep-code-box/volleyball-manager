@@ -1,6 +1,6 @@
 // 자동 생성: tools/mkhero.py
 #pragma once
-#define HERO_FRONT 1008      // 카메라를 보는 면 (사각형도 하나)
+#define HERO_FRONT 1015      // 카메라를 보는 면 (사각형도 하나)
 #define HERO_VERT 2763
 #define HERO_PAIRS 10
 static const uint8_t HERO_PAIR[HERO_PAIRS][2] = {{0,11}, {0,14}, {11,12}, {14,15}, {2,5}, {2,8}, {5,6}, {8,9}, {0,1}, {1,2}};      // 두 뼈를 반씩 섞는 행렬: 20번 자리부터

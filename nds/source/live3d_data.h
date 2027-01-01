@@ -2,14 +2,16 @@
 #pragma once
 #include <stdint.h>
 #define L3_BONES 20
-#define L3_KEYS 2291
-#define L3_CLIPS 48
+#define L3_KEYS 2704
+#define L3_CLIPS 56
 #define L3_KITS 8
 #define L3_EXPR 6
 #define L3_STYLES 18
 #define L3_HEADS 12   // 머리 그림 벌 수
-#define L3_FRONT 147   // 한 명이 쓰는 면
-#define L3_VERT 370    // 한 명이 쓰는 꼭짓점
+#define L3_FRONT 138   // 한 명이 쓰는 면
+#define L3_VERT 390    // 한 명이 쓰는 꼭짓점
+#define L3_PAIRS 10   // 두 뼈를 반씩 섞는 행렬: L3_BONES 번 자리부터
+static const uint8_t L3_PAIR[L3_PAIRS][2] = {{0,11}, {0,14}, {11,12}, {14,15}, {2,5}, {2,8}, {5,6}, {8,9}, {0,1}, {1,2}};
 #define L3_SEC_BODY 3
 #define L3_SEC_HEAD 4
 #define L3_BODY_COLS 92

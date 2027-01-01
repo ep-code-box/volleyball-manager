@@ -8,7 +8,7 @@ export WONDERFUL_TOOLCHAIN ?= /opt/wonderful
 
 NAME		:= spike_manager
 GAME_TITLE	:= Spike Manager
-GAME_SUBTITLE	:= Volleyball Manager v0.6.6
+GAME_SUBTITLE	:= Volleyball Manager v0.6.7
 GAME_AUTHOR	:= prototype
 GAME_ICON	:= art/icon/icon_B.png
 # 아이콘: 32x32 16색, tools/mkicon.py (컨셉아트의 뒤돌아보는 얼굴)
@@ -41,7 +41,10 @@ $(ELF): $(FP_ITCM)
 $(FP_ITCM): tools/softfloat_itcm.sh
 	@sh tools/softfloat_itcm.sh $(CC) $@
 
-$(ROM): nitrofs/spr_lz.bin nitrofs/portrait.bin
+$(ROM): nitrofs/spr_lz.bin nitrofs/portrait.bin nitrofs_3d/cutstrip.bin
+# 컷신 모델의 삼각형을 띠로 보내는 차례표: 모델(cut3d.bin)이 바뀌면 다시 만든다
+nitrofs_3d/cutstrip.bin: nitrofs_3d/cut3d.bin tools/mkcutstrip.py source/look.h
+	python3 tools/mkcutstrip.py
 nitrofs/spr_lz.bin: source/sprite_data.c tools/mksprite_bin.py
 	python3 tools/mksprite_bin.py
 # 초상은 롬 파일 시스템에서 읽는다(source/portrait.c). 생성물이 레포에 없어도 빌드에서 복원한다

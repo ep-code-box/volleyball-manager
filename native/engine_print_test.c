@@ -4,16 +4,16 @@
 #include <string.h>
 #include "../nds/source/engine.h"
 #ifndef EXPECT
-#define EXPECT 0x1515495bu
+#define EXPECT 0x45d0a863u
 #endif
 static uint32_t h = 2166136261u;
 static void mix(int v) { for (int i = 0; i < 4; i++) { h ^= (uint32_t)v >> (i * 8) & 255; h *= 16777619u; } }
 static void mixs(const char *s) { while (*s) { h ^= (uint8_t)*s++; h *= 16777619u; } }
 int main(void) {
-    static Match m; static Rally r; static Event ev[16]; static Decision d;
+    static Match m; static Team mine, pas; build_story_team(&mine); build_story_opp(&pas, OPP_PAS); static Rally r; static Event ev[16]; static Decision d;
     int rallies = 0, cards = 0;
-    for (int g = 0; g < 300; g++) {
-        match_init(&m, 9000 + g);
+    for (int g = 0; g < 360; g++) {      // 끝의 예순 경기는 파스프링스: 그 팀만 쓰는 코드(에이스 서브·길목 수비)도 지킨다
+        if (g < 300) match_init(&m, 9000 + g); else match_init_teams(&m, &mine, &pas, 9000 + g);
         while (!m.finished) {
             match_sim_rally(&m, &r); rallies++;
             mix(r.winner); mix(r.nbeats); mix(r.server); mix(r.exchanges); mixs(r.summary);
@@ -26,7 +26,7 @@ int main(void) {
         }
         mix(m.winner); mix(m.nsets); mix(m.rally_no);
     }
-    printf("300경기 %d랠리 지시 %d번, 지문 %08x\n", rallies, cards, h);
+    printf("360경기 %d랠리 지시 %d번, 지문 %08x\n", rallies, cards, h);
     if (EXPECT && h != EXPECT) { printf("지문이 다르다: 기대 %08x. 일부러 엔진을 바꾼 것이 아니면 실수다\n", EXPECT); return 1; }
     return 0;
 }

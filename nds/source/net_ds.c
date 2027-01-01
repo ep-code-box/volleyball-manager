@@ -20,6 +20,7 @@ extern volatile uint32_t vblanks;
 static int mode, arg0;                         // 게임이 시킨 일
 static enum { W_OFF, W_SCAN, W_JOIN, W_UP } wifi;
 static enum { L_IDLE, L_DIAL, L_HAND, L_OPEN } line;
+static bool ver_done;                          // 새 버전을 물어봤다 (켠 뒤 한 번)
 static uint32_t wifi_t, line_t, news_t, ping_t;
 static int sock = -1;
 static bool paired;                            // 상대와 이어졌다
@@ -93,7 +94,7 @@ static void hang_up(void) {
     }
     sock = -1; nrx = used = ntx = 0; paired = false; line = L_IDLE; line_t = vblanks;
 }
-static bool dial(void) {      // 이름 찾기와 연결은 잠깐(보통 0.1초쯤) 멈춘다
+static bool reach(void) {     // 중계 서버까지 잇는다. 이름 찾기와 연결은 잠깐(보통 0.1초쯤) 멈춘다
     if (!have_ip) {
         struct hostent *h = gethostbyname(RELAY_HOST);
         if (!h || !h->h_addr_list[0]) return false;
@@ -104,6 +105,10 @@ static bool dial(void) {      // 이름 찾기와 연결은 잠깐(보통 0.1초
     struct sockaddr_in a = {0};
     a.sin_family = AF_INET; a.sin_port = htons(80); a.sin_addr = relay_ip;
     if (connect(sock, (struct sockaddr *)&a, sizeof(a))) { closesocket(sock); sock = -1; have_ip = false; return false; }
+    return true;
+}
+static bool dial(void) {
+    if (!reach()) return false;
     char path[80];
     if (mode == NM_HOST) snprintf(path, sizeof(path), "/host?%s", room);
     else snprintf(path, sizeof(path), "/join/%06d?", arg0 & 0xfffff);
@@ -133,6 +138,27 @@ static void word(char *s) {      // 서버의 약속 (relay/room.js 머리말)
     }
 }
 
+// 새 버전 안내 (relay/version.js): 온라인 화면에서 방을 고르는 동안 한 번만 묻는다. 안 되면 조용히 넘어간다.
+// 타이틀에서 묻지 않는 것은, 와이파이를 켜는 데 몇 초가 걸리고 와이파이가 없는 에뮬레이터도 있어서다
+static void drop(void) { if (sock >= 0) closesocket(sock); sock = -1; nrx = used = ntx = 0; }
+static void ver_tick(void) {
+    if (ver_done) return;
+    if (sock < 0) {
+        if (!past(line_t, 30)) return;
+        if (!reach()) { ver_done = true; return; }
+        ntx = snprintf((char *)tx, sizeof(tx), "GET /version HTTP/1.1\r\nHost: " RELAY_HOST "\r\nConnection: close\r\n\r\n");
+        nrx = 0; news_t = vblanks;
+    }
+    flush();
+    int n = recv(sock, rx + nrx, 2047 - (size_t)nrx, MSG_DONTWAIT);
+    if (n > 0) nrx += n;
+    rx[nrx] = 0;
+    const char *b = strstr((char *)rx, "\r\n\r\n"), *v = b ? strchr(b, 'v') : NULL;
+    if (v && strchr(v, '\n')) { if (!memcmp(rx, "HTTP/1.1 200", 12)) net_latest(net_version_code(v)); ver_done = true; }
+    else if (n == 0 || nrx >= 2047 || past(news_t, 8 * 60)) ver_done = true;
+    if (ver_done) drop();
+}
+
 // ─────────────────────────────── 게임이 부르는 것
 void plat_net_cmd(int m, int arg) {
     if (mode == NM_HOST && !paired && line == L_OPEN) say("bye");
@@ -148,11 +174,11 @@ int plat_net_recv(uint8_t *msg, int cap) {      // 매 프레임 불린다: 연�
     if (mode == NM_OFF) return 0;
     cothread_yield();              // 받는 일은 dswifi 의 협력 스레드가 한다: 차례를 넘겨주지 않으면 아무것도 도착하지 않는다
     if (!wifi_tick()) {
-        if (sock >= 0) broken();
+        if (sock >= 0) { if (mode == NM_HOST || mode == NM_CODE) broken(); else drop(); }
         else if ((mode == NM_HOST || mode == NM_CODE) && past(line_t, 25 * 60)) { line_t = vblanks; net_code(NC_DOWN); }
         return 0;
     }
-    if (mode != NM_HOST && mode != NM_CODE) return 0;
+    if (mode != NM_HOST && mode != NM_CODE) { ver_tick(); return 0; }
     if (line == L_IDLE) { if (past(line_t, 180)) { line = L_DIAL; line_t = vblanks; } return 0; }
     if (line == L_DIAL) { if (past(line_t, 4) && !dial()) broken(); return 0; }      // "연결하는 중"을 먼저 그린 뒤에
     flush();

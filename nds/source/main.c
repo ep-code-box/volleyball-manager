@@ -1,6 +1,7 @@
 // Spike Manager (가제) — NDS
 // 위 화면: TV 중계 (3D 하드웨어 + HUD 비트맵 + 관중 비트맵) / 아래 화면: 감독 태블릿
 #include <nds.h>
+#include "task.h"
 #include <fat.h>
 #include <stdio.h>
 #include <string.h>
@@ -19,9 +20,73 @@
 #include <malloc.h>
 #include <errno.h>
 
-static uint8_t buf_hud[256 * 192], buf_crowd[256 * 192], buf_sub[256 * 192];
+static uint8_t __attribute__((aligned(32))) buf_hud[256 * 192], buf_crowd[256 * 192], buf_sub[256 * 192];      // 낱말·줄 단위로 쓰고 보낸다
 volatile uint32_t vblanks;        // music.c 도 본다
-static void on_vblank(void) { vblanks++; }
+// 공이 윗줄 표시(점수판·세트 표시·LIVE) 뒤로 지나갈 때 그 줄만 옅게 얹는다 (규격 C5). 표시는 자막 띠·배너와 같은 층(BG2)이라
+// 층을 통째로 흐리지 않고, 화면이 그려지는 도중에 섞기 값을 바꾼다: 수직 귀선에서 윗줄 값으로, 윗줄이 끝나는 주사선에서 다시 또렷하게(16:0).
+// 윗줄 표시는 35번 줄에서 끝나고 그 아래 네 줄은 비어 있어, 바꾸는 순간이 한두 줄 늦어도 보이지 않는다
+static volatile uint16_t hud_blend = 16;      // REG_BLDALPHA: 아래 5비트 = 표시 몫(EVA), 8비트부터 = 뒤 그림 몫(EVB)
+// 다 그린 장을 화면에 내보내는 일. 초당 60장으로 가는 경기 장면에서는 다 그린 뒤 수직 귀선을 기다리지 않고 다음 장의 갱신(선수 이동·공)을 미리 하고,
+// 내보내기는 수직 귀선 인터럽트가 맡는다. 셈이 몰린 장(박자가 바뀌며 길을 찾는 장)이 귀선을 조금 넘겨도 다음 그리기에서 따라잡아 장을 놓치지 않는다
+static struct {
+    volatile bool on;              // 내보낼 장이 기다린다
+    volatile uint32_t shown, was;  // 마지막으로 나간 장·그 앞 장의 수직 귀선
+    uint32_t rows[6]; bool hud, sub; const uint8_t *crowd;
+    int inv, bx, by; uint16_t blend; uint8_t late;
+    uint8_t *to_hud, *to_crowd, *to_sub;
+} out;
+static void present_now(void) {      // 인터럽트에서도 부르므로 본체가 쓰는 DMA 3 대신 1 을 쓴다
+    r3_live_vblank();
+    REG_BG3PA = (int16_t)out.inv; REG_BG3PB = 0; REG_BG3PC = 0; REG_BG3PD = (int16_t)out.inv; REG_BG3X = out.bx; REG_BG3Y = out.by;
+    hud_blend = out.blend;
+    if (out.hud)
+        for (int y = 0; y < 192; y++)
+            if (out.rows[y >> 5] >> (y & 31) & 1) {
+                int y1 = y;
+                while (y1 < 192 && (out.rows[y1 >> 5] >> (y1 & 31) & 1)) y1++;
+                dmaCopyWords(1, buf_hud + y * 256, out.to_hud + y * 256, (uint32_t)(y1 - y) * 256);
+                y = y1;
+            }
+    if (out.crowd) dmaCopyWords(1, out.crowd, out.to_crowd, sizeof(buf_crowd));
+    if (out.sub) dmaCopyWords(1, buf_sub, out.to_sub, sizeof(buf_sub));
+    out.was = out.shown; out.shown = vblanks; out.on = false;
+}
+static void on_vblank(void) {
+    vblanks++;
+    if (out.on) {
+        if (r3_live_sent() || ++out.late > 2) { out.late = 0; present_now(); }      // 3D 칩이 아직 선수를 받는 중이면 그 장은 다음 귀선에 함께 나간다
+    }
+    REG_BLDALPHA = hud_blend;
+}
+static void on_vcount(void) { REG_BLDALPHA = 16; }
+
+// 박자: 하이라이트 컷만 초당 30장으로 고르게, 나머지 장면은 랠리까지 60장으로 간다. 어쩌다 한 장이 60장 시간을 넘기면 그 한 장만 길어지고,
+// 잇달아 넘칠 때만 30장으로 내린다. 랠리에서는 한번 내리면 그 랠리가 끝날 때까지 30장이고(오가면 더 끊겨 보인다), 다른 장면은 한동안 넉넉하면 되돌린다. 모든 장면을 30장으로 묶었더니 느려 보였다 (2027-01-01 사용자 "30프레임이 유지인데 느려보이는 기분").
+// 움직임은 흐른 시간으로 셈하므로 몇 장이든 빠르기는 같다
+static uint32_t frame_vb;      // 이번 화면의 일을 시작한 수직 귀선
+static int pace = 1;           // 한 장에 쓰는 수직 귀선 수
+static bool ahead;             // 지난 장을 인터럽트에 맡겨 내보냈다 (앞질러 가는 중)
+void plat_frame_gate(void) {
+    if (!ahead) return;
+    while (out.on) swiIntrWait(INTRWAIT_KEEP_FLAGS, IRQ_VBLANK);
+    frame_vb = out.shown;
+}
+int plat_lines(void) {
+    uint32_t v; int l;
+    do { v = vblanks; l = REG_VCOUNT; } while (v != vblanks);
+    return (int)(v - frame_vb) * 263 + (l >= 192 ? l - 192 : l + 71);
+}
+bool plat_room(int lines) { return plat_lines() + lines < (pace > 1 ? 410 : 263 - 16); }      // 30장 장면에서는 27ms 를 넘기지 않게 여유를 둔다
+static void pace_scene(bool in_match) {      // 한 장의 일이 끝났을 때
+    static int scene = -1, n, easy; static uint16_t over;      // over: 지난 열여섯 장 가운데 넘친 장
+    if (!in_match) { scene = -1; pace = 1; return; }
+    const int now = view_scene() & 31, used = plat_lines() - (int)(game_t_ui / 2130);      // 아래 화면은 남는 시간에 그리는 것이라 뺀다
+    if (now != scene) { scene = now; n = easy = 0; over = 0; pace = now == VIEW_SCENE_CUT ? 2 : 1; }
+    if (++n <= 12 || view_rally_busy() || now == VIEW_SCENE_CUT) return;      // 장면이 바뀌는 첫머리(다음 랠리 준비)는 빼고 본다
+    over = (uint16_t)(over << 1 | (ahead ? out.shown - out.was > 1 : used > 257)); easy = used < 252 ? easy + 1 : 0;      // 한 장은 263줄
+    if (pace == 1 && __builtin_popcount(over) >= 6) { pace = 2; easy = 0; }
+    else if (pace == 2 && easy >= 20 && now != VIEW_SCENE_RALLY) { pace = 1; over = 0; }
+}
 
 int main(void) {
     videoSetMode(MODE_5_3D);
@@ -34,7 +99,9 @@ int main(void) {
     bgSetPriority(bg2, 0);
     bgSetPriority(bg3, 3);
     REG_BG0CNT = BG_PRIORITY(1);                                 // 3D 레이어
-    REG_BLDCNT = BLEND_ALPHA | BLEND_SRC_BG0 | BLEND_DST_BG3;    // 3D 의 반투명(네트 천)이 뒤의 관중석과 섞이게. 없으면 관중석 위에서 까맣게 칠해진다
+    REG_BLDCNT = BLEND_ALPHA | BLEND_SRC_BG0 | BLEND_DST_BG3     // 3D 의 반투명(네트 천)이 뒤의 관중석과 섞이게. 없으면 관중석 위에서 까맣게 칠해진다
+               | BLEND_SRC_BG2 | BLEND_DST_BG0;                  // 표시 층(BG2)도 3D·관중석 위에 섞어 얹는다. 보통은 16:0 이라 그대로 덮는다 (on_vblank)
+    REG_BLDALPHA = 16;
     int sbg = bgInitSub(3, BgType_Bmp8, BgSize_B8_256x256, 0, 0);
 
     // 선수 그림은 롬 파일 시스템에서 읽는다 (spr_store.c). 못 열면 경기 화면이 비므로 이유를 띄우고 멈춘다
@@ -56,7 +123,11 @@ int main(void) {
     Canvas hud = {buf_hud, 256, 192}, crowd = {buf_crowd, 256, 192}, sub = {buf_sub, 256, 192};
     irqSet(IRQ_VBLANK, on_vblank);
     irqEnable(IRQ_VBLANK);
-    uint32_t last = vblanks, fps_mark = vblanks;
+    SetYtrigger(VIEW_HUD_ROWS - 2);
+    irqSet(IRQ_VCOUNT, on_vcount);
+    irqEnable(IRQ_VCOUNT);
+    out.to_hud = (uint8_t *)bgGetGfxPtr(bg2); out.to_crowd = (uint8_t *)bgGetGfxPtr(bg3); out.to_sub = (uint8_t *)bgGetGfxPtr(sbg);
+    uint32_t game_vb = vblanks, fps_mark = vblanks;      // game_vb: 지금 장이 화면에 나갈 수직 귀선 (게임 시간은 여기까지 흘렀다)
     int loops = 0, fps = 60;
     while (1) {
         static int dbg_vc, dbg_late, dbg_top, dbg_w;
@@ -74,13 +145,17 @@ int main(void) {
         } else touch_used = false;
         // 실제 흐른 vblank 수로 게임 시간 진행 (프레임이 떨어져도 속도는 유지)
         uint32_t now = vblanks;
-        int el = (int)(now - last);
-        last = now;
-        if (el < 1) el = 1;
+        const int ime = enterCriticalSection();
+        const uint32_t show = (out.on ? vblanks + 1 : out.shown) + (uint32_t)pace;      // 앞 장이 나갈(나간) 귀선 다음 박자
+        leaveCriticalSection(ime);
+        int el = (int)(show - game_vb);
+        if (el < 1) el = 1; else game_vb = show;
         if (el > 4) el = 4;
+        if (!ahead) frame_vb = now;
         bool was_match = story_match_mode();
         GameFrame gf = game_frame(&hud, &crowd, &sub, down, held, tp.px, tp.py, touched, el);
         if (gf.in_match != was_match) touch_used = true;   // 화면이 바뀐 터치는 한 번만
+        { int k = gf.in_match ? view_hud_fade() : 0; out.blend = (uint16_t)((16 - k) | k << 8); }
         loops++;
         // 1초 동안 가장 무거웠던 프레임 (L 표시용): 평균 fps가 떨어질 때 범인 찾기
         static uint32_t mx_u, mx_d, mx_ui, sh_u, sh_d, sh_ui, sh_fl, sh_fn;
@@ -111,35 +186,35 @@ int main(void) {
             }
         }
 
+        pace_scene(gf.in_match);
+        if (task_busy()) r3_live_wait(), task_run(pace > 1 || !ahead ? 405 : maxi(263 - 48, plat_lines() + 24));      // 나눠 하는 일: 남는 시간만큼
         // 관중 배경(BG3)을 카메라 줌에 맞춰 확대
         float cz, ctx, cty;
         view_cam(&cz, &ctx, &cty);
         if (cz < 1.0f) cz = 1.0f;
         int inv = (int)(256.0f / cz);
         dbg_vc = REG_VCOUNT; dbg_late = (int)(vblanks - now);   // 프레임 작업이 끝난 줄 (192 넘거나 vblank를 넘기면 30fps)
-        { uint32_t vb0 = vblanks; r3_present(); swiWaitForVBlank(); dbg_w = (int)(vblanks - vb0); }
-        REG_BG3PA = inv; REG_BG3PB = 0; REG_BG3PC = 0; REG_BG3PD = inv;
-        REG_BG3X = (int)(ctx * 256.0f);
-        REG_BG3Y = (int)(cty * 256.0f);
-        {   // HUD: 이번에 그린 줄 + 지난번에 그렸다 지운 줄만 이어진 덩어리로 보낸다
-            uint32_t m[6];
-            for (int i = 0; i < 6; i++) m[i] = hud.track ? (hud.cr[i] | hud.dr[i]) : 0xFFFFFFFFu;
-            for (int y = 0; y < 192; y++)
-                if (m[y >> 5] >> (y & 31) & 1) {
-                    int y1 = y;
-                    while (y1 < 192 && (m[y1 >> 5] >> (y1 & 31) & 1)) y1++;
-                    DC_FlushRange(buf_hud + y * 256, (y1 - y) * 256);
-                    dmaCopyWords(3, buf_hud + y * 256, (uint8_t *)bgGetGfxPtr(bg2) + y * 256, (y1 - y) * 256);
-                    y = y1;
-                }
+        // 내보낼 것을 적어 둔다: 표시는 이번에 그린 줄 + 지난번에 그렸다 지운 줄만, 지난 장 그대로면 보내지 않는다
+        out.inv = inv; out.bx = (int)(ctx * 256.0f); out.by = (int)(cty * 256.0f);
+        static uint16_t hud_sent; static bool hud_any;
+        out.hud = !hud_any || hud_sent != hud.gen || !hud.track || (held & KEY_L);
+        if (out.hud) {
+            const int from = hud_any && hud.track && !(held & KEY_L) ? view_hud_from : 0;
+            hud_sent = hud.gen; hud_any = true;
+            for (int i = 0; i < 6; i++) out.rows[i] = !hud.track ? 0xFFFFFFFFu : i * 32 + 32 <= from ? 0 : (hud.cr[i] | hud.dr[i]) & (i * 32 >= from ? 0xFFFFFFFFu : 0xFFFFFFFFu << (from & 31));
+            for (int i = 0; i < 6; i++) if (out.rows[i]) DC_FlushRange(buf_hud + i * 32 * 256, 32 * 256);
         }
-        if (gf.crowd_dirty) {
-            DC_FlushRange(buf_crowd, sizeof(buf_crowd));
-            dmaCopyWords(3, buf_crowd, bgGetGfxPtr(bg3), sizeof(buf_crowd));
-        }
-        if (gf.sub_dirty) {
-            DC_FlushRange(buf_sub, sizeof(buf_sub));
-            dmaCopyWords(3, buf_sub, bgGetGfxPtr(sbg), sizeof(buf_sub));
+        out.crowd = gf.crowd_dirty ? view_crowd_src ? view_crowd_src : buf_crowd : NULL;
+        if (out.crowd) DC_FlushRange(out.crowd, sizeof(buf_crowd));
+        out.sub = gf.sub_dirty;
+        if (out.sub) DC_FlushRange(buf_sub, sizeof(buf_sub));
+        ahead = gf.in_match && was_match && pace == 1;
+        if (ahead) { const int ime2 = enterCriticalSection(); r3_present(); out.on = true; leaveCriticalSection(ime2); }      // 나머지는 on_vblank 가
+        else {      // 30장 박자의 앞 귀선은 KEEP 으로 기다린다: 견주고 나서 온 귀선을 놓치면 한 장을 통째로 더 기다린다
+            uint32_t vb0 = vblanks;
+            while (gf.in_match && (int)(vblanks - frame_vb) < pace - 1) swiIntrWait(INTRWAIT_KEEP_FLAGS, IRQ_VBLANK);
+            r3_present(); swiWaitForVBlank(); dbg_w = (int)(vblanks - vb0);
+            r3_live_wait(); present_now();
         }
     }
     return 0;

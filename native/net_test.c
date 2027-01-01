@@ -30,8 +30,8 @@ static int cover(const char *name, int size, const Fld *f, int nf, const Skip *s
 static uint32_t rs = 77; static uint32_t rnd(void) { rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; return rs; }
 
 // 온라인 규격 지문. 이 둘이 이미 나간 판과 같아야 서로 붙는다 (게임 버전 번호와는 상관없다)
-#define EXPECT_TAG  0x5568be8eu      // 규격 번호와 표
-#define EXPECT_DATA 0x5b4ac20cu      // 양쪽이 각자 갖고 있는 팀·선수 자료와 번호 약속
+#define EXPECT_TAG  0x48eda787u      // 규격 번호와 표
+#define EXPECT_DATA 0x62dd4e80u      // 양쪽이 각자 갖고 있는 팀·선수 자료와 번호 약속
 static uint32_t data_print(void) {
     static uint8_t m[MSG_MAX]; static Team t[OPP_COUNT + 1]; static Match a; uint32_t h = 2166136261u;
 #define H(v) h = (h ^ (uint32_t)(v)) * 16777619u
@@ -47,7 +47,16 @@ static uint32_t data_print(void) {
     return h;
 }
 
+static void version_test(void) {      // 새 버전 안내: 더 새 것일 때만, 바깥에서 온 이상한 글자는 버린다
+    static const char *const BAD[] = {"", "v", "0.6", "v0.6.", "v0.6.7x", "v0.6.1000", "v-1.0.0", "unknown\n", "<html>", "v0..7"};
+    for (int i = 0; i < (int)(sizeof(BAD) / sizeof(*BAD)); i++) assert(!net_version_code(BAD[i]));
+    assert(net_version_code("v0.6.7\n") == 6007 && net_version_code("1.0.0") == 1000000 && net_version_code("v0.10.0\r\n") > net_version_code("v0.9.999"));
+    const int me = net_version_code(GAME_VERSION); assert(me);
+    assert(!net_new_version()); net_latest(me); assert(!net_new_version()); net_latest(me - 1); assert(!net_new_version()); net_latest(-5); assert(!net_new_version());
+    net_latest(12003004); assert(!strcmp(net_new_version(), "v12.3.4")); net_latest(0); assert(!net_new_version());
+}
 int main(void) {
+    version_test();
     int bad = 0;
     printf("온라인 규격 %s, 표 %08x, 자료 %08x\n", NET_VERSION, net_tag(), data_print());
     if (net_tag() != EXPECT_TAG || data_print() != EXPECT_DATA) { printf("이미 나간 판과 못 붙는다 (기대 %08x, %08x). 일부러 바꾼 것이면 net.c 의 NET_VERSION 을 올리고 여기 두 숫자를 새 값으로 적는다. 아니면 실수다\n", EXPECT_TAG, EXPECT_DATA); return 1; }

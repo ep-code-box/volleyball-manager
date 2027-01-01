@@ -13,7 +13,7 @@
 #endif
 
 #ifdef SPIKE_NET
-enum { NM_OFF, NM_HOST, NM_SEARCH, NM_JOIN, NM_CODE };                 // 바깥(전송)에 시키는 일
+enum { NM_OFF, NM_HOST, NM_SEARCH, NM_JOIN, NM_CODE, NM_PAGE };        // 바깥(전송)에 시키는 일. PAGE: 새 버전을 받는 곳을 연다 (PC·안드로이드)
 enum { NS_OFF, NS_WAIT, NS_SEARCH, NS_JOIN, NS_HELLO, NS_READY, NS_PLAY };   // 지금 상태. READY: 두 팀이 정해져 경기를 열 차례
 #define NET_ROOMS 3
 typedef struct { uint8_t team; bool same; } NetRoom;             // 방 주인의 팀, 버전이 같은가
@@ -28,6 +28,11 @@ void net_link(bool up);                                          // 상대와 �
 void net_found(const NetRoom *r, int n);
 enum { NC_NONE = -1, NC_SAME = -2, NC_VER = -3, NC_DOWN = -4 };  // 그런 방이 없다 / 같은 팀 / 버전이 다르다 / 중계 서버에 닿지 않는다
 void net_code(int c);                                            // 방 주인: 받은 방 코드. 손님: 0 은 방을 찾아 주인을 부르는 중. 음수는 NC_*
+
+// 새 버전 안내: 인터넷이 되면 바깥이 중계 서버에 가장 새 번호를 물어 알려 준다 (PC·안드로이드는 켤 때, DS 는 온라인 화면에서). 안 되면 조용히 넘어간다
+int net_version_code(const char *s);                             // "v0.6.7" → 6007, 꼴이 아니면 0
+void net_latest(int code);
+const char *net_new_version(void);                               // 지금 것보다 새 버전이 있으면 그 이름, 없으면 NULL
 
 void net_open_host(int team);
 void net_open_search(void);

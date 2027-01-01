@@ -10,7 +10,8 @@ const ASK := "SPIKE?"
 const ANS := "SPIKE!"
 const RELAY := "wss://spike-relay.spike-manager.workers.dev"      # 중계 서버 (relay/). 비우면 방 코드를 쓰지 않는다. 시험은 환경 변수 SPIKE_RELAY
 const NO_NEWS := 12.0           # 이만큼 소식이 없으면 끊긴 것으로 본다
-enum { OFF, HOST, SEARCH, JOIN, CODE }      # net.h NM_*
+const PAGE_URL := "https://github.com/ep-code-box/volleyball-manager/releases"      # 새 버전을 받는 곳 (주소는 서버가 주지 않고 여기 박아 둔다)
+enum { OFF, HOST, SEARCH, JOIN, CODE, PAGE }      # net.h NM_*
 const WHY := {"none": -1, "full": -1, "same": -2, "ver": -3}      # net.h NC_*
 
 var core
@@ -41,13 +42,32 @@ func setup(c) -> void:
 	relay = OS.get_environment("SPIKE_RELAY") if OS.has_environment("SPIKE_RELAY") else RELAY
 
 
+# 켤 때 한 번 가장 새 버전 번호를 묻는다 (relay/version.js). 보내는 것은 없고, 인터넷이 안 되면 조용히 넘어간다
+func _ready() -> void:
+	if relay == "":
+		return
+	var web := HTTPRequest.new()
+	web.timeout = 8.0
+	web.body_size_limit = 256
+	add_child(web)
+	web.request_completed.connect(func(result: int, status: int, _head: PackedStringArray, body: PackedByteArray) -> void:
+		var m := RegEx.create_from_string("^v(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\s*$").search(body.get_string_from_ascii())
+		if result == HTTPRequest.RESULT_SUCCESS and status == 200 and m:
+			core.net_latest(int(m.get_string(1)) * 1000000 + int(m.get_string(2)) * 1000 + int(m.get_string(3)))
+		web.queue_free())
+	if web.request("http" + relay.trim_prefix("ws").trim_suffix("/") + "/version") != OK:
+		web.queue_free()
+
+
 func _process(dt: float) -> void:
 	if core == null:
 		return
 	if mode == OFF or up:
 		_flush()                # 나가기 전 마지막 인사까지 보낸다
 	var cmd: int = core.net_cmd()
-	if cmd >= 0:
+	if cmd == PAGE:
+		OS.shell_open(PAGE_URL)
+	elif cmd >= 0:
 		_start(cmd & 255, cmd >> 8)
 	if udp:
 		_find(dt)

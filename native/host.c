@@ -25,6 +25,7 @@ float *r3_host_fb(int *w, int *h);
 
 static uint8_t buf_hud[VIEW_W_MAX * 192], buf_crowd[256 * 192], buf_sub[256 * 192];
 static Canvas hud = {buf_hud, 256, 192}, crowd = {buf_crowd, 256, 192}, sub = {buf_sub, 256, 192};
+static int hud_fade;      // 윗줄 표시를 옅게 얹는 정도 (view_hud_fade: DS 의 섞기 값과 같은 16분의 몇)
 static bool touch_used;
 
 bool plat_sub_room(void) { return true; }
@@ -125,6 +126,7 @@ int host_frame_el(uint32_t down, uint32_t held, int tx, int ty, bool touching, i
     } else touch_used = false;
     bool was_match = story_match_mode();
     GameFrame gf = game_frame(&hud, &crowd, &sub, down, held, tx, ty, touched, el);   // 3D 시작·끝은 view.c 가 부른다
+    hud_fade = gf.in_match ? view_hud_fade() : 0;
     if (gf.in_match != was_match) touch_used = true;
     int us = ui_state(), turn = turn_ask; turn_ask = 0;
     return (gf.in_match ? 1 : 0) | (gf.sub_dirty ? 2 : 0) | (us & 1 ? 4 : 0) | (us & 2 ? 8 : 0) | (gf.in_match && view_cutting() ? 16 : 0) | (turn ? 32 : 0) | (gf.in_match && us & 4 ? 64 : 0) | (us >> 8 << 8);
@@ -155,8 +157,8 @@ void host_top(uint8_t *out) {
         for (int x = 0; x < W; x++) {
             float sx = (x + 0.5f) / S;
             uint8_t *o = out + ((size_t)y * W + x) * 4;
-            uint8_t h = buf_hud[hy * 256 + (int)sx];
-            if (h) { c15(host_pal_main[h], o); continue; }
+            uint8_t h = buf_hud[hy * 256 + (int)sx], hk = hy < VIEW_HUD_ROWS ? hud_fade : 0;
+            if (h && !hk) { c15(host_pal_main[h], o); continue; }
             uint8_t px[4];
             memcpy(px, back, 4);
             int cx = (int)floorf(ctx + sx * inv);
@@ -170,6 +172,7 @@ void host_top(uint8_t *out) {
             o[1] = (uint8_t)fminf(255, f[1] * 255 + px[1] * k);
             o[2] = (uint8_t)fminf(255, f[2] * 255 + px[2] * k);
             o[3] = 255;
+            if (h) { uint8_t t[4]; c15(host_pal_main[h], t); for (int i = 0; i < 3; i++) o[i] = (uint8_t)((t[i] * (16 - hk) + o[i] * hk) / 16); }      // 옅게 얹은 윗줄 표시
         }
     }
 }
@@ -192,6 +195,7 @@ int host_layers(uint8_t *out, int cap) {
     for (int i = 0; i < hud.w * 192; i++) {
         uint8_t v = buf_hud[i];
         if (v) c15(host_pal_main[v], h + i * 4); else memset(h + i * 4, 0, 4);
+        if (v && hud_fade && i < hud.w * VIEW_HUD_ROWS) h[i * 4 + 3] = (uint8_t)(255 * (16 - hud_fade) / 16);      // 공이 뒤로 지나가는 윗줄 표시는 옅게 (Godot 가 이 불투명도로 얹는다)
     }
     c15(host_pal_main[0], b);
     float cam[3];

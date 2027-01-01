@@ -69,6 +69,7 @@ void pal_init(uint16_t *pal, const uint8_t t0[3], const uint8_t t1[3]) {
 }
 
 void cv_clear(Canvas *c, uint8_t col) {
+    c->gen++;
     if (!c->track) {   // 전체 지우기. 다음에 track을 켜면 처음 한 번은 전체를 지우도록 모든 줄을 그린 것으로 둔다
         memset(c->px, col, c->w * c->h);
         for (int i = 0; i < 6; i++) c->cr[i] = c->dr[i] = 0xFFFFFFFFu;

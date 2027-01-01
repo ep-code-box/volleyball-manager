@@ -6,7 +6,7 @@
 
 // track: 그린 줄을 줄 단위 비트(dr)로 기억해서 지우기·VRAM 복사를 그 줄만 한다 (경기 HUD는 위 점수판·아래 자막뿐이고 가운데는 비어 있다)
 // cr: 마지막 cv_clear가 지운 줄 (지난 프레임에 그렸던 줄 — VRAM에서도 지워야 한다)
-typedef struct { uint8_t *px; int w, h; bool track; uint32_t dr[6], cr[6]; } Canvas;
+typedef struct { uint8_t *px; int w, h; bool track; uint32_t dr[6], cr[6]; uint16_t gen; } Canvas;      // gen: 지우고 새로 그릴 때마다 는다. 지난 장과 같으면 그림이 그대로라 보내지 않아도 된다 (main.c)
 static inline void cv_mark(Canvas *c, int y0, int y1) {
     if (!c->track) return;
     if (y0 < 0) y0 = 0;

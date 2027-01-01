@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 R = Path(__file__).parents[2]; BALL = .105 / 1.25      # 몸을 1.25배로 그리므로 공 반지름은 모델 크기로 이만큼
 HOW = dict(SPIKE="hit", BACKATK="hit", QUICK="hit", TIP="hit", ROLL="hit", SET="toss", SETFAST="toss", BACKSET="toss", JSET="toss", JSETFAST="toss", JBACKSET="toss",
-           PASSLOW="arm", PASS="arm", PASSCHEST="arm", DIVE="far", LUNGE="far", PANCAKE="far", DIGROLL="far", BLOCK="block", BLOCKN="block", BLOCKF="block", RUNBACK="arm", SRV_STAND="hit", SRV_UNDER="hit", SRV_SPIKE="hit", SRV_JF="hit")
+           PASSLOW="arm", PASS="arm", PASSCHEST="arm", DIVE="far", LUNGE="far", PANCAKE="far", DIGROLL="far", BLOCK="block", BLOCKN="block", BLOCKF="block", PUSH="block", DUMP="hit", DIGKNEE="arm", DIGHIGH="block", RUNBACK="arm", SRV_STAND="hit", SRV_UNDER="hit", SRV_SPIKE="hit", SRV_JF="hit")
 
 m = (R / "assets/player3d/motion.bin").read_bytes(); nc, nb = struct.unpack_from("<2I", m); o = 8; N = {}
 for i in range(nb): N[m[o:o + 32].split(b"\0")[0].decode()] = i; o += 32

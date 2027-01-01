@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """모든 검사를 한 번에: make -C native check
-- native/Makefile 의 검사 목표를 스스로 찾아 네 개씩 같이 돌린다. 새 검사는 이름을 ...-check 로 지으면 저절로 들어간다.
+- native/Makefile 의 검사 목표를 스스로 찾아 네 개씩 같이 돌린다 (기계가 바쁘면 JOBS=2 처럼 줄인다). 새 검사는 이름을 ...-check 로 지으면 저절로 들어간다.
 - 하나라도 실패하면 실패로 끝난다.
 - 검사가 잰 수치를 native/baseline.txt (지난번 기준)와 견줘 달라진 줄을 보여 준다. 실패는 아니고 "이게 이랬나?"를 알아보기 위한 것이다.
   바뀐 것이 의도한 것이면 make -C native check ACCEPT=1 로 기준을 새로 적고 같이 커밋한다.
@@ -32,8 +32,10 @@ def spec():
     for c in sorted(set(re.findall(r"`([a-z0-9-]+-check)`", text))):
         if c not in found:
             bad.append(f"문서에 적힌 검사 {c} 가 Makefile 에 없다")
+    # 함수 이름은 화면 장치를 만지는 파일(DS 의 main.c·live3d.c·r3d.h, PC 의 native/host.c)에서도 찾는다: 규격 C5·N9 의 담당 코드가 거기 있다. 수치(#define)는 위 세 파일에서만 본다
+    hw = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "nds/source/main.c", ROOT / "nds/source/live3d.c", ROOT / "nds/source/r3d.h", HERE / "host.c"))
     for fn in sorted(set(re.findall(r"`([a-z_0-9]+)\(\)`", text))):
-        if not re.search(rf"\b{fn}\(", code):
+        if not re.search(rf"\b{fn}\(", code + "\n" + hw):
             bad.append(f"문서에 적힌 함수 {fn}() 가 코드에 없다")
     return rows, bad
 
@@ -50,7 +52,7 @@ def main():
     print(f"규격 문서: 수치 {len(rows)}개 확인" + "".join("\n  ✗ " + b for b in bad), flush=True)
     result = {}
     many = [n for n in names if n in MANY]      # 스스로 서너 개씩 나눠 도는 것은 하나씩, 나머지는 네 개씩 (컴퓨터에 여덟 개까지만)
-    with ThreadPoolExecutor(1) as one, ThreadPoolExecutor(4) as pool:
+    with ThreadPoolExecutor(1) as one, ThreadPoolExecutor(max(1, int(os.environ.get("JOBS", "4")))) as pool:
         jobs = [one.submit(run, n) for n in many] + [pool.submit(run, n) for n in names if n not in many]
         for job in as_completed(jobs):
             name, rc, out, err, sec = job.result()
@@ -79,4 +81,5 @@ def main():
     return bool(bad)
 
 
-sys.exit(main())
+if __name__ == "__main__":      # 다른 스크립트가 spec() 만 불러 쓸 때 검사 전체가 돌지 않게
+    sys.exit(main())

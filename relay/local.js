@@ -1,5 +1,6 @@
-// 이 맥에서 시험할 때 쓰는 중계 서버 (규칙은 room.js 그대로): deno run --allow-net=127.0.0.1 relay/local.js [포트]
+// 이 맥에서 시험할 때 쓰는 중계 서버 (규칙은 room.js 그대로): deno run --allow-net=127.0.0.1 relay/local.js [포트] [v9.9.9]
 import { newCode, parse, Room } from "./room.js";
+const VERSION = Deno.args[1];      // 새 버전 안내 시험: 이 번호를 답한다 (없으면 모른다고 답한다)
 
 const rooms = new Map();
 function at(code) {
@@ -16,6 +17,7 @@ function at(code) {
 }
 export function serve(port) {
   return Deno.serve({ hostname: "127.0.0.1", port, onListen() {} }, (req) => {
+    if (new URL(req.url).pathname === "/version") return new Response(VERSION ? VERSION + "\n" : "unknown\n", { status: VERSION ? 200 : 503 });
     const q = parse(req.url);
     if (!q || req.headers.get("upgrade") !== "websocket") return new Response("spike relay", { status: q ? 426 : 404 });
     if (!q.code) { q.code = newCode(); while (at(q.code).used()) q.code = newCode(); }

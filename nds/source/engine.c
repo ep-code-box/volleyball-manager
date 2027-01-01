@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "engine.h"
+#include "task.h"
 #include "strutil.h"
 
 #define NET_H 2.24f
@@ -26,6 +27,215 @@ static const ServeStyle SERVE_STYLE[4] = {
     {"플로터 서브", 1.12f, 3.8f, 2.4f, 0.03f, 0.025f, 0.8f},
     {"언더 서브", 1.3f, 4.6f, 1.05f, 0.015f, 0.012f, 0.5f},   // 범실을 줄이고 넣기만 하는 서브
 };
+
+// ─────────────────────────────── 대형의 크기 (docs/ENGINE_SPEC.md E9~E12)
+// 2026-12-31 사용자 "포메이션에 따른 차이도 좀 크면 좋겠는데". 서는 자리의 빈 곳 넓이(cov_gap)만으로는 차이가 작아 경기에서 느껴지지 않았다.
+// 대형마다 잘 막는 공 하나, 뚫리는 공 하나, 그 구멍을 찌르는 지시 하나를 둔다 (상대 감독 ai_plan 과 작전판 설명이 같은 짝을 쓴다):
+//   뒤를 넓게    : 깊게 선 셋이 강타를 받는다 (길게 때린 공도 기다렸다 받는다) / 블록 바로 뒤가 비어 페인트에 뚫린다 ← "앞으로 떨군다"
+//   공격 쪽으로  : 공격 쪽으로 몰려 직선 강타를 막는다 / 반대쪽 대각이 빈다 ← "크로스로 때린다"
+//   한 명 앞으로 : 블록 바로 뒤의 한 명이 페인트와 떨구는 연타를 받는다 / 뒤에 둘뿐이라 깊은 강타에 뚫린다 ← "길게 때린다"
+// 값은 득점·에이스 확률에 더한다. native/form_effect.c 로 재고 form-check 가 지킨다. 맞춘 기준: 지시가 없으면 세 대형의 전체 공격 득점이 같고,
+// 같은 팀 대형끼리의 승률이 45~55% 안이다 (어느 대형도 그냥 세지 않다: E11). 하나씩 -D 로 바꿔 잴 수 있다 (예: -DF_ROT_CROSS=0)
+// ── 수비 대형: 강타
+#ifndef F_PERI_POWER
+#define F_PERI_POWER -0.105f     // 뒤를 넓게: 강타 (속공 포함)
+#endif
+#ifndef F_ROT_QUICK
+#define F_ROT_QUICK 0.0f         // 공격 쪽으로: 속공 (옆 방향이 없어 타지 않는다)
+#endif
+#ifndef F_ROT_CROSS
+#define F_ROT_CROSS 0.127f        // 공격 쪽으로: 크로스 강타
+#endif
+#ifndef F_ROT_LINE
+#define F_ROT_LINE -0.30f       // 공격 쪽으로: 직선 강타
+#endif
+#ifndef F_MID_POWER
+#define F_MID_POWER 0.031f       // 한 명 앞으로: 강타 (속공 포함)
+#endif
+// ── 수비 대형: 떨구는 공 [페인트, 떨구는 연타, 깊은 연타]. 연타는 떨어진 깊이로 가른다 (SOFT_NEAR 안은 떨구는 연타 값, SOFT_FAR 밖은 깊은 연타 값, 사이는 잇는다)
+#ifndef F_PERI_TIP
+#define F_PERI_TIP 0.09f         // 뒤를 넓게: 페인트 (블록 바로 뒤)
+#endif
+#ifndef F_ROT_TIP
+#define F_ROT_TIP -0.115f
+#endif
+#ifndef F_MID_TIP
+#define F_MID_TIP -0.215f
+#endif
+#ifndef F_PERI_DROP
+#define F_PERI_DROP 0.335f        // 블록 뒤로 떨군 연타 (네트에서 SOFT_NEAR 안. 페인트보다 느려 원래 받기 쉬운 공이다)
+#endif
+#ifndef F_ROT_DROP
+#define F_ROT_DROP F_ROT_TIP
+#endif
+#ifndef F_MID_DROP
+#define F_MID_DROP F_MID_TIP
+#endif
+#ifndef F_PERI_ROLL
+#define F_PERI_ROLL -0.085f         // 깊이 떨어지는 연타: 깊게 선 수비수의 자리라 대형을 거의 타지 않는다 (자리에서 나오는 cov_gap 만)
+#endif
+#ifndef F_ROT_ROLL
+#define F_ROT_ROLL -0.04f
+#endif
+#ifndef F_MID_ROLL
+#define F_MID_ROLL -0.125f
+#endif
+#ifndef SOFT_NEAR
+#define SOFT_NEAR 3.2f           // 네트에서 이만큼 안에 떨어지면 블록 바로 뒤 (m)
+#endif
+#ifndef SOFT_FAR
+#define SOFT_FAR 5.6f            // 이보다 깊으면 깊게 선 수비수의 자리 (m)
+#endif
+#ifndef DROP_NEAR
+#define DROP_NEAR 3.2f           // 떨구는 연타가 떨어지는 깊이 (m): 블록 뒤와 깊게 선 수비 사이
+#endif
+#ifndef DROP_FAR
+#define DROP_FAR 5.6f
+#endif
+// ── 수비 대형: 밀어 넣기 (블록 바로 뒤 빈 곳에 손바닥으로: 페인트와 같은 자리에 떨어진다)
+#ifndef F_PERI_PUSH
+#define F_PERI_PUSH 0.32f
+#endif
+#ifndef F_ROT_PUSH
+#define F_ROT_PUSH -0.06f
+#endif
+#ifndef F_MID_PUSH
+#define F_MID_PUSH -0.06f
+#endif
+#ifndef BAN_PUSH
+#define BAN_PUSH 1.3f            // "연타 금지"여도 블록에 걸린 공은 손바닥으로 밀어 넣는다 (페인트·연타만 접는다). 예전에는 밀어 넣기도 반으로 줄어, 블록 뒤가 빈 대형을 상대로 금지의 벌이 너무 컸다
+#endif
+// ── 수비 대형: "길게 때린다"로 엔드라인 앞에 보낸 공에 더
+#ifndef F_PERI_DEEP
+#define F_PERI_DEEP 0.02f
+#endif
+#ifndef F_ROT_DEEP
+#define F_ROT_DEEP 0.0f
+#endif
+#ifndef F_MID_DEEP
+#define F_MID_DEEP 0.042f
+#endif
+// ── 지시가 "맡김"일 때 선수가 수비를 보고 고르는 몫 (경기 지능 100 일 때. 사람 팀·상대 팀 같은 규칙)
+#ifndef SEE_TIP_PERI
+#define SEE_TIP_PERI 0.5f        // 뒤를 넓게: 페인트를 고르는 무게를 이만큼 늘린다
+#endif
+#ifndef SEE_TIP_MID
+#define SEE_TIP_MID 0.0f        // 한 명 앞으로: 줄인다
+#endif
+#ifndef SEE_ROLL_PERI
+#define SEE_ROLL_PERI 0.0f      // 연타는 절반만
+#endif
+#ifndef SEE_ROLL_MID
+#define SEE_ROLL_MID 0.0f
+#endif
+#ifndef SEE_CROSS_ROT
+#define SEE_CROSS_ROT 0.12f      // 공격 쪽으로: 크로스로 때릴 확률에 더
+#endif
+#ifndef SEE_DROP_PERI
+#define SEE_DROP_PERI 1.0f       // 뒤를 넓게: 연타를 블록 뒤로 짧게 떨구는 비율
+#endif
+#ifndef BACKOFF_PERI
+#define BACKOFF_PERI 0.0f        // 떨구는 공을 안 쓰는 공격수에게 수비가 뒤로 물러나 기다리는 몫 (원래 강타 득점 −5%p 까지): 뒤를 넓게는 이미 물러나 있다
+#endif
+#ifndef BACKOFF_UP
+#define BACKOFF_UP 2.0f          // 같은 몫: 한 명이 올라온 두 대형 (올라온 한 명이 마음 놓고 물러난다)
+#endif
+#ifndef TIP_MORE_DROP
+#define TIP_MORE_DROP 1          // "앞으로 떨군다"로 보낸 연타는 블록 뒤(DROP_NEAR~DROP_FAR)에 떨어진다 (0 이면 예전처럼 깊은 곳)
+#endif
+#ifndef TIP_MORE_K
+#define TIP_MORE_K 0.8f          // "앞으로 떨군다"가 연타·페인트를 늘리는 세기 (1 이면 예전 값)
+#endif
+#ifndef READ_COURSE_HOLE
+#define READ_COURSE_HOLE 1.0f    // 길목에 미리 서는 팀(파스프링스)의 대형 구멍 크기 (1 이면 다른 팀과 같다)
+#endif
+// ── 서브 받는 인원 [3명, 4명, 5명] (E10)
+#ifndef RCV_ACE3
+#define RCV_ACE3 0.026f          // 에이스: 셋이 받으면 한 사람이 맡는 넓이가 넓다
+#endif
+#ifndef RCV_ACE4
+#define RCV_ACE4 -0.008f
+#endif
+#ifndef RCV_ACE5
+#define RCV_ACE5 -0.032f
+#endif
+#ifndef RCV_NARROW4
+#define RCV_NARROW4 0.3f         // 넷·다섯이 받으면 약한 리시버(RCV_NARROW_R 아래)도 좁은 자리만 맡아 못 받는 공이 준다: 모자람을 이만큼 메운다 (에이스 계산에서만)
+#endif
+#ifndef RCV_NARROW5
+#define RCV_NARROW5 0.65f
+#endif
+#ifndef RCV_NARROW_R
+#define RCV_NARROW_R 72.0f
+#endif
+#ifndef RCV_READY3
+#define RCV_READY3 1.8f          // 첫 공격의 세기: 받지 않는 공격수는 일찍 준비한다
+#endif
+#ifndef RCV_READY5
+#define RCV_READY5 -1.4f         // 다섯이 받으면 받는 줄에서 나와 뛰어야 한다
+#endif
+#ifndef RCV_QUICK3
+#define RCV_QUICK3 1.3f          // 첫 공격에서 속공·파이프·빠른 공격을 고르는 비율
+#endif
+#ifndef RCV_QUICK5
+#define RCV_QUICK5 0.68f
+#endif
+#ifndef RCV_SELF_QUICK
+#define RCV_SELF_QUICK 0.15f     // 서브를 받은 미들·후위 공격수 본인의 속공·파이프
+#endif
+#ifndef RCV_SELF_FAST
+#define RCV_SELF_FAST 0.75f       // 서브를 받은 선수 본인의 빠른 오픈·빠른 라이트·시간차
+#endif
+// ── 사이로 서브 (E12): 이득은 받는 사람 사이의 간격에 비례하고, 과녁이 좁은 값은 늘 낸다
+#ifndef SEAM_GAP3
+#define SEAM_GAP3 1.0f           // 한 사람이 맡는 폭 3.0m (9m ÷ 3)
+#endif
+#ifndef SEAM_GAP4
+#define SEAM_GAP4 0.375f         // 2.25m: (2.25 − 1.8) ÷ (3.0 − 1.8)
+#endif
+#ifndef SEAM_GAP5
+#define SEAM_GAP5 0.0f           // 1.8m: 사이가 없다
+#endif
+#ifndef SEAM_ACE
+#define SEAM_ACE 0.024f           // 셋이 받을 때 사이로 떨어진 서브의 에이스
+#endif
+#ifndef SEAM_Q
+#define SEAM_Q 6.0f              // 셋이 받을 때 사이로 온 서브의 리시브 품질 감점
+#endif
+#ifndef SEAM_ERR
+#define SEAM_ERR 0.008f          // 사이를 노린 서브의 범실
+#endif
+// ── 상대 감독이 저절로 쓰는 것 (끄고 재 볼 때 0)
+#ifndef AI_HOLE_FIRST
+#define AI_HOLE_FIRST 1          // 대형의 구멍부터 읽는다 (0 이면 예전 순서: 약한 수비수·높은 블로킹 다음에 "앞으로 떨군다")
+#endif
+#ifndef AI_READ_PERI
+#define AI_READ_PERI 1           // 상대 감독이 뒤를 넓게 선 수비를 보고 "앞으로 떨군다"를 쓴다 (0 이면 안 쓴다: 재 볼 때)
+#endif
+#ifndef AI_READ_CROSS
+#define AI_READ_CROSS 1          // 공격 쪽으로 선 상대에게 "크로스로 때린다"
+#endif
+#ifndef AI_READ_SEAM
+#define AI_READ_SEAM 1           // 셋이 받는 상대에게 "사이로 서브한다" (2 면 공격 지시보다 먼저: 재 볼 때만)
+#endif
+#ifndef AI_FOLD_TIPS
+#define AI_FOLD_TIPS 0           // 1 이면 한 명 앞으로 선 상대에게 떨구던 것을 접는다. 끈 까닭: 팀이 원래 쓰는 "앞으로 떨군다"(그린웨이브)까지 접어 버려, 지시를 안 바꾸는 사람만 손해를 본다 (habit-check 의 "대비를 안 함" 승률이 떨어졌다)
+#endif
+#ifndef CARD_DEEP_MIDUP
+#define CARD_DEEP_MIDUP 1        // "길게 때려라" 카드를 한 명 앞으로 선 상대에게만 앞세운다 (0 이면 예전처럼 공격 쪽으로 선 상대에게도)
+#endif
+#ifndef SEAM_CALL
+#define SEAM_CALL 0.5f           // 사이가 좁으면 둘 가운데 잘 받는 선수가 나서서 받는다: 사이가 없을 때(다섯이 받을 때) 그렇게 하는 비율 (0 이면 가까운 선수가 그대로)
+#endif
+#ifndef FORM_LEAN_STACK
+#define FORM_LEAN_STACK 0        // 1 이면 수비가 코스를 찍어 움직였을 때도 대형 값을 겹쳐 준다 (재 볼 때만)
+#endif
+static const float F_POWER[DEF_COUNT][3] = {{F_PERI_POWER, F_PERI_POWER, F_PERI_POWER}, {F_ROT_QUICK, F_ROT_CROSS, F_ROT_LINE}, {F_MID_POWER, F_MID_POWER, F_MID_POWER}};      // [대형][속공, 크로스, 직선]
+static const float F_TIP[DEF_COUNT] = {F_PERI_TIP, F_ROT_TIP, F_MID_TIP}, F_DROP[DEF_COUNT] = {F_PERI_DROP, F_ROT_DROP, F_MID_DROP}, F_ROLL[DEF_COUNT] = {F_PERI_ROLL, F_ROT_ROLL, F_MID_ROLL}, F_DEEP[DEF_COUNT] = {F_PERI_DEEP, F_ROT_DEEP, F_MID_DEEP}, F_PUSH[DEF_COUNT] = {F_PERI_PUSH, F_ROT_PUSH, F_MID_PUSH};
+static const float BACKOFF[DEF_COUNT] = {BACKOFF_PERI, BACKOFF_UP, BACKOFF_UP};
+static const float SEE_TIP[DEF_COUNT] = {SEE_TIP_PERI, 0, SEE_TIP_MID}, SEE_ROLL[DEF_COUNT] = {SEE_ROLL_PERI, 0, SEE_ROLL_MID}, SEE_CROSS[DEF_COUNT] = {0, SEE_CROSS_ROT, 0}, SEE_DROP[DEF_COUNT] = {SEE_DROP_PERI, 0, 0};
+static const float RCV_AREA[RCV_COUNT] = {RCV_ACE3, RCV_ACE4, RCV_ACE5}, RCV_NARROW[RCV_COUNT] = {0, RCV_NARROW4, RCV_NARROW5}, SEAM_GAP[RCV_COUNT] = {SEAM_GAP3, SEAM_GAP4, SEAM_GAP5};
+static const float RCV_READY[RCV_COUNT] = {RCV_READY3, 0, RCV_READY5}, RCV_QUICK[RCV_COUNT] = {RCV_QUICK3, 1.0f, RCV_QUICK5};
 
 #define T(t) (&m->teams[t])
 #define P(t, i) (&m->teams[t].roster[i])
@@ -103,10 +313,15 @@ static V2 home_of(Match *m, int team, int pi) { return BASE[pos_of(m, team, pi)]
 //  로테이션(2-1-3): 오른쪽 뒤(1번)가 블록 뒤로 올라와 페인트를 받고, 가운데 뒤는 그쪽 깊은 곳으로 돈다 — 깊은 가운데가 빈다
 //  미들 업(6번 업): 가운데 뒤(6번)가 블록 뒤로 올라온다 — 페인트에 가장 강하고, 깊은 가운데·대각 깊은 곳이 약하다
 // 전위(블로킹에 안 뜬 선수)는 어느 대형이든 네트에서 3.2m 로 물러나 짧은 공을 받는다
+// 후위 수비가 서는 가장 앞은 블록 바로 뒤(BEHIND_BLOCK_X)다. 그보다 앞은 블로커가 뜨고 내려오는 자리라 설 수 없다 (규격 N8)
+#define BEHIND_BLOCK_X 2.6f
+#ifndef LEAN_FRONT_MIN
+#define LEAN_FRONT_MIN BEHIND_BLOCK_X      // 앞으로 떨어지는 공을 찍고 기운 수비가 나오는 가장 앞 (-D 로 0 을 주면 예전처럼 블로커 줄 안까지 들어간다: 변이 검사용)
+#endif
 static const V2 DEF_BACK[DEF_COUNT][3] = {   // [대형][1번, 5번, 6번]
     {{7.0f, 1.0f}, {7.0f, 8.0f}, {8.2f, 4.5f}},
     {{3.6f, 1.8f}, {6.8f, 7.6f}, {7.6f, 2.6f}},
-    {{7.4f, 0.9f}, {7.4f, 8.1f}, {2.6f, 4.5f}},
+    {{7.4f, 0.9f}, {7.4f, 8.1f}, {BEHIND_BLOCK_X, 4.5f}},
 };
 V2 match_def_spot(const Match *m, int team, int slot) {
     int d = m->teams[team].coach.defense % DEF_COUNT;
@@ -186,7 +401,7 @@ V2 match_stand(const Match *m, int team, int pi, int state, float ay) {
         if (slot == 6) return v2(7.6f, right ? 2.6f : 6.4f);
         return v2(6.8f, right ? 7.6f : 1.4f);
     }
-    if (d == DEF_MIDUP && slot == 6) return v2(2.6f, ay);   // 블록 바로 뒤
+    if (d == DEF_MIDUP && slot == 6) return v2(BEHIND_BLOCK_X, ay);   // 블록 바로 뒤
     return b;
 }
 // 공격이 맞는 순간의 자리: 토스가 떠 있던 시간만큼만 옮겨 설 수 있다 (빠른 속공에는 전위가 다 못 물러난다)
@@ -195,20 +410,25 @@ V2 match_lean(const Match *m, int team, int pi, V2 at, int lean, float ay) {
     int pos = 6;
     for (int p = 1; p <= 6; p++) if (m->court[team][p] == pi) pos = p;
     if (!lean || (pos >= 2 && pos <= 4) || at.x < 3.0f) return at;   // 전위와 블록 뒤 담당은 그대로
-    if (lean == LEAN_FRONT) return v2(at.x - 1.7f, at.y);
+    // 앞으로 떨어지는 공을 찍으면 1.7m 앞으로 나오되 블록 바로 뒤까지만. 예전엔 '공격 쪽으로'의 블록 뒤 수비(네트 3.4m)가 네트 1.7m,
+    // 블로커들이 선 줄 안으로 들어갔다: 화면은 거기 세울 수 없어 비켜 세웠고, 엔진이 본 자리와 1.9m 어긋났다 (2027-01-01, 규격 N8)
+    if (lean == LEAN_FRONT) return v2(maxf(at.x - 1.7f, LEAN_FRONT_MIN), at.y);
     float to = lean == LEAN_CROSS ? 9.0f - ay : ay, d = clampf(to - at.y, -1.0f, 1.0f);
     return v2(minf(at.x + 0.35f, 8.4f), at.y + d);
+}
+// 상대 공격이 맞는 순간 수비 선수가 서 있는 자리 (엔진·화면·검사 공통): 토스 전 자리(ST_WAIT)에서 수비 자리(ST_DEFEND) 쪽으로
+// 토스가 떠 있던 시간 move_t 만큼만 옮기고, 찍은 코스(lean)로 기운다. ay: 공격이 오는 옆 위치 (수비 팀 코트 좌표)
+V2 match_defend(const Match *m, int team, int pi, float ay, float move_t, int lean) {
+    V2 b = match_stand(m, team, pi, ST_DEFEND, ay);
+    V2 a = match_stand(m, team, pi, ST_WAIT, 0);
+    float dx = b.x - a.x, dy = b.y - a.y, d = sqrtf(dx * dx + dy * dy), reach = maxf(0, move_t - 0.12f) * 4.2f;
+    if (d > reach) { float k = reach / d; b = v2(a.x + dx * k, a.y + dy * k); }
+    return match_lean(m, team, pi, b, lean, ay);
 }
 static int g_state = ST_DEFEND, g_lean;
 static float g_move_t = 1.0f;
 static V3 stand3(const Match *m, int team, int pi) {
-    V2 b = match_stand(m, team, pi, g_state, g_att_y);
-    if (g_state == ST_DEFEND) {
-        V2 a = match_stand(m, team, pi, ST_WAIT, 0);
-        float dx = b.x - a.x, dy = b.y - a.y, d = sqrtf(dx * dx + dy * dy), reach = maxf(0, g_move_t - 0.12f) * 4.2f;
-        if (d > reach) { float k = reach / d; b = v2(a.x + dx * k, a.y + dy * k); }
-        b = match_lean(m, team, pi, b, g_lean, g_att_y);
-    }
+    V2 b = g_state == ST_DEFEND ? match_defend(m, team, pi, g_att_y, g_move_t, g_lean) : match_stand(m, team, pi, g_state, g_att_y);
     return match_world(team, b.x, b.y, 0);
 }
 
@@ -263,6 +483,18 @@ static bool ord(Match *m, int t, int id) { return m->orders[t][id].active; }
 #define CTR_BLK 0.09f      // 대비한 토스가 맞았을 때 블로킹
 #define CTR_BET 2.0f       // 대비한 토스 쪽에 거는 정도
 #endif
+#ifndef CTR_COVER_RANK
+#define CTR_COVER_RANK 4   // 우리 대형이 이미 막는 공의 버릇은 대비 카드에서 이만큼 뒤로 미룬다 (1 이면 안 미룸)
+#endif
+#ifndef CTR_COVER_MIN
+#define CTR_COVER_MIN 0.05f // 대형이 그 공의 득점을 이만큼 넘게 깎고 있으면 "이미 막는 공"으로 친다
+#endif
+#ifndef CTR_WRONG
+#define CTR_WRONG 0.2f     // 대비로 건 코스가 빗나갔을 때 뚫리는 정도 (K_DWRONG 에 곱한다)
+#endif
+#ifndef CTR_SEE
+#define CTR_SEE 0.3f       // 대비로 건 토스 쪽이 빗나갔을 때 가운데 블로커가 알아채는 눈에 더하는 값
+#endif
 // ── 버릇 싸움: 대비(상대 버릇 하나에 건다)와 참기(읽힌 우리 버릇을 누른다)
 void coach_counter(Coach *c, int pi, int habit) {
     const uint8_t p = pi < 0 ? 0 : pi + 1, h = pi < 0 ? 0 : habit;
@@ -287,6 +519,7 @@ static void ctr_hit(Match *m, int t, const char *text) {
 
 static Beat *beat(Match *m, int kind, int team, int pi, V3 to, float dur, float peak, const char *txt) {
     Rally *r = m->cur;
+    task_breath();      // DS 는 긴 랠리의 계산을 여러 화면에 나눠 한다 (순서와 난수는 같다)
     if (r->nbeats >= MAX_BEATS) r->nbeats = MAX_BEATS - 1;
     Beat *b = &r->beats[r->nbeats++];
     memset(b, 0, sizeof(*b));
@@ -406,6 +639,21 @@ static int seam_partner(Match *m, int team, int pi) {
     return best;
 }
 
+// 상대 에이스를 묶는 서브: 서브를 받는 공격수 가운데 가장 잘 때리는 선수. 없으면 약한 리시버를 노린다
+#define SERVE_ACE_BET 0.4f         // 서버마다 다른 목표도 남게, 노릴 수 있는 서브의 이만큼만 (0.6 은 에이스에 기대는 팀을 너무 묶었다)
+#ifndef READ_COURSE_EYE
+#define READ_COURSE_EYE 0.22f      // 길목을 미리 아는 비율 (native/balance.c 의 "코스 맞힘"으로 맞춘다). 0.16 → 0.22 (v0.6.7): '공격 쪽으로' 서는 팀은 상대가 크로스로 몰려
+#endif                             //  코스를 더 맞히게 됐다 (규격 E9). 파스프링스가 그 팀들보다 3%p 넘게 잘 맞힌다는 규격 E5 를 지키려고 올렸다
+static int pick_receiver(Match *m, int team, int srv_team, int server);
+static int ace_receiver(Match *m, int team, int srv_team, int server) {
+    int rs[6], n = receivers(m, team, rs), best = -1;
+    for (int i = 0; i < n; i++) {
+        const Player *p = P(team, rs[i]);
+        if ((p->pos == POS_OH || p->pos == POS_OP) && (best < 0 || p->a[A_SPIKE] > P(team, best)->a[A_SPIKE])) best = rs[i];
+    }
+    return best >= 0 ? best : pick_receiver(m, team, srv_team, server);
+}
+
 // 감독 목적타: 리시브가 약한 선수 + 간파한 '강서브에 위축'
 static int pick_receiver(Match *m, int team, int srv_team, int server) {
     Player *sp = P(srv_team, server);
@@ -445,15 +693,16 @@ typedef struct { int pi, kind, habit; } HitPick;
 static const float LANE_USUAL[3] = {0.42f, 0.24f, 0.34f};   // 보통 팀의 토스 배분
 static int lane_of(int hkind) { return hkind == AK_LEFT ? 0 : (hkind == AK_RIGHT || hkind == AK_BACK ? 2 : 1); }
 
-static int pick_play(Match *m, int team, int hkind, int q) {
-    float tempo = T(team)->coach.tempo;
+// rq: 서브를 받고 하는 첫 공격이면 받는 인원에 따른 빠르기 (RCV_QUICK), 아니면 1 (규격 E10)
+static int pick_play(Match *m, int team, int hkind, int q, float rq) {
+    float tempo = T(team)->coach.tempo * rq;
     bool mb_front = false;   // 시간차는 미들이 먼저 떠 줘야(미끼) 된다
     for (int pos = 2; pos <= 4; pos++) if (P(team, m->court[team][pos])->pos == POS_MB) mb_front = true;
     float r = randf();
     switch (hkind) {
     case AK_QUICK: return q == 3 ? (r < 0.5f ? PL_A : (r < 0.8f ? PL_B : PL_MOVE)) : (r < 0.35f ? PL_A : (r < 0.8f ? PL_B : PL_MOVE));
     case AK_LEFT:
-        if (q == 3 && mb_front && r < (T(team)->coach.route % ROUTE_COUNT == ROUTE_MIDDLE ? 0.4f : 0.22f)) return PL_TIME;
+        if (q == 3 && mb_front && r < (T(team)->coach.route % ROUTE_COUNT == ROUTE_MIDDLE ? 0.4f : 0.22f) * rq) return PL_TIME;
         return q >= 2 && randf() < tempo * 0.6f ? PL_FAST_OPEN : PL_OPEN;
     case AK_RIGHT: return q >= 2 && r < tempo * 0.5f ? PL_FAST_RIGHT : PL_RIGHT;
     case AK_PIPE: return PL_PIPE;
@@ -463,7 +712,8 @@ static int pick_play(Match *m, int team, int hkind, int q) {
 }
 
 // 세터의 공격수 선택: 포지션·리시브 질 × 감독 템포/에이스 의존 × 컨디션 × 세터 습관 × 상대 마크 회피 × 지시
-static HitPick pick_hitter(Match *m, int team, int setter, int q) {
+// first: 서브를 받은 선수 (서브를 받고 하는 첫 공격일 때만, 아니면 -1). 받는 사람이 적으면 가운데가 일찍 뜨고, 서브를 받은 미들은 속공에 못 뜬다 (규격 E10)
+static HitPick pick_hitter(Match *m, int team, int setter, int q, int first) {
     Coach *coach = &T(team)->coach;
     Player *sp = P(team, setter);
     int opp_focus = T(1 - team)->coach.focus;
@@ -535,6 +785,7 @@ static HitPick pick_hitter(Match *m, int team, int setter, int q) {
         if (ord(m, team, O_FEED) && opi[i] == m->orders[team][O_FEED].pi) w *= 3.0f;
         if (ord(m, team, O_TEMPO)) w *= okind[i] == AK_QUICK ? 2.5f : (okind[i] == AK_PIPE ? 1.6f : 1.0f);
         if (ord(m, team, O_DIG_UP) && okind[i] == AK_QUICK) w *= 0.6f;
+        if (first >= 0 && (okind[i] == AK_QUICK || okind[i] == AK_PIPE)) w *= opi[i] == first ? RCV_SELF_QUICK : RCV_QUICK[coach->receive % RCV_COUNT];
         ow[i] = w;
     }
     int k = wpick(ow, n);
@@ -608,6 +859,7 @@ static BlockRead read_toss(Match *m, int def, int att, int hitter, int hkind, in
     if (dc->block_commit) see -= 0.05f;
     if (ord(m, att, O_FAKE)) see -= 0.16f;
     if (P(att, setter)->traits & TR_FAST_SET) see -= 0.06f;
+    if (cl >= 0 && br.guess == cl) see += CTR_SEE;                             // 대비로 건 쪽이 아니면 곧 알아챈다 (버릇이 나올 낌새만 보고 있었다)
     if (randf() > clampf(see, 0.06f, 0.94f)) br.state = BS_BEAT;
     return br;
 }
@@ -683,20 +935,29 @@ static ShotPick pick_shot(Match *m, int att, const Player *hp, uint16_t hb, int 
     float wp[5] = {w[0], w[1], w[2], w[3],
                    0.03f + (nb >= 2 ? 0.05f : 0.0f) + (sq < 0.5f ? 0.07f : 0.0f) + (hp->a[A_TECHNIQUE] - 70) * 0.002f};
     if (wp[4] < 0.01f) wp[4] = 0.01f;
-    if (tips == TIP_BAN) { wp[SH_ROLL] *= 0.05f; wp[SH_TIP] *= 0.05f; wp[SH_PUSH] *= 0.5f; }
-    else if (tips == TIP_MORE) { wp[SH_ROLL] = wp[SH_ROLL] * 1.9f + 0.04f; wp[SH_TIP] = wp[SH_TIP] * 2.1f + 0.05f; }
+    const int form = T(1 - att)->coach.defense % DEF_COUNT;
+    // 맡기면 선수가 수비를 보고 고른다 (규격 E9): 블록 뒤가 비면 더 떨구고, 앞을 지키면 덜 떨군다. 영리한 선수일수록 뚜렷하다. 가중치만 바꾸므로 난수 횟수는 같다
+    if (tips != TIP_BAN) { wp[SH_TIP] *= 1.0f + SEE_TIP[form] * smart; wp[SH_ROLL] *= 1.0f + SEE_ROLL[form] * smart; }
+    if (tips == TIP_BAN) { wp[SH_ROLL] *= 0.05f; wp[SH_TIP] *= 0.05f; wp[SH_PUSH] *= BAN_PUSH; }
+    else if (tips == TIP_MORE) { wp[SH_ROLL] = (wp[SH_ROLL] * 1.9f + 0.04f) * TIP_MORE_K; wp[SH_TIP] = (wp[SH_TIP] * 2.1f + 0.05f) * TIP_MORE_K; }
     if (versus == BVS_TOOL && hkind != AK_QUICK) wp[SH_TOOL] = wp[SH_TOOL] * 2.2f + (nb >= 2 ? 0.10f : 0.03f);
     else if (versus == BVS_THROUGH) { wp[SH_TOOL] *= 0.15f; wp[SH_PUSH] *= 0.4f; }
     if (sq < 0.45f && rough == ROUGH_SAFE) { wp[SH_POWER] *= 0.35f; wp[SH_TOOL] *= 0.5f; wp[SH_ROLL] = wp[SH_ROLL] * 1.6f + 0.20f; }      // 세트가 나쁘면 무리하지 않고 넘긴다
     else if (sq < 0.45f && rough == ROUGH_HARD) { wp[SH_ROLL] *= 0.3f; wp[SH_TIP] *= 0.3f; wp[SH_PUSH] *= 0.4f; }
     r.shot = wpick(wp, 5);
-    if (r.shot == SH_POWER && hkind != AK_QUICK) r.dir = randf() < (course == CRS_CROSS ? 0.70f + hp->cross * 0.25f : course == CRS_LINE ? hp->cross * 0.32f : hp->cross) ? 1 : 2;
+    if (r.shot == SH_POWER && hkind != AK_QUICK) r.dir = randf() < (course == CRS_CROSS ? 0.70f + hp->cross * 0.25f : course == CRS_LINE ? hp->cross * 0.32f : hp->cross + SEE_CROSS[form] * smart) ? 1 : 2;
     return r;
 }
 
 // ── 후위 수비와 공격수의 수 싸움: 수비는 그 선수가 요즘 때린 코스를 보고 기울고, 눈이 좋은 공격수는 그걸 보고 바꿔 친다
 static int shot_class(int shot, int dir) { return shot == SH_POWER ? (dir == 1 ? LEAN_CROSS : dir == 2 ? LEAN_LINE : LEAN_NONE) : (shot == SH_TOOL ? LEAN_NONE : LEAN_FRONT); }
 static const uint8_t HABIT_LEAN[H_COUNT] = {[H_CLUTCH_CROSS] = LEAN_CROSS, [H_FIRST_LINE] = LEAN_LINE, [H_DOUBLE_TIP] = LEAN_FRONT, [H_TIRED_ROLL] = LEAN_FRONT};
+// 그 버릇의 공을 우리 수비 대형이 이미 막고 있나 (규격 E9): 그런 버릇에 대비하는 것은 값이 적다
+static bool form_covers(const Match *m, int def, int h) {
+    const int form = m->teams[def].coach.defense % DEF_COUNT;
+    const float v = h == H_DOUBLE_TIP ? F_TIP[form] : h == H_TIRED_ROLL ? F_DROP[form] : 0;
+    return v <= -CTR_COVER_MIN;
+}
 // 대비한 버릇이 나올 만한 상황인가
 static bool counter_live(Match *m, int def, int hitter, int nb, int ex) {
     const int h = T(def)->coach.ctr_h;
@@ -710,7 +971,8 @@ static int pick_lean(Match *m, int def, int att, int hitter, int hkind, int nb, 
         if (counter_live(m, def, hitter, nb, ex)) return HABIT_LEAN[h];
     }
     if (sh->habit >= 0 && known(m, def, hitter, sh->habit) && randf() < 0.45f) return HABIT_LEAN[sh->habit];
-    if (randf() < (ord(m, def, O_DIG_UP) ? 0.62f : 0.38f)) return LEAN_NONE;     // 끝까지 보고 움직인다
+    if (dc->read_course && sh->habit < 0 && randf() < READ_COURSE_EYE) { int c = shot_class(sh->shot, sh->dir); if (c) return c; }      // 블로커가 남긴 길목에 미리 선다
+    if (randf() < (ord(m, def, O_DIG_UP) ? 0.62f : dc->read_course ? 0.05f : 0.38f)) return LEAN_NONE;     // 끝까지 보고 움직인다. 길목에 미리 서는 팀은 거의 늘 찍는다: 속임 동작을 잘 쓰는 공격수에게 그만큼 걸린다
     float w[3];
     for (int k = 0; k < 3; k++) w[k] = powf(maxf(m->shot_seen[att][hitter][k], 0.02f), 1.25f);
     return LEAN_CROSS + wpick(w, 3);
@@ -726,13 +988,15 @@ static bool try_feint(Match *m, int att, int hitter, int lean, bool beat, float 
     return true;
 }
 
-static V3 attack_target(int def, V3 contact, int shot, int dir, int hkind, bool deep) {
+// drop: 블록 뒤로 떨구는 연타 ("앞으로 떨군다" 지시, 또는 맡겼을 때 블록 뒤가 빈 것을 본 선수). 어느 가지든 난수를 두 번 부른다
+static V3 attack_target(int def, V3 contact, int shot, int dir, int hkind, bool deep, bool drop) {
     float sx = (def ^ match_swap) == 0 ? -1.0f : 1.0f, z = contact.z;
     if (deep && (shot == SH_POWER || shot == SH_ROLL)) {      // 길게: 엔드라인 앞 1.6m 안. 속공은 각이 가팔라 그만큼은 못 보낸다
         float x = hkind == AK_QUICK ? randf_range(4.5f, 7.6f) : randf_range(7.2f, 8.8f);
         return v3(sx * x, 0, clampf((dir == 1 ? 9.0f - z : z) + randf_range(-1.8f, 1.8f), 0.4f, 8.6f));
     }
     if (shot == SH_TIP) return v3(sx * randf_range(0.8f, 2.6f), 0, clampf(z + randf_range(-1.5f, 1.5f), 0.4f, 8.6f));
+    if (shot == SH_ROLL && drop) return v3(sx * randf_range(DROP_NEAR, DROP_FAR), 0, clampf(z + randf_range(-2.6f, 2.6f), 0.6f, 8.4f));      // 블록 뒤와 깊게 선 수비 사이
     if (shot == SH_ROLL) return v3(sx * randf_range(5.0f, 8.7f), 0, randf_range(0.4f, 8.6f));
     if (shot == SH_PUSH) return v3(sx * randf_range(1.5f, 5.0f), 0, clampf(9.0f - z + randf_range(-2.0f, 2.0f), 0.4f, 8.6f));
     if (hkind == AK_QUICK) return v3(sx * randf_range(0.8f, 4.0f), 0, clampf(z + randf_range(-2.5f, 2.5f), 0.3f, 8.7f));
@@ -818,8 +1082,33 @@ static V2 stand_at(const Match *m, const Rally *r, int i, int team, int pi) {
     return match_stand(m, team, pi, ST_DEFEND, (r->beats[i - 1].to.z - o.z) * (w.z - o.z));
 }
 
+// 토스가 떠 있는 시간 (초): 빠른 오픈·빠른 라이트 / 시간차. 받은 선수가 올 때까지 가장 높이 띄운 토스(TOSS_HIGH)와 일어서는 시간은 engine.h 에 있다
+#define TOSS_FAST 0.72f
+#define TOSS_TIME 0.70f
+// 낮게 받는 리시브: 선 자리보다 앞에 떨어지거나 옆으로 벗어난 공 (deep: 공이 선 자리보다 뒤로 간 만큼, wide: 옆으로 벗어난 만큼)
+#define PASS_LOW(deep, wide) ((deep) < -0.6f || (wide) > 1.3f)
+// 방금 공을 받은 선수(pi)가 곧 hit 에서 때리려면 토스가 얼마나 떠 있어야 하나 (초). fb: 그 선수가 받아 세터에게 보낸 비트 (바로 앞 비트가 받은 공).
+// 받은 자세에서 일어서고(RISE_*: 리시브 낮게 0.40초·그 밖 0.22초, 디그 몸을 날리면 0.70초·낮게 0.50초·그 밖 0.24초) 발을 떼어 속력이 붙는 데 0.41초,
+// 그 뒤 초속 8.2m 로 뛴다고 어림한다. 받은 공이 세터에게 가는 동안 이미 뛰고 있다. 화면이 못 닿는 공격 지점을 선수 쪽으로 당기는
+// 기준(view.c start_beat)을 간단히 옮긴 것이다: 이보다 짧은 토스를 주면 공격선 뒤에서 끌려가며 뜬다 (규격 E8·N7)
+static float toss_need(Match *m, int team, int pi, const Beat *fb, V3 hit) {
+    const Beat *in = fb - 1;
+    float rise, dx = hit.x - in->to.x, dz = hit.z - in->to.z;
+    if (fb->kind == BK_PASS) {
+        V2 h = in->kind == BK_FREE ? home_of(m, team, pi) : rcv_spot(m, team, pi);
+        V3 hw = match_world(team, h.x, h.y, 0), net = match_world(team, 0, h.y, 0);
+        rise = PASS_LOW((hw.x - in->to.x) * (net.x > hw.x ? 1.0f : -1.0f), absf(in->to.z - hw.z)) ? RISE_PASS_LOW : RISE_PASS;
+    } else {
+        uint8_t face;
+        int mv = in->kind == BK_BLOCK ? MV_RCV_LOW : receive_motion(team, stand_at(m, m->cur, (int)(in - m->cur->beats), team, pi), in->to, true, &face);
+        rise = mv == MV_DIVE || mv == MV_RUNBACK ? RISE_DIG_DIVE : mv == MV_RCV_LOW ? RISE_DIG_LOW : RISE_DIG;
+    }
+    return (sqrtf(dx * dx + dz * dz) / TOSS_RUN_SPEED + TOSS_RUN_START + rise - fb->dur) / TOSS_RUN_SHARE;      // 토스 시간의 1할은 동료를 비켜 도는 여유
+}
+
 static void rally_motions(Match *m, Rally *r) {
     for (int i = 0; i < r->nbeats; i++) {
+        task_breath();
         Beat *b = &r->beats[i];
         Beat *in = i > 0 ? &r->beats[i - 1] : NULL;
         if (b->kind == BK_ATTACK)
@@ -831,7 +1120,7 @@ static void rally_motions(Match *m, Rally *r) {
             V2 h = in->kind == BK_FREE ? home_of(m, b->team, b->pi) : rcv_spot(m, b->team, b->pi);
             V3 hw = match_world(b->team, h.x, h.y, 0), net = match_world(b->team, 0, h.y, 0);
             float deep = (hw.x - in->to.x) * (net.x > hw.x ? 1.0f : -1.0f), wide = absf(in->to.z - hw.z);
-            in->to.y = deep < -0.6f || wide > 1.3f ? 0.45f : deep > 0.45f ? 1.25f : 0.8f;
+            in->to.y = PASS_LOW(deep, wide) ? 0.45f : deep > 0.45f ? 1.25f : 0.8f;
             b->mv = receive_motion(b->team, h, in->to, false, &b->face);
         } else if (b->kind == BK_DIG && in) {
             V2 h = stand_at(m, r, i - 1, b->team, b->pi);
@@ -877,13 +1166,15 @@ static void sim_rally(Match *m, Rally *r) {
     const ServeStyle *sty = &SERVE_STYLE[style];
 
     // 목표: 습관 > 작전판 > 감독 목적타 > 서버 본인의 구역 선호
-    int receiver = -1, zone = -1;
+    int receiver = -1, zone = -1, tied = -1;      // tied: 서브로 묶으려는 상대 에이스
     bool same = sp->last_serve == 2 && (shb >> H_SAME_TARGET & 1) && sp->last_target >= 0 && on_court(m, rv, sp->last_target);
     if (same) { receiver = sp->last_target; zone = Z_AIM; trigger(m, s, server, H_SAME_TARGET); }
     else if (m->plan_pi[s] >= 0 && on_court(m, rv, m->plan_pi[s]) && randf() < serve_acc(m, s, server) + 0.2f) {
         receiver = m->plan_pi[s]; zone = Z_AIM;
     } else if (m->plan_zone[s] >= 0 && randf() < serve_acc(m, s, server) + 0.25f) {
         zone = m->plan_zone[s]; receiver = receiver_for_zone(m, rv, zone);
+    } else if (coach->serve_ace && !match_is_human(m, s) && randf() < serve_acc(m, s, server) * SERVE_ACE_BET) {
+        receiver = tied = ace_receiver(m, rv, s, server); zone = Z_AIM;
     } else if (m->plan_pi[s] < 0 && m->plan_zone[s] < 0 && coach->serve_weak && randf() < serve_acc(m, s, server)) {
         receiver = pick_receiver(m, rv, s, server); zone = Z_AIM;
     } else {
@@ -911,6 +1202,11 @@ static void sim_rally(Match *m, Rally *r) {
             if (d < bd) { bd = d; receiver = c[pos]; }
         }
     }
+    if (zone == Z_SEAM) {      // 사이로 온 공: 사이가 좁을수록(받는 사람이 많을수록) 둘 가운데 잘 받는 선수가 나서서 받는다 (규격 E12. 난수를 새로 뽑지 않는다)
+        const int other = seam_partner(m, rv, receiver);
+        if (other >= 0 && P(rv, other)->a[A_RECEIVE] > P(rv, receiver)->a[A_RECEIVE]
+            && (unsigned)(m->rally_no * 37 + server * 11) % 100u < (1.0f - SEAM_GAP[T(rv)->coach.receive % RCV_COUNT]) * SEAM_CALL * 100.0f) receiver = other;
+    }
     Player *rp = P(rv, receiver);
 
     float serve_z = randf_range(1.2f, 7.8f);
@@ -936,11 +1232,15 @@ static void sim_rally(Match *m, Rally *r) {
     if ((sp->last_serve == 1 && countering(m, rv, server, H_SAFE_AFTER_ERR)) || (sp->last_serve == 2 && countering(m, rv, server, H_SAME_TARGET))) {
         if (sp->last_serve == 1 ? safe : same) { Rr += 12; ctr_hit(m, rv, NULL); } else { Rr -= 8; ctr_miss(m, rv); }   // 기다린 서브가 아니면 발이 늦다
     }
-    float p_err = clampf(sty->err + risk * 0.08f - (sv_ctl - 70) * 0.002f + (zone == Z_SHORT ? 0.03f : 0), 0.02f, 0.22f);
-    // 리시브 인원: 적을수록 한 사람이 맡는 넓이가 넓어 에이스·'사이로' 서브에 약하고, 많을수록 좁아진다 (대신 약한 리시버가 받게 된다)
-    static const float RCV_AREA[RCV_COUNT] = {0.0f, -0.015f, -0.03f}, RCV_SEAM[RCV_COUNT] = {0.03f, 0.02f, 0.01f};
+    // 사이로 서브는 과녁이 좁아 범실이 는다 (받는 인원과 상관없이: 규격 E12)
+    float p_err = clampf(sty->err + risk * 0.08f - (sv_ctl - 70) * 0.002f + (zone == Z_SHORT ? 0.03f : zone == Z_SEAM ? SEAM_ERR : 0), 0.02f, 0.22f);
+    // 서브 받는 인원 (규격 E10): 적을수록 한 사람이 맡는 넓이가 넓어 에이스를 먹는다. 많으면 좁은 자리만 맡아 약한 리시버도 공을 띄우기는 한다
+    // (정확히 올리는 것은 여전히 못 해서 리시브 질은 떨어진다). 대신 받느라 공격 준비가 늦다: rally_loop 의 RCV_READY·RCV_QUICK
+    // 사이로 서브의 이득은 받는 사람 사이의 간격(SEAM_GAP)에 비례한다: 셋이 받으면 크고 다섯이 받으면 없다
     int rcvn = T(rv)->coach.receive % RCV_COUNT;
-    float p_ace = clampf(sty->ace + risk * 0.04f + (S - Rr) * 0.003f + RCV_AREA[rcvn] + (zone == Z_SEAM ? RCV_SEAM[rcvn] : 0), 0.01f, 0.2f);
+    const float seam = zone == Z_SEAM ? SEAM_GAP[rcvn] : 0;
+    float Ra = Rr < RCV_NARROW_R ? Rr + (RCV_NARROW_R - Rr) * RCV_NARROW[rcvn] : Rr;
+    float p_ace = clampf(sty->ace + risk * 0.04f + (S - Ra) * 0.003f + RCV_AREA[rcvn] + seam * SEAM_ACE, 0.01f, 0.2f);
     if (ord(m, s, O_SERVE_SAFE)) { p_err *= 0.35f; p_ace *= 0.7f; }
     float wob = style == SV_SPIKE ? 0.0f : (sp->a[A_FLOAT_MOVE] / 100.0f) * (style == SV_FLOAT ? 0.35f : style == SV_UNDER ? 0.08f : 0.28f);
     char stxt[TXT_LEN];
@@ -1000,12 +1300,12 @@ static void sim_rally(Match *m, Rally *r) {
     sp->last_serve = 3;
     Beat *sb = beat(m, BK_SERVE, s, server, match_world(rv, spot.x, spot.y, 0.7f), dur, peak, stxt);
     sb->has_from = true; sb->from = contact; sb->wobble = wob;
-    float qf = qualf(Rr * 0.6f - S * 0.35f - risk * 6.0f + randf() * 50.0f - (zone == Z_SEAM ? 6.0f : 0.0f));
+    float qf = qualf(Rr * 0.6f - S * 0.35f - risk * 6.0f + randf() * 50.0f - seam * SEAM_Q);
     int q = qstep(qf);
     if (q == 3) rp->st_rcv_good++;
     else if (q == 1 && targeted) { snprintf(buf, sizeof(buf), "%s 리시브를 흔들었다", rp->name); order_hit(m, s, O_SERVE_TARGET, buf); }
     player_spend(rp, 0.6f, T(rv)->staff[A_STAMINA]);
-    if (zone == Z_SHORT && (rp->pos == POS_OH || rp->pos == POS_OP)) m->avoid = receiver;   // 짧은 서브 받은 공격수는 준비가 늦다
+    if ((zone == Z_SHORT && (rp->pos == POS_OH || rp->pos == POS_OP)) || receiver == tied) m->avoid = receiver;   // 짧은 서브나 자기를 노린 서브를 받은 공격수는 준비가 늦다
     rally_loop(m, rv, receiver, qf, BK_PASS);
 }
 
@@ -1062,17 +1362,24 @@ static void rally_loop(Match *m, int team, int toucher, float qf, int first_kind
         }
 
         // 2) 토스
-        HitPick h = pick_hitter(m, att, setter, quality_);
+        const bool first_atk = ex == 0 && first_kind == BK_PASS;      // 서브를 받고 하는 첫 공격 (찬스볼을 받은 것은 ex 가 1 이상)
+        const int rcvn = T(att)->coach.receive % RCV_COUNT;
+        HitPick h = pick_hitter(m, att, setter, quality_, first_atk ? touch : -1);
         m->avoid = -1;
         int hitter = h.pi, hkind = h.kind, set_habit = h.habit;
-        int play = pick_play(m, att, hkind, quality_);
+        int play = pick_play(m, att, hkind, quality_, !first_atk ? 1.0f : hitter != touch ? RCV_QUICK[rcvn] : minf(1.0f, RCV_QUICK[rcvn]) * RCV_SELF_FAST);
+        V3 spot = ATTACK_SPOT[hkind];
+        if (play == PL_B) spot.y = 5.7f;          // B퀵: 세터에서 조금 떨어진 앞
+        else if (play == PL_MOVE) spot.y = 1.3f;  // 이동 공격: 세터 뒤로 돌아 라이트 쪽에서
+        // 방금 공을 받은 선수에게 올릴 때는 받은 자리에서 공격 자리까지 뛰어올 시간을 준다: 빠른 토스로 못 닿으면 보통 토스로 낮추고,
+        // 그래도 모자라면 아래에서 토스를 그만큼 높인다 (구석 깊이 서브를 받은 공격수에게 빠른 오픈을 줘서 네트 4.6m 뒤에서 떴다). 난수는 새로 뽑지 않는다
+        const float need = hitter == touch && hkind != AK_DUMP ? toss_need(m, att, touch, fb, match_world(att, spot.x, spot.y, 0)) : 0;
+        if (need > TOSS_FAST && (play == PL_FAST_OPEN || play == PL_FAST_RIGHT)) play = play == PL_FAST_OPEN ? PL_OPEN : PL_RIGHT;
+        else if (need > TOSS_TIME && play == PL_TIME) play = PL_OPEN;
         Player *hp = P(att, hitter);
         float set_r = R(m, att, setter, A_SETTING) - (holds(m, att, setter) ? 5.0f : 0);
         float sq = clampf((25.0f + qf * 55.0f + set_r * 0.4f + randf() * 20.0f - 50.0f) / 80.0f, 0, 1);
         if (play == PL_FAST_OPEN || play == PL_FAST_RIGHT || play == PL_MOVE) sq = clampf(sq - (100.0f - set_r) * 0.002f, 0, 1);   // 빠른 토스는 세터 실력을 더 탄다
-        V3 spot = ATTACK_SPOT[hkind];
-        if (play == PL_B) spot.y = 5.7f;          // B퀵: 세터에서 조금 떨어진 앞
-        else if (play == PL_MOVE) spot.y = 1.3f;  // 이동 공격: 세터 뒤로 돌아 라이트 쪽에서
         float noise = 1.0f - sq;
         float a_d = spot.x + randf_range(0, noise * 1.4f);
         float a_z = clampf(spot.y + randf_range(-noise, noise) * 1.2f, 0.4f, 8.6f);
@@ -1091,10 +1398,11 @@ static void rally_loop(Match *m, int team, int toucher, float qf, int first_kind
             float sdur = 0.45f, speak = 3.3f;
             if (hkind == AK_PIPE || hkind == AK_BACK) { sdur = 0.75f; speak = 4.4f; }
             else if (hkind != AK_QUICK) { sdur = 0.95f; speak = 5.2f; }
-            if (play == PL_FAST_OPEN || play == PL_FAST_RIGHT) { sdur = 0.72f; speak = 4.0f; }
-            else if (play == PL_TIME) { sdur = 0.7f; speak = 4.2f; }
+            if (play == PL_FAST_OPEN || play == PL_FAST_RIGHT) { sdur = TOSS_FAST; speak = 4.0f; }
+            else if (play == PL_TIME) { sdur = TOSS_TIME; speak = 4.2f; }
             else if (play == PL_MOVE || play == PL_B) sdur += 0.08f;
             sdur += 0.15f * clampf((0.4f - qf) / 0.3f, 0, 1);   // 흔들린 공에서는 토스가 늦다
+            if (need > sdur && sdur < TOSS_HIGH) { sdur = minf(need, TOSS_HIGH); speak = maxf(speak, 2.85f + 2.6f * sdur * sdur); }   // 높은 토스: 받은 선수가 닿을 때까지 떠 있는다. 그래도 모자라면 화면이 공격 지점을 선수 쪽으로 당긴다
             g_move_t = sdur;
             char stxt[TXT_LEN];
             snprintf(stxt, sizeof(stxt), "%s 토스, %s %s", P(att, setter)->name, hp->name, PLAY_NAME[play]);
@@ -1148,6 +1456,7 @@ static void rally_loop(Match *m, int team, int toucher, float qf, int first_kind
         if (hp->lefty && (hkind == AK_RIGHT || hkind == AK_BACK)) A += 4;
         // 감독 지시 효과는 확률을 계산하기 전에 (2026-11-26: 확률 계산 뒤에 더해져 득점·범실 확률에 전혀 반영되지 않았다)
         if (fed) A += 12;
+        if (first_atk && hkind != AK_DUMP) A += hitter == touch ? minf(0, RCV_READY[rcvn]) : RCV_READY[rcvn];      // 받지 않은 공격수는 일찍 도움닫기를 시작한다. 받은 선수에게는 덤이 없다
         if (focus_order) B += 12;
         if (ord(m, att, O_TEMPO) && (hkind == AK_QUICK || hkind == AK_PIPE)) A += 10;
         float D = avg_dig(m, def);
@@ -1157,6 +1466,10 @@ static void rally_loop(Match *m, int team, int toucher, float qf, int first_kind
         int lean = pick_lean(m, def, att, hitter, hkind, nb, ex, &sh);
         bool feint = try_feint(m, att, hitter, lean, beat_blk, sq, &sh);
         const bool deep = plan_course(m, att) == CRS_DEEP && hkind != AK_DUMP && (sh.shot == SH_POWER || sh.shot == SH_ROLL) && sh.habit < 0 && randf() < 0.80f;
+        const int form = T(def)->coach.defense % DEF_COUNT;
+        // 블록 뒤로 떨구는 연타: "앞으로 떨군다" 지시면 늘, 맡겼으면 블록 뒤가 빈 것을 본 영리한 선수가 (랠리·선수·몇 번째 공격인지로 정한다: 난수를 새로 뽑지 않는다)
+        const bool drop = !deep && hkind != AK_DUMP && sh.shot == SH_ROLL
+            && ((TIP_MORE_DROP && plan_tips(m, att) == TIP_MORE) || (plan_tips(m, att) == TIP_AUTO && (unsigned)(m->rally_no * 31 + hitter * 17 + ex * 7) % 100u < SEE_DROP[form] * hp->a[A_IQ]));
         int cls = shot_class(sh.shot, sh.dir);
         if (cls && hkind != AK_DUMP) for (int k = 0; k < 3; k++) m->shot_seen[att][hitter][k] = m->shot_seen[att][hitter][k] * 0.80f + (k == cls - 1 ? 0.20f : 0);
         bool read_it = lean && cls == lean, wrong = lean && cls && cls != lean;
@@ -1175,7 +1488,7 @@ static void rally_loop(Match *m, int team, int toucher, float qf, int first_kind
             snprintf(atxt, sizeof(atxt), "%s %s", hp->name, sh.dir == 1 ? "크로스" : "직선");
         else snprintf(atxt, sizeof(atxt), "%s %s", hp->name, PLAY_NAME[play]);
         if (beat_blk || (feint && wrong)) { char t2[TXT_LEN]; str_put(t2, sizeof(t2), atxt); snprintf(atxt, sizeof(atxt), "%s %s", fooled >= 0 ? "미끼 성공!" : feint && wrong ? "페이크!" : "따돌림!", t2); }
-        V3 target = attack_target(def, contact, sh.shot, sh.dir, hkind, deep);
+        V3 target = attack_target(def, contact, sh.shot, sh.dir, hkind, deep, drop);
         // 공격 목적타: 받는 게 약한 선수 옆으로 때린다. 몰아 쓰면 옆 선수가 도와준다
         float aim_k = 0;
         {
@@ -1197,7 +1510,8 @@ static void rally_loop(Match *m, int team, int toucher, float qf, int first_kind
         float p_err, p_stuff, p_touch, p_kill;
         // 능력 차이보다 수 싸움이 크게 가른다: 블로커를 따돌렸나, 수비가 코스를 맞혔나
         const float kb = br.state == BS_BEAT ? K_BEAT : br.state == BS_READ ? -K_READ : 0;
-        const float kd = read_it ? -K_DREAD : wrong ? K_DWRONG : 0;
+        const bool ctr_lean = lean && T(def)->coach.ctr_pi == hitter + 1 && HABIT_LEAN[T(def)->coach.ctr_h] == lean && counter_live(m, def, hitter, nb, ex);      // 대비 지시로 건 코스
+        const float kd = read_it ? -K_DREAD : wrong ? K_DWRONG * (ctr_lean ? CTR_WRONG : 1.0f) : 0;
         if (sh.shot == SH_ROLL) { p_err = 0.04f; p_stuff = 0.03f; p_touch = 0.05f; p_kill = 0.17f + (tech - D) * 0.003f + (nb - 1) * 0.03f + kd * 1.25f; }
         else if (sh.shot == SH_TIP) { p_err = 0.03f; p_stuff = 0.02f; p_touch = 0.03f; p_kill = 0.20f + (tech - D) * 0.003f + (nb - 1) * 0.03f + kd * 1.45f; }
         else if (sh.shot == SH_PUSH) { p_err = 0.04f; p_stuff = br.state == BS_READ ? 0.10f : 0.05f; p_touch = 0.04f; p_kill = 0.24f + (tech - B) * 0.002f + (tech - D) * 0.0015f + kb * 0.4f + kd; }
@@ -1210,19 +1524,28 @@ static void rally_loop(Match *m, int team, int toucher, float qf, int first_kind
             p_kill = K_BASE + (A - B) * 0.0035f + (A - D) * 0.0015f + sq * 0.06f + kb + kd;
         }
         if (aim_k != 0) p_kill += aim_k;
-        if (deep) {
-            static const float BEHIND[DEF_COUNT] = {0.0f, 0.055f, 0.075f};      // 한 명이 블록 뒤로 올라온 대형이면 깊은 곳이 빈다
-            p_err += 0.024f; p_stuff = maxf(0.01f, p_stuff - 0.030f); p_touch += 0.02f; p_kill += BEHIND[T(def)->coach.defense % DEF_COUNT];
-        }
+        // ── 수비 대형의 강한 곳과 구멍 (규격 E9). 길목에 미리 서는 팀은 구멍을 그만큼 메운다 (강한 곳은 그대로)
+        const float hole = T(def)->coach.read_course ? READ_COURSE_HOLE : 1.0f;
+#define FORM(v) ((v) > 0 ? (v) * hole : (v))
+        if (deep) { p_err += 0.024f; p_stuff = maxf(0.01f, p_stuff - 0.030f); p_touch += 0.02f; p_kill += FORM(F_DEEP[form]); }      // 블로커 손 위로 길게: 막히지는 않지만 나가기 쉽다. 뒤가 빈 대형이면 꽂힌다
         // 앞으로 떨어뜨리는 공을 안 쓰는 공격수에게는 수비가 마음 놓고 뒤로 물러나 기다린다
-        if (sh.shot == SH_POWER && hkind != AK_QUICK) p_kill -= clampf((0.20f - m->shot_seen[att][hitter][2]) * 0.32f, 0, 0.05f);
-        if (sh.shot == SH_TIP || sh.shot == SH_ROLL) { static const float FRONT[DEF_COUNT] = {0.035f, -0.01f, -0.04f}; p_kill += FRONT[T(def)->coach.defense % DEF_COUNT]; }      // 페리미터는 블록 뒤가 비고, 올라온 대형은 앞을 지킨다
-              // 블로커 손 위로 길게: 막히지는 않지만 나가기 쉽다
+        // (뒤를 넓게는 이미 뒤에 서 있어 더 물러날 것이 없다: BACKOFF)
+        if (sh.shot == SH_POWER && hkind != AK_QUICK) p_kill -= clampf((0.20f - m->shot_seen[att][hitter][2]) * 0.32f, 0, 0.05f) * BACKOFF[form];
+        // 떨구는 공: 페인트는 페인트 값. 연타는 떨어진 깊이로 가른다: 블록 바로 뒤(SOFT_NEAR 안)는 떨구는 연타 값, 깊게 선 수비수의 자리(SOFT_FAR 밖)는 깊은 연타 값, 그 사이는 잇는다
+        // 수비가 코스를 찍어 미리 움직였으면(lean) 그 축에서는 대형 값을 타지 않는다: 대형은 끝까지 보고 움직일 때의 출발 자리이고, 찍었으면 찍은 대로 된다.
+        // (겹쳐 주면 "공격 쪽으로"에서 직선은 이미 0 에 가까워 버릇 대비가 더 줄일 것이 없다: habit-check 의 대비 카드 이득이 사라졌다)
+        const bool lean_side = !FORM_LEAN_STACK && (lean == LEAN_CROSS || lean == LEAN_LINE), lean_front = !FORM_LEAN_STACK && lean == LEAN_FRONT;
+        if ((sh.shot == SH_TIP || sh.shot == SH_ROLL) && !lean_front) {
+            const float k = clampf((absf(target.x) - SOFT_NEAR) / (SOFT_FAR - SOFT_NEAR), 0, 1);
+            p_kill += FORM(sh.shot == SH_TIP ? F_TIP[form] : lerpf(F_DROP[form], F_ROLL[form], k));
+        }
+        if (sh.shot == SH_PUSH && !lean_front) p_kill += FORM(F_PUSH[form]);
         if (sh.shot == SH_POWER && sq < 0.45f && T(att)->coach.rough == ROUGH_HARD) { p_err += 0.025f; p_kill += 0.02f; }
         if (ord(m, att, O_FAKE)) p_err += 0.015f;                              // 속이려다 스스로 꼬일 수 있다
         if (sh.shot != SH_TOOL) p_kill = clampf(p_kill + clampf((cov_gap - 1.8f) * 0.06f, -0.08f, 0.13f), 0.05f, 0.85f);
-        // 강타: 깊게 선 후위가 셋이면(페리미터) 받기 쉽고, 한 명이 블록 뒤로 올라오면(로테이션·미들업) 깊은 곳이 빈다
-        if (sh.shot == SH_POWER) { static const float DEEP[DEF_COUNT] = {-0.03f, 0.015f, 0.02f}; p_kill += DEEP[T(def)->coach.defense % DEF_COUNT]; }
+        // 강타: 깊게 선 후위가 셋이면 받기 쉽고, 한 명이 블록 뒤로 올라오면 깊은 곳이 빈다. 공격 쪽으로 몰린 대형은 직선을 막고 대각을 내준다
+        if (sh.shot == SH_POWER) p_kill += FORM(F_POWER[form][lean_side ? 0 : sh.dir]);
+#undef FORM
         // 건 버릇이 그대로 나왔다: 기다리던 공이라 크게 막는다
         if (atk_counter) p_kill -= CTR_DIG;
         if (set_counter && br.state == BS_READ) { p_stuff += CTR_BLK; p_kill -= CTR_BLK; }
@@ -1523,6 +1846,7 @@ PointInfo match_apply_point(Match *m, int w) {
             m->run[0] = m->run[1] = 0;
             m->last_kill[0] = m->last_kill[1] = -1;
             memset(m->orders, 0, sizeof(m->orders));
+            for (int t = 0; t < 2; t++) if (!match_is_human(m, t)) m->plan_zone[t] = -1;      // 상대 감독이 켠 "사이로 서브"는 세트를 넘기지 않는다 (사람이 작전판에서 고른 것은 그대로: 규격 E12)
             for (int t = 0; t < 2; t++) for (int l = 0; l < 3; l++) m->seen[t][l] = (m->seen[t][l] + LANE_USUAL[l]) * 0.5f;   // 세트 사이에 서로 다시 짠다
             for (int t = 0; t < 2; t++) {
                 Team *tm = T(t);
@@ -1635,14 +1959,17 @@ static void ai_pinch(Match *m, int t) {
     *p = (SubPlan){.out = out, .in = best, .on = true};
 }
 
-// 상대 감독: 작전타임마다 우리 수비를 보고 공격 지시를 하나 바꾼다. 바꾼 내용은 알림에 나오므로 보고 받아칠 수 있다.
-// 대형이나 선수가 바뀌면 다음 작전타임에 다시 본다. 사람이 맡은 팀의 지시는 건드리지 않는다
+// 상대 감독: 작전타임마다 우리 대형을 보고 지시를 하나 바꾼다. 바꾼 내용은 알림에 나오므로 보고 받아칠 수 있다 (대형을 바꾸면 다음 작전타임에 다시 본다).
+// 읽는 순서 (규격 E9·E12): ① 닫힌 틈을 노리던 지시를 거둔다 ② 수비 대형의 구멍 ③ 서브 받는 줄의 구멍 ④ 약한 수비수 ⑤ 높은 블로킹. 사람이 맡은 팀의 지시는 건드리지 않는다
+//  뒤를 넓게 → 앞으로 떨군다 / 공격 쪽으로 → 크로스로 때린다 / 한 명 앞으로 → 길게 때린다 / 셋이 받는다 → 사이로 서브한다 (넷·다섯이 받으면 쓰지 않는다)
 static void ai_plan(Match *m, int t, char *say, size_t n) {
     Coach *c = &T(t)->coach;
-    const int o = 1 - t, def = T(o)->coach.defense % DEF_COUNT;
+    const int o = 1 - t, def = T(o)->coach.defense % DEF_COUNT, rcv = T(o)->coach.receive % RCV_COUNT;
     say[0] = 0;
     if (match_is_human(m, t) || randf() * 100 > c->tactics) return;      // 전술 눈이 낮은 감독은 못 보고 지나간다
     if (c->course == CRS_DEEP && def != DEF_MIDUP) c->course = CRS_AUTO;      // 노리던 틈이 닫혔다
+    if (AI_FOLD_TIPS && c->tips == TIP_MORE && def == DEF_MIDUP) c->tips = TIP_AUTO;      // (재 볼 때만 켠다) 블록 뒤에 한 명이 기다리면 떨구던 것을 접는다
+    if (m->plan_zone[t] == Z_SEAM && rcv != RCV_3) m->plan_zone[t] = -1;      // 받는 사람이 늘어 사이가 좁아졌다
     float blk = 0; int weak = -1, wd = 999, sum = 0;
     for (int i = 0; i < 6; i++) {
         const Player *p = P(o, m->lineup[o][i]);
@@ -1652,9 +1979,14 @@ static void ai_plan(Match *m, int t, char *say, size_t n) {
         if (p->a[A_DIG] < wd) { wd = p->a[A_DIG]; weak = m->lineup[o][i]; }
     }
     if (def == DEF_MIDUP && c->course != CRS_DEEP) { c->course = CRS_DEEP; c->aim = 0; snprintf(say, n, "길게 때린다"); }
+    else if (AI_READ_PERI && AI_HOLE_FIRST && def == DEF_PERIMETER && c->tips == TIP_AUTO) { c->tips = TIP_MORE; snprintf(say, n, "앞으로 떨군다"); }
+    else if (AI_READ_CROSS && def == DEF_ROTATION && c->course == CRS_AUTO) { c->course = CRS_CROSS; snprintf(say, n, "크로스로 때린다"); }
+    else if (AI_READ_SEAM == 2 && rcv == RCV_3 && m->plan_zone[t] < 0 && m->plan_pi[t] < 0 && !c->serve_ace) { m->plan_zone[t] = Z_SEAM; snprintf(say, n, "사이로 서브한다"); }
     else if (weak >= 0 && sum / 4 - wd >= 5 && c->aim != weak + 1) { c->aim = (uint8_t)(weak + 1); snprintf(say, n, "%s 쪽을 노린다", P(o, weak)->name); }
     else if (blk >= 72 && c->versus == BVS_AUTO) { c->versus = BVS_TOOL; snprintf(say, n, "블로커 손을 노린다"); }
-    else if (def == DEF_PERIMETER && c->tips == TIP_AUTO) { c->tips = TIP_MORE; snprintf(say, n, "앞으로 떨군다"); }
+    else if (AI_READ_PERI && !AI_HOLE_FIRST && def == DEF_PERIMETER && c->tips == TIP_AUTO) { c->tips = TIP_MORE; snprintf(say, n, "앞으로 떨군다"); }
+    // 서브 지시는 공격 지시를 다 본 다음에: 세트마다 다시 켜야 해서, 앞에 두면 다른 지시가 밀려 끝내 못 나온다
+    else if (AI_READ_SEAM == 1 && rcv == RCV_3 && m->plan_zone[t] < 0 && m->plan_pi[t] < 0 && !c->serve_ace) { m->plan_zone[t] = Z_SEAM; snprintf(say, n, "사이로 서브한다"); }
 }
 
 // 버릇 싸움에서 코치가 알아서 하는 일 (두 팀 모두, 2026-12-27 사용자 "감독이 너무 바빠지지 않을까"): 아직 못 읽은 주포를 지켜보고, 거듭 당하는 우리 버릇은 참게 한다
@@ -1830,9 +2162,9 @@ static int make_cards(Match *m, int t, bool clutch, Card out[3]) {
     {
         static const uint8_t OFTEN[H_COUNT] = {3, 7, 9, 5, 2, 1, 8};
         const bool ok = coach->ctr_pi && on_court(m, o, coach->ctr_pi - 1) && coach->ctr_miss <= coach->ctr_hit + 2;
-        if (ok) cv = OFTEN[coach->ctr_h] * 256 + P(o, coach->ctr_pi - 1)->st_att + 64;
+        if (ok) cv = OFTEN[coach->ctr_h] * 256 / (form_covers(m, t, coach->ctr_h) ? CTR_COVER_RANK : 1) + P(o, coach->ctr_pi - 1)->st_att + 64;
         for (int pos = 1; pos <= 6; pos++) for (int h = 0; h < H_COUNT; h++) {
-            const int pi = oc[pos], v = OFTEN[h] * 256 + mini(P(o, pi)->st_att, 200);
+            const int pi = oc[pos], v = OFTEN[h] * 256 / (form_covers(m, t, h) ? CTR_COVER_RANK : 1) + mini(P(o, pi)->st_att, 200);
             if (OFTEN[h] && coach_knows(coach, pi, h) && !countering(m, t, pi, h) && v > cv) { cv = v; cpi = pi; ch = h; }
         }
     }
@@ -1873,7 +2205,7 @@ static int make_cards(Match *m, int t, bool clutch, Card out[3]) {
         float blk = 0, front = 0; int cnt = 0;
         for (int pos = 2; pos <= 4; pos++) blk += player_rating(P(o, oc[pos]), A_BLOCK, 0) / 3;
         for (int pos = 1; pos <= 6; pos++) { const Player *p = P(t, c[pos]); if (p->pos == POS_L || p->pos == POS_S) continue; front += m->shot_seen[t][c[pos]][2]; cnt++; }
-        if (T(o)->coach.defense != DEF_PERIMETER) aw[4] += 0.6f;
+        { const int od = T(o)->coach.defense % DEF_COUNT; if (CARD_DEEP_MIDUP ? od == DEF_MIDUP : od != DEF_PERIMETER) aw[4] += 0.6f; }      // 깊은 곳이 비는 것은 한 명이 앞으로 나온 대형이다 (규격 E9)
         if (blk >= 78) aw[6] += 0.6f;
         if (cnt && front / cnt > 0.34f) aw[5] += 0.9f;
         for (int k = 0; k < 7; k++) if (!have[atk[k]]) aw[k] = 0;

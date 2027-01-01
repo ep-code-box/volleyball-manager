@@ -15,9 +15,10 @@
 
 static const char *AN_NAME[AN_COUNT] = {
     "none", "pass", "passside", "overpass", "dig", "dive", "set", "backset", "jumpset", "underset",
-    "spike", "quick", "tip", "roll", "push", "dump_tip", "dump_push", "block", "softblock",
+    "spike", "quick", "tip", "roll", "push", "dump_tip", "dump_push", "block", "softblock", "helpblock",
     "serve_spike", "serve_jf", "serve_float", "cheer", "cheer2", "sad", "huddle",
     "digknee", "diglow", "digside", "dighigh", "diveroll", "pancake", "hifive", "passlow", "passchest",
+    "sad2", "sad3", "sad4", "cheer3", "high2",
 #ifdef M3D
     "backattack", "set_fast", "jumpset_fast", "jumpset_back", "runback", "serve_under",
 #endif

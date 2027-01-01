@@ -658,6 +658,9 @@ static void free_open(bool net) {
     static Team t;
     for (int k = 0; k < FREE_N; k++) { free_team(&t, k); free_ovr[k] = (uint8_t)team_ovr(&t); free_name[k] = t.name; }
     S.fr_pick[0] = free_last[0]; S.fr_pick[1] = free_last[1];
+#ifdef SPIKE_HOST
+    if (getenv("SPIKE_TEAMS") && !net) sscanf(getenv("SPIKE_TEAMS"), "%d,%d", &S.fr_pick[0], &S.fr_pick[1]);      // 시험: 처음부터 이 두 팀으로 (FREE_T 의 번호)
+#endif
     S.fr_step = 0;
     S.title_on = false;
     S.mode = MODE_TEAMS;
@@ -847,6 +850,13 @@ static void save_ending(int n) {
 static int title_x(int i) { return i & 1 ? 129 : 8; }
 static int title_y(int i) { return 48 + i / 2 * 56; }
 static int title_w(int i) { return i & 1 ? 119 : 121; }
+#define NEW_Y 158        // 새 버전 안내 띠: 조작 도움말 자리에 뜬다
+#define NEW_H 30
+#ifdef SPIKE_NET
+#define TITLE_NEW net_new_version()
+#else
+#define TITLE_NEW NULL
+#endif
 static bool title_can(int i) { return i < TITLE_N && (i != TM_CONT || save_info.ok); }
 
 // ─────────────────────────────── 입력
@@ -998,6 +1008,7 @@ void story_update(uint32_t down, uint32_t held, int tx, int ty, bool touched, fl
     case MODE_TITLE:
     {
         int pick = -1, was = S.title_sel, to = was;
+        static bool news; if (news != (TITLE_NEW != NULL)) { news = !news; dirty = true; }
         if (down & (KEY_UP | KEY_DOWN)) to = was ^ 2;
         if (down & (KEY_LEFT | KEY_RIGHT)) to = was ^ 1;
         if (!title_can(to)) to = down & (KEY_UP | KEY_DOWN) ? to & 2 : was;      // 없는 칸이면 그 줄의 첫 칸
@@ -1007,6 +1018,7 @@ void story_update(uint32_t down, uint32_t held, int tx, int ty, bool touched, fl
         if (S.title_sel != was) S.title_ask = false;
 #ifdef SPIKE_HOST
         if ((down & KEY_SELECT) || (touched && hit(tx, ty, TURN_X, 0, 256 - TURN_X, 26))) { plat_turn(); return; }
+        if (TITLE_NEW && ((down & KEY_X) || (touched && hit(tx, ty, 8, NEW_Y, 240, NEW_H)))) { plat_net_cmd(NM_PAGE, 0); return; }
 #endif
         if (pick < 0) return;
         if (pick == TM_NEW && save_info.ok && !S.title_ask) { S.title_ask = true; return; }
@@ -2401,6 +2413,18 @@ static void draw_title_sub(Canvas *c) {
 #else
     cv_text_c(c, &FONT_COND, 0, 256, 27, S.title_ask ? "하던 이야기가 지워진다 · 한 번 더 누르면 처음부터" : "방향키 고르기 · A 시작 · 터치", S.title_ask ? C_GOLD : C_DIM);
 #endif
+    const char *nv = TITLE_NEW;
+    if (nv) {
+        char b[48]; snprintf(b, sizeof(b), "새 버전이 나왔다 · %s", nv);
+        cv_button(c, 8, NEW_Y, 240, NEW_H, C_BTN); cv_rect(c, 13, NEW_Y + 7, 3, NEW_H - 15, C_GOLD);
+        cv_text(c, &FONT_REG, 20, NEW_Y + 8, b, C_GOLD, 0);
+#ifdef SPIKE_HOST
+        cv_text_r(c, &FONT_COND, 242, NEW_Y + 9, "받으러 가기 (X)", C_WHITE);
+#else
+        cv_text_r(c, &FONT_COND, 242, NEW_Y + 9, "지금 v" GAME_VERSION, C_DIM);
+#endif
+        return;
+    }
     cv_text(c, &FONT_COND, 16, 172, "경기 중 L+X: 해설 끄기 · L+START: 타이틀", C_DIM, 0);
     cv_text_r(c, &FONT_COND, 252, 172, GAME_VERSION_TEXT, C_DIM);
 }

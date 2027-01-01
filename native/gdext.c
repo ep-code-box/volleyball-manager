@@ -13,6 +13,7 @@
 uint32_t net_tag(void);      // 온라인 대전 (net.h)
 void net_link(bool up);
 void net_code(int c);
+void net_latest(int code);
 
 static GDExtensionClassLibraryPtr lib;
 static GDExtensionInterfaceGetProcAddress gp;
@@ -73,7 +74,7 @@ static void pin_all_spaces(void) {}
 #endif
 
 // ── 메서드: 인자는 int 또는 PackedByteArray, 반환은 int
-enum { M_INIT, M_FRAME, M_TOP, M_BOTTOM, M_SCALE, M_GPU, M_MESH, M_TEX, M_LAYERS, M_MODELS, M_ACTORS, M_CUTF, M_CUT, M_SND, M_SAVE, M_NCMD, M_NTAG, M_NLINK, M_NROOMS, M_NOUT, M_NIN, M_NCODE, M_WIDE };
+enum { M_INIT, M_FRAME, M_TOP, M_BOTTOM, M_SCALE, M_GPU, M_MESH, M_TEX, M_LAYERS, M_MODELS, M_ACTORS, M_CUTF, M_CUT, M_SND, M_SAVE, M_NCMD, M_NTAG, M_NLINK, M_NROOMS, M_NOUT, M_NIN, M_NCODE, M_WIDE, M_NVER };
 static int64_t run(int m, const int64_t *iv, uint8_t *buf, int64_t bufsize) {
     switch (m) {
     case M_SAVE: host_set_save_path((const char *)buf); return 1;   // UTF-8, 끝에 0을 붙인 경로
@@ -106,13 +107,14 @@ static int64_t run(int m, const int64_t *iv, uint8_t *buf, int64_t bufsize) {
     case M_NOUT: return host_net_out(buf);      // 버퍼는 4 + 65536 바이트
     case M_NIN: return host_net_in(buf);
     case M_NCODE: net_code((int)iv[0]); return 0;
+    case M_NVER: net_latest((int)iv[0]); return 0;
     case M_WIDE: host_wide((int)iv[0], iv[1] != 0); return 0;
     case M_LAYERS: return host_layers(buf, (256 + 456) * 192 * 4 + 20);      // 관중석·HUD RGBA + 배경색 + 카메라
     }
     return 0;
 }
-static const int NARGS[] = {2, 5, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 2};
-static const int IS_BUF[] = {0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0};
+static const int NARGS[] = {2, 5, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 2, 1};
+static const int IS_BUF[] = {0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0};
 
 static void call_v(void *ud, GDExtensionClassInstancePtr inst, const GDExtensionConstVariantPtr *args, GDExtensionInt argc, GDExtensionVariantPtr ret, GDExtensionCallError *err) {
     (void)inst;
@@ -209,6 +211,7 @@ static void initialize(void *ud, GDExtensionInitializationLevel lv) {
     reg_method("net_in", M_NIN);
     reg_method("net_code", M_NCODE);
     reg_method("wide", M_WIDE);
+    reg_method("net_latest", M_NVER);
 }
 static void deinitialize(void *ud, GDExtensionInitializationLevel lv) { (void)ud; (void)lv; }
 

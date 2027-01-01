@@ -139,6 +139,17 @@ V2 match_receive_spot(const Match *m, int team, int pi);
 enum { ST_WAIT, ST_ATTACK, ST_DEFEND };
 V2 match_stand(const Match *m, int team, int pi, int state, float ay);   // 지금 서 있는 자리 (엔진·화면 공통)
 V2 match_lean(const Match *m, int team, int pi, V2 at, int lean, float ay);   // 코스를 찍고 기운 자리 (엔진·화면 공통)
+// 방금 공을 받은 선수에게 올리는 토스 (규격 E8): 받은 자세에서 일어서는 시간(초)과 뛰는 빠르기. 엔진(toss_need)·화면·검사가 같은 값을 쓴다
+#define RISE_PASS_LOW 0.40f     // 리시브: 낮게 받았다
+#define RISE_PASS     0.22f     // 리시브: 그 밖
+#define RISE_DIG_DIVE 0.70f     // 디그: 몸을 날렸다·뒤로 달려가 받았다
+#define RISE_DIG_LOW  0.50f     // 디그: 낮게 받았다 (블로킹 맞고 떨어진 공 포함)
+#define RISE_DIG      0.24f     // 디그: 그 밖
+#define TOSS_RUN_SPEED 8.2f     // 일어선 뒤 뛰는 빠르기 (m/s)
+#define TOSS_RUN_START 0.41f    // 발을 떼어 속력이 붙는 데 드는 시간
+#define TOSS_RUN_SHARE 0.9f     // 토스가 떠 있는 시간 가운데 뛰는 데 쓰는 몫 (나머지는 동료를 비켜 도는 여유)
+#define TOSS_HIGH 1.30f         // 받은 선수가 올 때까지 가장 높이 띄운 토스 (초). 이보다 더 필요하면 화면이 공격 지점을 선수 쪽으로 당긴다
+V2 match_defend(const Match *m, int team, int pi, float ay, float move_t, int lean);   // 상대 공격이 맞는 순간 서 있는 자리: 토스가 떠 있던 시간만큼만 옮기고 찍은 코스로 기운다 (엔진·화면·검사 공통)
 V2 match_def_spot(const Match *m, int team, int slot);
 int match_def_slot(const Match *m, int team, int pi);    // 수비 때 서는 자리 번호 (후위는 역할로: 세터·아포짓 1, 리베로·미들 5, 아웃사이드 6)   // 수비 대형에서 후위 자리(1 오른쪽·5 왼쪽·6 가운데)·전위(2~4, 블로킹 안 뜬 선수)가 서는 곳 (코트 좌표)   // 서브 리시브 대형에서 서는 자리 (코트 좌표)
 extern int match_swap;   // 코트 방향: 0 = 팀0 왼쪽, 1 = 팀0 오른쪽 (세트마다 바뀌고 5세트는 8점에서)

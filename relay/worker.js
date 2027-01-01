@@ -1,6 +1,7 @@
 // Cloudflare Workers 에서 도는 중계 서버. 방 하나가 Durable Object 하나다 (규칙은 room.js)
 import { DurableObject } from "cloudflare:workers";
 import { Room, newCode, parse } from "./room.js";
+import { version } from "./version.js";
 
 const LIFE = 3 * 3600 * 1000;      // 방은 길어야 세 시간
 
@@ -39,6 +40,7 @@ export class SpikeRoom extends DurableObject {
 
 export default {
   async fetch(req, env) {
+    if (new URL(req.url).pathname === "/version") return version();
     const q = parse(req.url);
     if (!q || req.headers.get("upgrade")?.toLowerCase() !== "websocket") return new Response("spike relay", { status: q ? 426 : 404 });
     const at = (code) => env.ROOM.get(env.ROOM.idFromName(code));

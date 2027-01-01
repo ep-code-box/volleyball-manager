@@ -34,6 +34,9 @@ PC 모델: 몸과 얼굴은 `model_0.bin` 하나, 머리는 겉면만 `hair_0~17
 4. `HAIRS="새머리" ONLYHAIR=1 zsh tools/cut3d/build.sh` → DS 컷신용 가벼운 머리
 5. 묶기: `mkds3d.py` → `/usr/bin/python3 mkkit_pc.py` → `mkcut3d.py` → `mkhero.py`, 그다음 두 판 빌드
 
+묶은 머리가 늘어지는 방향: PC 는 머리 뼈 여섯 마디가 원본대로 휘지만 DS 는 첫 마디 하나만 쓴다. 그대로 옮기면 등을 뚫고 가슴 앞으로 나와서, `ds_tail.py` 가 동작 장면마다 등·뒤통수·바닥을 피해 늘어지는 방향을 정한다 (`mkds3d.py` 가 부른다. 하이라이트 주인공도 같은 방향을 쓴다)
+DS 보통 모델은 한 명이 앞에서 쓰는 면이 `live3d_data.h` 의 `L3_FRONT` 다. 고치면 이 숫자가 늘지 않았는지 본다 (한 화면 2048면). 허벅지 맨 위 고리는 골반에 붙인다: 다리에 붙이면 숙일 때 뒤로 솟는다
+
 장비 자리는 두 곳에 있다: DS 는 `ds_body.py` 의 `LEGZ`·`ARMZ`(토막)와 `mkds3d.py` 의 `LEGM`·`ARMM`(토막에 입히는 천), PC 는 `scripts/players3d.gd` 의 `LEG`·`ARM`. 누가 하는지는 `source/look.c`.
 DS 는 선수마다 몸 96색 + 머리 32색 색표를 쓰고, 머리 그림은 그 경기에 나오는 모양만 올린다.
 

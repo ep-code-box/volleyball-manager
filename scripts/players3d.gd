@@ -558,7 +558,7 @@ func update_actors(core, dt: float) -> void:
 			b.blend = 1.0 if b.clip < 0 or b.seen < tick - 3 else 0.0
 			b.from_rot = b.rot.duplicate()
 			b.from_pos = b.pos
-			if b.clip == roll_clip and b.clip_t > 0.6:   # 구르기는 뒤돌아선 채 끝나고 게임이 몸 방향을 반 바퀴 이어받는다: 섞을 앞 자세도 같이 돌려 둔다
+			if b.clip == roll_clip and b.clip_t > 0.5:   # 구르기는 뒤돌아선 채 끝나고 게임이 몸 방향을 반 바퀴 이어받는다: 섞을 앞 자세도 같이 돌려 둔다
 				for k in bone_ids.size():
 					if bone_ids[k] == hips:
 						b.from_rot[k] = Quaternion(Vector3.UP, PI) * (b.from_rot[k] as Quaternion)

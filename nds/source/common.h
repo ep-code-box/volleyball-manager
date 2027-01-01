@@ -105,6 +105,8 @@ typedef struct {
     bool serve_weak;           // true: 약한 리시버 목적타 / false: 분산
     float tempo, ace_reliance;
     bool block_commit;         // false: 리드 / true: 커밋
+    bool serve_ace;            // 상대 에이스에게 서브해 다음 공격을 늦춘다 (지금은 상대 감독만: 파스프링스)
+    bool read_course;          // 블로커가 길을 좁히고 남은 길목에 수비가 선다: 끝까지 보기만 하는 때가 줄고 코스를 더 정확히 읽는다 (파스프링스)
     uint8_t defense;           // 수비 대형: DEF_PERIMETER(2-0-4) / DEF_ROTATION(2-1-3) / DEF_MIDUP(6번 업)
     uint8_t receive;           // 서브 리시브 인원: RCV_3(리베로+아웃사이드) / RCV_4 / RCV_5(세터 빼고 전원, W)
     uint8_t route;             // 공격 루트: ROUTE_AUTO / ROUTE_WING(측면) / ROUTE_MIDDLE(중앙 속공·시간차) / ROUTE_BACK(파이프·백어택)

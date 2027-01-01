@@ -260,6 +260,11 @@ void build_teams(Team *a, Team *b) {
 // 능력치 순서: 서브파워 서브정확 리시브 토스 스파이크 테크닉 블로킹 리딩 디그 점프 스피드 체력 판단 클러치 안정성
 #define POT(x) (1 << (x))
 
+// 대형의 장단점(규격 E9·E10)이 생기면서, 뒤를 넓게·셋이 받는 약한 팀은 가만히 있어도 일곱 상대 평균 승률이 4~5%p 내려갔다
+// (블록 뒤로 떨구는 팀에게 뚫리고, 에이스를 더 먹는다). 이야기 난이도를 그대로 두려고 리부트 선수단의 모든 능력치를 이만큼 올린다
+#ifndef STORY_US_UP
+#define STORY_US_UP 1
+#endif
 void build_story_team(Team *a) {
     memset(a, 0, sizeof(*a));
     Player *p;
@@ -311,6 +316,7 @@ void build_story_team(Team *a) {
     a->coach = (Coach){.name = "감독", .tactics = 70, .motivation = 74, .serve_risk = 0.5f, .serve_weak = true,
         .tempo = 0.45f, .ace_reliance = 0.5f, .block_commit = false, .defense = DEF_PERIMETER, .receive = RCV_3, .timeout_run = 3, .sub_energy = 22};
     a->staff_desc = "코치 없음";
+    for (int i = 0; i < a->n; i++) for (int k = 0; k < 15; k++) a->roster[i].a[k] = (uint8_t)mini(95, a->roster[i].a[k] + STORY_US_UP);
     finish_team(a);
     a->roster[6].confidence = -0.4f;
 }
@@ -342,12 +348,22 @@ void build_recruit(Player *out, int id) {
 }
 
 // 이야기 난이도 (work/story_20261222/bal.c 로 잰다): 준비하면 반반 안팎, 대충 하면 그 절반쯤
+// v0.6.7 에서 바꾼 것은 넷이다 (대형의 장단점이 생긴 뒤 이야기 승률을 예전 그대로 두려고): STORY_US_UP 0 → 1, STORY_GRN_DOWN 5 → 6, HGE_SERVE_DOWN 0 → 14, STW_BLOCK_COACH 2 → 1
 #ifndef LV_HAEGANG
 #define LV_HAEGANG 62
 #define LV_PNK2 63
-#define LV_STEEL 64
-#define STORY_GRN_DOWN 5
+#define LV_STEEL 65
+#define STORY_GRN_DOWN 6   // 7화
 #define STORY_PRO_DOWN 6
+#endif
+// 해강전자의 서브 (2·4화): 서브 파워를 이만큼, 서브 정확을 이 절반만큼 낮춘다. 셋이 받는 리부트가 에이스를 더 먹게 되면서 (규격 E10)
+// 지시를 안 고르는 사람에게 이 팀만 유난히 세졌는데, 팀 수준을 내리면 다른 팀과의 균형이 깨져서 서브만 내렸다
+#ifndef HGE_SERVE_DOWN
+#define HGE_SERVE_DOWN 14
+#endif
+// 스틸윙즈 블로킹 코치가 블로킹에 더하는 값 (6화)
+#ifndef STW_BLOCK_COACH
+#define STW_BLOCK_COACH 1
 #endif
 // 이야기 상대를 간단히 만든다: 역할별 기본 능력 + 팀 수준 + 선수마다 조금씩 다름 (이름으로 정해져 늘 같다)
 typedef struct { const char *name; uint8_t num, pos, height; int8_t up; uint16_t traits, habits; const char *tag; } QP;
@@ -397,8 +413,10 @@ void build_story_opp(Team *b, int opp) {
             {"구은하", 11, POS_OH, 176, -4, 0, 0, 0}, {"표예나", 13, POS_OP, 179, -4, 0, 0, 0}, {"천유진", 18, POS_MB, 182, -4, 0, 0, 0}, {"설민아", 20, POS_L, 162, -5, 0, 0, 0}};
         team_look(b, "해강전자", "HGE", 0x3a5aa8, 0xe8c84a);
         quick_team(b, q, LV_HAEGANG);
+        for (int i = 0; i < b->n; i++) if (b->roster[i].pos == POS_OP || b->roster[i].pos == POS_MB) b->roster[i].a[A_RECEIVE] += 18;      // 다섯이 나눠 받는 팀: 아포짓과 미들도 받는 연습을 했다
+        for (int i = 0; i < b->n; i++) { uint8_t *a = b->roster[i].a; a[A_SERVE_POWER] = (uint8_t)maxi(10, a[A_SERVE_POWER] - HGE_SERVE_DOWN); a[A_SERVE_CTRL] = (uint8_t)maxi(10, a[A_SERVE_CTRL] - HGE_SERVE_DOWN / 2); }      // 서브는 넣기만 한다
         b->coach = (Coach){.name = "문태식", .tactics = 72, .motivation = 72, .serve_risk = 0.35f, .serve_weak = true, .tempo = 0.4f, .ace_reliance = 0.35f,
-            .defense = DEF_PERIMETER, .receive = RCV_3, .route = ROUTE_AUTO, .cover = COVER_32, .rough = ROUGH_SAFE, .timeout_run = 3, .sub_energy = 22};      // 무리하지 않는다
+            .defense = DEF_PERIMETER, .receive = RCV_5, .route = ROUTE_AUTO, .cover = COVER_32, .rough = ROUGH_SAFE, .timeout_run = 3, .sub_energy = 22};      // 무리하지 않는다. 다섯이 나눠 받는다
         b->staff_desc = "실업팀 코치진"; finish_team(b); return;
     }
     if (opp == OPP_PNK2) {          // 핑크스톰 2군: 내일의 프로들. 벤치 선수에 신인을 더했다
@@ -411,7 +429,7 @@ void build_story_opp(Team *b, int opp) {
         team_look(b, "핑크스톰 2군", "PN2", 0x8a2350, 0xf3a9c6);
         quick_team(b, q, LV_PNK2);
         b->coach = (Coach){.name = "오세라", .tactics = 70, .motivation = 76, .serve_risk = 0.6f, .serve_weak = true, .tempo = 0.6f, .ace_reliance = 0.5f,
-            .defense = DEF_ROTATION, .receive = RCV_3, .route = ROUTE_WING, .cover = COVER_23, .tips = TIP_BAN, .rough = ROUGH_HARD, .timeout_run = 3, .sub_energy = 22};      // 신인은 일단 때린다
+            .defense = DEF_ROTATION, .receive = RCV_4, .route = ROUTE_WING, .cover = COVER_23, .tips = TIP_BAN, .rough = ROUGH_HARD, .timeout_run = 3, .sub_energy = 22};      // 신인은 일단 때린다. 받는 것은 넷이 나눈다
         b->staff_desc = "육성 코치"; finish_team(b); return;
     }
     if (opp == OPP_STEEL) {         // 프로 하위 팀: 높이와 커밋 블로킹. 미끼에 약하다
@@ -423,17 +441,18 @@ void build_story_opp(Team *b, int opp) {
             {"탁지현", 10, POS_OH, 179, -4, 0, 0, 0}, {"복은서", 11, POS_OP, 183, -4, 0, 0, 0}, {"변가영", 19, POS_MB, 186, -3, 0, 0, 0}, {"편수아", 2, POS_L, 163, -5, 0, 0, 0}};
         team_look(b, "창원 스틸윙즈", "STW", 0x7a8596, 0xd8743a);
         quick_team(b, q, LV_STEEL);
+        for (int i = 0; i < b->n; i++) if (b->roster[i].pos == POS_OP) b->roster[i].a[A_RECEIVE] += 8;      // 넷째로 받는다
         b->coach = (Coach){.name = "강철민", .tactics = 74, .motivation = 74, .serve_risk = 0.6f, .serve_weak = false, .tempo = 0.45f, .ace_reliance = 0.7f, .block_commit = true,
-            .defense = DEF_PERIMETER, .receive = RCV_3, .route = ROUTE_MIDDLE, .cover = COVER_32, .versus = BVS_THROUGH, .timeout_run = 3, .sub_energy = 20};      // 높이로 뚫는다
-        b->staff[A_BLOCK] = 2; b->staff_desc = "블로킹 코치"; finish_team(b); return;
+            .defense = DEF_MIDUP, .receive = RCV_4, .route = ROUTE_MIDDLE, .cover = COVER_32, .versus = BVS_THROUGH, .timeout_run = 3, .sub_energy = 20};      // 높이로 뚫는다. 높은 벽 뒤에 한 명을 붙인다
+        b->staff[A_BLOCK] = STW_BLOCK_COACH; b->staff_desc = "블로킹 코치"; finish_team(b); return;
     }
     if (opp == OPP_PAS) {          // 온천 마을의 파스 회사 팀 (2026-12-26 사용자 "패러디에 가깝게"). 이름은 모두 온천·파스 말장난. 한번 붙으면 안 떨어지는 수비
         static const QP q[12] = {
             {"유노 하나에", 1, POS_S, 168, 6, TR_FAST_SET, H(H_GOOD_QUICK) | H(H_HOT_HAND), "온천집 큰딸"}, {"아츠이 유카", 3, POS_OH, 183, 5, TR_RECV_MASTER, H(H_FIRST_LINE), "뜨거운 물 담당"},
-            {"타카이 카베", 2, POS_MB, 185, 6, TR_WALL | TR_BLOCK_READ, H(H_QUICK_JUMPER), "이름부터 높은 벽"}, {"멘톨리나 쿨로바", 17, POS_OP, 190, 6, TR_POWER_SERVE | TR_BACK_ATTACK, H(H_FIRST_LINE) | H(H_SAME_TARGET), "화한 강서브"},
-            {"시미루 미나", 10, POS_OH, 178, 4, TR_SOFT_TOUCH, H(H_CLUTCH_CROSS), "스며드는 연타"}, {"유게 노보리", 11, POS_MB, 180, 4, TR_BLOCK_READ, H(H_QUICK_JUMPER), "김처럼 뜬다"},
+            {"타카이 카베", 2, POS_MB, 185, 6, TR_WALL | TR_BLOCK_READ, H(H_SAFE_AFTER_ERR), "이름부터 높은 벽"}, {"멘톨리나 쿨로바", 17, POS_OP, 190, 6, TR_POWER_SERVE | TR_BACK_ATTACK, H(H_FIRST_LINE) | H(H_SAME_TARGET), "화한 강서브"},
+            {"시미루 미나", 10, POS_OH, 178, 4, TR_SOFT_TOUCH, H(H_CLUTCH_CROSS), "스며드는 연타"}, {"유게 노보리", 11, POS_MB, 180, 4, TR_BLOCK_READ, H(H_SAME_TARGET), "김처럼 뜬다"},
             {"하리츠키 타마코", 6, POS_L, 167, 7, TR_DIG_MASTER | TR_RECV_MASTER, 0, "안 떨어지는 파스"}, {"하리카에 스루", 5, POS_S, 175, -2, 0, H(H_GOOD_QUICK), "갈아 붙이기"},
-            {"네츠 사마코", 12, POS_OH, 176, -1, 0, H(H_JUMP_SHY) | H(H_SAFE_AFTER_ERR), 0}, {"유부네 나나", 15, POS_MB, 182, 0, TR_WALL, H(H_QUICK_JUMPER), 0},
+            {"네츠 사마코", 12, POS_OH, 176, -1, 0, H(H_JUMP_SHY) | H(H_SAFE_AFTER_ERR), 0}, {"유부네 나나", 15, POS_MB, 182, 0, TR_WALL, H(H_SAFE_AFTER_ERR), 0},
             {"캡사이나 페퍼로바", 9, POS_OP, 186, 1, TR_POWER_SERVE, H(H_TIRED_ROLL), "매운 서브"}, {"코시 이타미", 20, POS_L, 163, -2, 0, 0, "허리가 아프다"}};
         team_look(b, "유케무리 파스프링스", "PAS", 0x1f45c4, 0xa4cf3a);      // 파랑에 분홍 물결, 리베로는 연두
         quick_team(b, q, 68);
@@ -451,8 +470,8 @@ void build_story_opp(Team *b, int opp) {
         }
         b->roster[3].foreign = true; b->roster[10].foreign = true;
         b->coach = (Coach){.name = "유아가리 규코", .tactics = 90, .motivation = 84, .serve_risk = 0.5f, .serve_weak = false,
-            .tempo = 0.65f, .ace_reliance = 0.45f, .block_commit = true, .defense = DEF_ROTATION, .receive = RCV_3, .route = ROUTE_MIDDLE, .cover = COVER_32, .rough = ROUGH_SAFE, .timeout_run = 3, .sub_energy = 22};      // 전원이 끈적하게 수비한다
-        b->staff[A_DIG] = 2; b->staff[A_BLOCK] = 2; b->staff_desc = "수비 코치 · 파스 담당"; finish_team(b); return;
+            .tempo = 0.65f, .ace_reliance = 0.45f, .block_commit = false, .serve_ace = true, .read_course = true, .defense = DEF_PERIMETER, .receive = RCV_3, .route = ROUTE_MIDDLE, .cover = COVER_32, .rough = ROUGH_SAFE, .timeout_run = 3, .sub_energy = 22};      // 끝까지 보고 뜨고, 남은 길목에 먼저 선다. 서브로 상대 에이스를 묶는다
+        b->staff[A_DIG] = 2; b->staff_desc = "수비 코치 · 파스 담당"; finish_team(b); return;      // 코치 보정은 디그에만: 뒤를 넓게 서면서 블로킹 보정까지 있으면 강타만 하는 팀을 너무 쉽게 막는다
     }
     memset(b, 0, sizeof(*b));
     Player *p;

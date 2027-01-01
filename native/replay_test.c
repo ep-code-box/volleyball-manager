@@ -6,8 +6,9 @@
 int main(void) {
     host_init(1,777);
     int f;
-    for(f=0;f<4000 && !view_replay_active();f++) {
+    for(f=0;f<9000 && !view_replay_active();f++) {      // 네 점에 한 번이라 첫 차례가 컷신이면 다섯째 점수까지 간다
         unsigned down=f==10?128:f==20?1:f==30?8:0;
+        if(view_deciding() && f%30==0) down=1;      // 지시 창이 뜨면 골라서 넘긴다
         host_frame(down,down,-1,-1,0);
     }
     assert(view_replay_active());

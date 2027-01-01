@@ -16,6 +16,7 @@ void mus_tick(float dt) {
 
 #ifndef SPIKE_HOST
 #include <nds.h>
+#include "r3d.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <malloc.h>
@@ -36,7 +37,6 @@ static int pred, step_i;
 static bool over;
 extern volatile uint32_t vblanks;
 static const int16_t STEP[89] = {7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,157,173,190,209,230,253,279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767};
-static const int8_t IDX[8] = {-1, -1, -1, -1, 2, 4, 6, 8};
 void plat_music_init(void) {
     mf = fopen("nitro:/snd/music.bin", "rb");
     if (!mf) return;
@@ -46,6 +46,25 @@ void plat_music_init(void) {
 }
 int plat_music_state(void) { return !mf ? 0 : ch < 0 ? 1 : 2; }      // 0 파일 못 읽음, 1 멈춤, 2 나오는 중
 static void seek_to(uint32_t p) { fseek(mf, (long)(ent[cur].off + p / 2), SEEK_SET); in_n = in_i = 0; pos = p; }
+// ADPCM n 바이트(표본 둘씩)를 푼다: 늘 도는 일이라 빠른 메모리(ITCM)에 둔다. 보통 메모리의 Thumb 코드로는 한 장에 1.3ms 였다
+ITCM_CODE __attribute__((target("arm"), noinline)) static void decode(const uint8_t *s, int n) {
+    int p = pred, i = step_i; uint32_t w = wr; int16_t *const r = ring;
+    while (n--) {
+        uint32_t b = *s++;
+        for (int k = 2; k--; b >>= 4) {
+            const int st = STEP[i]; int d = st >> 3;
+            if (b & 4) d += st;
+            if (b & 2) d += st >> 1;
+            if (b & 1) d += st >> 2;
+            p = b & 8 ? p - d : p + d;
+            if (p > 32767) p = 32767; else if (p < -32767) p = -32767;
+            i += b & 4 ? ((int)(b & 3) + 1) * 2 : -1;      // -1 -1 -1 -1 2 4 6 8
+            if (i < 0) i = 0; else if (i > 88) i = 88;
+            r[w++ & (RING - 1)] = (int16_t)p;
+        }
+    }
+    pred = p; step_i = i; wr = w;
+}
 static void fill(int n) {
     const Ent *e = &ent[cur];
     while (n > 0) {
@@ -54,20 +73,12 @@ static void fill(int n) {
             if (e->loop < 0) { over = true; continue; }
             seek_to((uint32_t)e->loop); pred = e->pred; step_i = e->step;
         }
-        if (in_i >= in_n) { in_n = (int)fread(inbuf, 1, sizeof(inbuf), mf); in_i = 0; if (in_n <= 0) { over = true; continue; } }
-        uint8_t b = inbuf[in_i++];
-        for (int k = 0; k < 2; k++) {
-            int c = k ? b >> 4 : b & 15, st = STEP[step_i], d = st >> 3;
-            if (c & 4) d += st;
-            if (c & 2) d += st >> 1;
-            if (c & 1) d += st >> 2;
-            pred = c & 8 ? pred - d : pred + d;
-            if (pred > 32767) pred = 32767; else if (pred < -32767) pred = -32767;
-            step_i += IDX[c & 7];
-            if (step_i < 0) step_i = 0; else if (step_i > 88) step_i = 88;
-            ring[wr++ & (RING - 1)] = (int16_t)pred;
-        }
-        pos += 2; n -= 2;
+        if (in_i >= in_n) { r3_live_wait(); in_n = (int)fread(inbuf, 1, sizeof(inbuf), mf); in_i = 0; if (in_n <= 0) { over = true; continue; } }
+        int k = (n + 1) >> 1; const int left = (int)((e->total - pos + 1) >> 1);      // 바이트마다 표본 둘
+        if (k > left) k = left;
+        if (k > in_n - in_i) k = in_n - in_i;
+        decode(inbuf + in_i, k); in_i += k;
+        pos += 2u * (uint32_t)k; n -= 2 * k;
     }
 }
 void plat_music(int slot) {

@@ -32,6 +32,14 @@ def bone(g):
     if any(t in k for t in ('Index','Middle','Ring','Little','Thumb')): return BN.index(side+'_Hand')
     return None
 RP=np.array([rest(ix[f])[:3,3] for f in FULL])
+# 관절 고리 (시안): 이웃한 두 뼈를 반씩 섞은 행렬 열 개를 20~29번 자리에 둔다. 하이라이트 주인공(mkhero.py PAIR)과 같은 순서
+PAIR=[('C_Hips','L_UpperLeg'),('C_Hips','R_UpperLeg'),('L_UpperLeg','L_LowerLeg'),('R_UpperLeg','R_LowerLeg'),('C_UpperChest','L_UpperArm'),('C_UpperChest','R_UpperArm'),('L_UpperArm','L_LowerArm'),('R_UpperArm','R_LowerArm'),('C_Hips','C_Spine'),('C_Spine','C_UpperChest')]
+SLOT={b:i for i,b in enumerate(BN)}; SLOT.update({a+'+'+b:NB+i for i,(a,b) in enumerate(PAIR)}); SETS=[{i} for i in range(NB)]+[{BN.index(a),BN.index(b)} for a,b in PAIR]      # 자리 → 그 자리가 따르는 뼈들
+def mixed(M,P):
+    """자리마다 (행렬, 옮김): 꼭짓점 = 행렬 @ 선 자세 자리 + 옮김. live3d.c 의 skeleton·load_bones 와 같은 식이고 섞은 자리는 두 뼈의 평균이다"""
+    A=list(M); o=[P[i]-M[i]@RP[i] for i in range(NB)]
+    for a,b in PAIR: i,j=BN.index(a),BN.index(b); A.append((A[i]+A[j])/2); o.append((o[i]+o[j])/2)
+    return A,o
 # ── 동작: 뼈마다 '선 자세에서 얼마나 돌았나'(전체 회전)와 골반 자리
 m=(R/'assets/player3d/motion.bin').read_bytes(); nc,nb=struct.unpack_from('<2I',m); o=8; MB=[]; CL=[]
 for i in range(nb): MB.append(m[o:o+32].split(b'\0')[0].decode()); o+=32
@@ -50,6 +58,13 @@ for lp,a in CL:
     if lp:
         s=(Q[-1]*Q[0]).sum(-1)<0
     hp=ix[FULL[0]]; pm=rest(par[hp]); pos=a[:,1:4]@pm[:3,:3].T+pm[:3,3]; clips.append((len(KEY),nk,lp)); KEY+=[(a[k,0],pos[k],Q[k]) for k in range(nk)]
+# 묶은 머리 다발: 원본은 여섯 마디가 따로 휘는데 DS 는 첫 마디 하나만 쓴다. 그대로 옮기면 등을 뚫으므로 늘어지는 방향을 새로 정한다 (PC 는 마디를 다 쓰므로 그대로 둔다)
+sys.path.insert(0,str(Path(__file__).parent)); import ds_tail
+def pose_of(k):
+    M=qm(k[2]); P=np.zeros((NB,3)); P[0]=k[1]
+    for i in range(1,NB): P[i]=P[PAR[i]]+M[PAR[i]]@(RP[i]-RP[PAR[i]])
+    return M,P
+KEY=ds_tail.hang(clips,KEY,BN,RP,pose_of)
 # ── 모델
 LODS='l'       # 경기에서는 모두 같은 보통 모델 (좋은 모델은 컷신과 하이라이트 주인공에만: mkcut3d.py·mkhero.py)
 # ── 옷 무늬 (scripts/players3d.gd 의 motif·shorts 와 같은 식)
@@ -93,7 +108,7 @@ def srctri():      # 원본 몸·옷·신발의 삼각형 (굵기를 재는 데�
 import ds_head
 TH=ds_head.SIZE; STY=len(ds_head.STYLE)
 _t=[ds_body.paint(k['pat'],motif,shorts) for k in KITS]; BT={l:_t for l in LODS}; HT={l:[[ds_head.paint(s,e,l) for e in EXPR] for s in range(ds_head.NTEX)] for l in LODS}      # 머리 그림은 모양 열여덟이 열두 벌을 나눠 쓴다 (ds_head.STYLE)
-_s=srctri(); BODY={k:ds_body.build(_s,k=='h',{b:i for i,b in enumerate(BN)}) for k in LODS}
+_s=srctri(); BODY={k:ds_body.build(_s,k=='h',SLOT) for k in LODS}
 MESH=[('body_'+k,BODY[k]) for k in LODS]+[(f'head{q}_{k}',ds_head.build(q,k,{b:i for i,b in enumerate(BN)})) for q in range(STY) for k in LODS]
 def corner(c,size):      # 꼭짓점 하나를 3D 칩에 보낼 정수로: (뼈, 자리, 법선, 그림 자리)
     b,p,q,u,v=c; nn=[max(-512,min(511,int(round(x*511))))&1023 for x in q/max(1e-9,np.linalg.norm(q))]; P=[int(round(x*4096))&65535 for x in p]; su,sv=[int(round(x*z_*16))&65535 for x,z_ in zip((u,v),size)]
@@ -105,9 +120,10 @@ def cost(vs,st):      # 3D 칩 박자(GBATEK 표): 행렬 갈기 36, 법선 9, �
         if v[3]!=q: n+=10; q=v[3]
         n+=12
     return n,(b,q)
-def quads(Q,T):
+def quads(Q,T,rel=False):
     """이웃한 두 삼각형을 사각형 하나로. DS 는 사각형도 면 하나로 세므로 한도(2048)를 거의 절반만 쓴다.
-    같은 뼈에 붙고(관절에서 꼬이지 않게) 거의 평평하고 볼록한 것만 묶는다. 돌려주는 것: 반시계 네 꼭짓점들, 남은 삼각형 번호"""
+    같은 뼈에 붙고(관절에서 꼬이지 않게) 거의 평평하고 볼록한 것만 묶는다. rel: 뼈 하나와 그 뼈를 반 섞은 자리 사이(꺾임이 절반뿐이다)도 묶는다.
+    돌려주는 것: 반시계 네 꼭짓점들, 남은 삼각형 번호"""
     E={}; C=[]
     P_=[[np.array(c[1],float) for c in t] for t in T]; nrm=[]
     for q in P_: f=np.cross(q[1]-q[0],q[2]-q[0]); nrm.append(f/max(1e-12,np.linalg.norm(f)))
@@ -116,7 +132,8 @@ def quads(Q,T):
     for (u,v),(i,k) in E.items():
         if (v,u) not in E: continue
         j,l=E[(v,u)]
-        if j<=i or len({c[0] for c in Q[i]+Q[j]})>1 or nrm[i]@nrm[j]<.86: continue
+        sl={c[0] for c in Q[i]+Q[j]}
+        if j<=i or (len(sl)>1 and not (rel and len(sl)==2 and SETS[min(sl)]&SETS[max(sl)])) or nrm[i]@nrm[j]<.86: continue
         c4=[(i,k),(j,(l+2)%3),(i,(k+1)%3),(i,(k+2)%3)]; pt=[P_[x][y] for x,y in c4]; m=nrm[i]+nrm[j]      # u, 건너편, v, 이쪽 꼭짓점
         if min(np.cross(pt[(x+1)%4]-pt[x],pt[(x+2)%4]-pt[(x+1)%4])@m for x in range(4))<=1e-9: continue
         C.append((-(nrm[i]@nrm[j]),i,j,[Q[x][y] for x,y in c4]))
@@ -125,10 +142,10 @@ def quads(Q,T):
         if i in used or j in used: continue
         used|={i,j}; out.append(q)
     return out,[i for i in range(len(Q)) if i not in used]
-def strips(T,size):
+def strips(T,size,rel=False):
     """이어진 띠로 묶는다: [(종류 2 삼각형 띠 / 3 사각형 띠, 꼭짓점들)]. 띠 안에서는 면마다 새 꼭짓점만 더 보내면 된다 (꼭짓점 한도 6144 와 처리 시간을 아낀다).
     박자당 면이 가장 많은 띠부터 욕심껏 고른다"""
-    K_=[(tuple(corner(c,size) for c in t),t) for t in T]; K_=[(q,t) for q,t in K_ if len({v[:3] for v in q})==3]; Q=[q for q,_ in K_]; F4,rest_=quads(Q,[t for _,t in K_]); out=[]; st=(None,None)
+    K_=[(tuple(corner(c,size) for c in t),t) for t in T]; K_=[(q,t) for q,t in K_ if len({v[:3] for v in q})==3]; Q=[q for q,_ in K_]; F4,rest_=quads(Q,[t for _,t in K_],rel); out=[]; st=(None,None)
     E4={}
     for i,q in enumerate(F4):
         for k in range(4): E4.setdefault((q[k],q[(k+1)%4]),[]).append((i,k))
@@ -162,11 +179,11 @@ def strips(T,size):
                     if c/len(use)<best[0]: best=(c/len(use),list(vs),list(use),s_)
         out.append((2,best[1])); left-=set(best[2]); st=best[3]
     return out
-def dlist(T,size,tail=False):
+def dlist(T,size,tail=False,rel=False):
     """DS 그림 명령 묶음. 값이 없는 명령으로 묶음을 끝내면 안 되므로(GBATEK) END 는 넣지 않는다. tail: 투영·위치 행렬을 원래대로 돌려놓는 것까지 묶음에 넣어 CPU 가 기다리지 않게 한다"""
     cmds=[]; b=q=None
     faces=0
-    for kind,vs in strips(T,size):
+    for kind,vs in strips(T,size,rel):
         faces+=len(vs)//2-1 if kind==3 else len(vs)-2; cmds.append((0x40,[kind if kind==3 or len(vs)>3 else 0]))
         for v in vs:
             if v[0]!=b: cmds.append((0x14,[v[0]])); b=v[0]; q=None
@@ -191,23 +208,23 @@ def write():
     add(b''.join(struct.pack('<2HI',f,k,l) for f,k,l in clips))
     add(b''.join(struct.pack('<h3h',int(round((t if clips_loop(i) else t)*(16384 if clips_loop(i) else 4096))),*[int(round(x*4096)) for x in p])+np.round(q*16384).clip(-32767,32767).astype('<i2').tobytes() for i,(t,p,q) in enumerate(KEY)))
     add(np.round(np.array([RP[i]-(RP[PAR[i]] if PAR[i]>=0 else 0) for i in range(NB)])*4096).astype('<i2').tobytes()+np.round(RP*4096).astype('<i2').tobytes())
-    for i,(_,t) in enumerate(MESH): add(dlist(t,TH['l'] if i else TB_,tail=i<1))
+    for i,(_,t) in enumerate(MESH): add(dlist(t,TH['l'] if i else TB_,tail=i<1,rel=i<1))
     add(b''.join(pack8(t) for l in LODS for t in BT[l])); add(b''.join(pack8(t) for l in LODS for q in HT[l] for t in q))
     def front(c,j,ms):      # 카메라를 보는 면과, 그 면들이 차지하는 꼭짓점 (DS 한도 2048·6144)
-        M,P=pose(c,KEY[clips[c][0]+j][0]); nf=nv=0; I16=lambda x:(x&65535)-((x&32768)<<1)
+        A_,o_=mixed(*pose(c,KEY[clips[c][0]+j][0])); nf=nv=0; I16=lambda x:(x&65535)-((x&32768)<<1)
         for m in ms:
             for kind,vs in STR[m]:
-                X=[CAM@(M[v[0]]@(np.array([I16(v[1]),I16(v[1]>>16),I16(v[2])])/4096-RP[v[0]])+P[v[0]]) for v in vs]; on=False; cr=lambda a,b,c_:(b[0]-a[0])*(c_[1]-a[1])-(c_[0]-a[0])*(b[1]-a[1])
+                X=[CAM@(A_[v[0]]@(np.array([I16(v[1]),I16(v[1]>>16),I16(v[2])])/4096)+o_[v[0]]) for v in vs]; on=False; cr=lambda a,b,c_:(b[0]-a[0])*(c_[1]-a[1])-(c_[0]-a[0])*(b[1]-a[1])
                 if kind==3:
                     for k in range(0,len(vs)-2,2): a,b,d_,c_=X[k:k+4]; see=cr(a,b,c_)+cr(a,c_,d_)>0; nf+=see; nv+=(2 if on else 4) if see else 0; on=see
                     continue
                 for k in range(len(vs)-2): a,b,c_=X[k:k+3]; see=(cr(a,b,c_)>0)!=bool(k&1); nf+=see; nv+=(1 if on else 3) if see else 0; on=see
         return nf,nv
-    big=max(range(STY),key=lambda q:len(MESH[1+q][1]))+1; STR={m:strips(MESH[m][1],TH['l'] if m else TB_) for m in (0,big)}      # 머리는 면이 가장 많은 모양으로 잰다
-    FR=np.max([front(c,clips[c][1]//2,(0,big)) for c in range(0,len(clips),2)],0)
+    big=max(range(STY),key=lambda q:len(MESH[1+q][1]))+1; STR={m:strips(MESH[m][1],TH['l'] if m else TB_,rel=m==0) for m in (0,big)}      # 머리는 면이 가장 많은 모양으로 잰다
+    FR=np.max([front(c,clips[c][1]//2,(0,big)) for c in range(0,len(clips),2)],0); print('앞면·꼭짓점',FR)
     h=struct.pack('<II',0x3344534C,len(secs))+b''.join(struct.pack('<II',a+8+8*len(secs),b) for a,b in secs); (N/'nitrofs_3d/live3d.bin').write_bytes(h+bytes(blob))
     kc=lambda k:'{'+', '.join('{%d,%d,%d}'%(c>>16,c>>8&255,c&255) for c in (int(x,16) for x in k))+'}'
-    H=['// 자동 생성: tools/mkds3d.py','#pragma once','#include <stdint.h>',f'#define L3_BONES {NB}',f'#define L3_KEYS {len(KEY)}',f'#define L3_CLIPS {len(clips)}',f'#define L3_KITS {len(KITS)}',f'#define L3_EXPR {len(EXPR)}',f'#define L3_STYLES {STY}',f'#define L3_HEADS {ds_head.NTEX}   // 머리 그림 벌 수',f'#define L3_FRONT {FR[0]}   // 한 명이 쓰는 면',f'#define L3_VERT {FR[1]}    // 한 명이 쓰는 꼭짓점','#define L3_SEC_BODY 3','#define L3_SEC_HEAD 4',f'#define L3_BODY_COLS {len(ds_body.PAL)}',f'#define L3_ZONE0 {ds_body.ZONE0}   // 장비 구역의 첫 색 번호, 구역마다 {ds_body.ZLV}단계',f'#define L3_SEC_TEX {3+len(MESH)}',f'#define L3_BODY_BYTES {TB_[0]*TB_[1]}',f'#define L3_HEAD_BYTES {TH["l"][0]*TH["l"][1]}',
+    H=['// 자동 생성: tools/mkds3d.py','#pragma once','#include <stdint.h>',f'#define L3_BONES {NB}',f'#define L3_KEYS {len(KEY)}',f'#define L3_CLIPS {len(clips)}',f'#define L3_KITS {len(KITS)}',f'#define L3_EXPR {len(EXPR)}',f'#define L3_STYLES {STY}',f'#define L3_HEADS {ds_head.NTEX}   // 머리 그림 벌 수',f'#define L3_FRONT {FR[0]}   // 한 명이 쓰는 면',f'#define L3_VERT {FR[1]}    // 한 명이 쓰는 꼭짓점',f'#define L3_PAIRS {len(PAIR)}   // 두 뼈를 반씩 섞는 행렬: L3_BONES 번 자리부터','static const uint8_t L3_PAIR[L3_PAIRS][2] = {'+', '.join('{%d,%d}'%(BN.index(a),BN.index(b)) for a,b in PAIR)+'};','#define L3_SEC_BODY 3','#define L3_SEC_HEAD 4',f'#define L3_BODY_COLS {len(ds_body.PAL)}',f'#define L3_ZONE0 {ds_body.ZONE0}   // 장비 구역의 첫 색 번호, 구역마다 {ds_body.ZLV}단계',f'#define L3_SEC_TEX {3+len(MESH)}',f'#define L3_BODY_BYTES {TB_[0]*TB_[1]}',f'#define L3_HEAD_BYTES {TH["l"][0]*TH["l"][1]}',
        *[f'#define L3_{n}_FMT ({int(np.log2(z[0]))-3}u << 20 | {int(np.log2(z[1]))-3}u << 23 | 4u << 26)' for n,z in (('BODY',TB_),('HEAD',TH['l']))],
        *['#define L3_L%s %.5ff'%(a,b) for a,b in zip('XYZ',-(CAM@SUN)*.98)],'#define L3_CAMI {'+', '.join('{'+', '.join(str(int(round(x*4096))) for x in r)+'}' for r in CAM)+'}   // 1/4096','#define L3_CAM {'+', '.join('{'+', '.join('%.6ff'%x for x in r)+'}' for r in CAM)+'}',f'#define L3_HEAD_COLS {len(ds_head.COL)}','#define L3_HEAD_PAL {'+', '.join('{%d,%d,%d,%d}'%(k,*c) for k,c in zip(ds_head.KIND,ds_head.COL))+'}   // 종류(1 피부색 2 머리색)·색','#define L3_BODY_PAL {'+', '.join('{%d,%d,%d,%d,%d}'%(v[0],*((v[1:4]) if v[0]>=8 else [int(round(x*128)) for x in v[1:4]]),0 if v[0]>=8 else v[4]) for v in ds_body.PAL)+'}   // 재질(0 피부 1~7 팀색 8·9 그대로)·곱(1/128) 또는 색·더하기',
        f'static const uint8_t L3_HEAD_OF[L3_STYLES] = {{{",".join(str(a) for a,_ in ds_head.STYLE)}}};      // 머리 모양 → 머리 그림',
@@ -234,11 +251,11 @@ def wear(b,h,kit,leg,arm,band):
             for i in range(3): h[29+i]=c*(.80,.92,1.)[i]
     return b,h
 def draw(img,zb,cx,cy_,ppm,c,t,st,ex,kit,lib,turn=0,lod=0,look=(0,0,0)):
-    M,P=pose(c,t); K=KITS[kit]['libero' if lib else 'main']; K=[np.array([int(x,16)>>16,int(x,16)>>8&255,int(x,16)&255]) for x in K]; kk=K
+    A_,o_=mixed(*pose(c,t)); K=KITS[kit]['libero' if lib else 'main']; K=[np.array([int(x,16)>>16,int(x,16)>>8&255,int(x,16)&255]) for x in K]; kk=K
     BP,HPP=wear([ds_body.rgb(i,(250,222,206),kk) for i in range(len(ds_body.PAL))],[ds_head.rgb(i,(250,222,206),HAIRC[(st*3+kit)%len(HAIRC)]) for i in range(32)],kk,*look); RY=np.array([[np.cos(turn),0,np.sin(turn)],[0,1,0],[-np.sin(turn),0,np.cos(turn)]]); C=CAM@RY
     for nm,T,tx,pal in (('b',MESH[0][1],BT['l'][kit],BP),('h',MESH[1+st][1],HT['l'][ds_head.STYLE[st][0]][ex],HPP)):
         for tr in T:
-            X=[C@(M[b]@(p-RP[b])+P[b]) for b,p,_,_,_ in tr]; nn=[(C@M[b]@q)@(CAM@SUN) for b,_,q,_,_ in tr]; S=[(cx+x[0]*ppm,cy_-x[1]*ppm,x[2]) for x in X]; ar=(S[1][0]-S[0][0])*(S[2][1]-S[0][1])-(S[2][0]-S[0][0])*(S[1][1]-S[0][1])
+            X=[C@(A_[b]@p+o_[b]) for b,p,_,_,_ in tr]; nn=[(C@A_[b]@(q/max(1e-9,np.linalg.norm(q))))@(CAM@SUN) for b,_,q,_,_ in tr]; S=[(cx+x[0]*ppm,cy_-x[1]*ppm,x[2]) for x in X]; ar=(S[1][0]-S[0][0])*(S[2][1]-S[0][1])-(S[2][0]-S[0][0])*(S[1][1]-S[0][1])
             if ar>=0: continue
             x0,x1=int(max(0,min(s[0] for s in S))),int(min(img.shape[1]-1,max(s[0] for s in S)+1)); y0,y1=int(max(0,min(s[1] for s in S))),int(min(img.shape[0]-1,max(s[1] for s in S)+1))
             if x1<x0 or y1<y0: continue

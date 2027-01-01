@@ -21,6 +21,7 @@ typedef struct {
 } CutView;
 #define CUT_KIND_FRAMES 25       // 종류마다 자세 수: 앞 동작 0~19, 눈 20, 타격 21~23, 마무리 24
 bool r3_cut_load(int kind, const uint8_t jersey[3], const uint8_t hair[3], int skin, int num, int kit, const Look *look);      // kit: r3_kit, 리베로는 +8
+void r3_cut_warm(const CutView *v);      // 다음 장면의 자세를 미리 셈해 둔다 (DS)
 void r3_cut_char(int view, const CutView *v, const V2 *clip, int n);   // clip: PC 에서 이 다각형 안에만 (없으면 전체)
 bool r3_cut_ball(float frame, float out[3]);                          // 그 자세의 공 (화면 x, y, 반지름)
 void r3_cut_front(void);                                              // 이다음 그리는 것은 선수 앞

@@ -16,6 +16,7 @@ job 의 "bones": true 면 그림 대신 뼈 움직임을 bones.json 으로 적�
 "spin": [[시각, 도], …] 를 적으면 바닥에 있는 몸을 통째로 옆으로 놓인 축 둘레로 굴린다 (롤링 디그, 뒤로 넘어가면 −). "slew": 그동안 몸을 위에서 볼 때 돌린 각도
 "tilt": [[시각, 도], …] 구르는 동안 몸을 통째로 옆으로 기울인 각도 (− = 오른쪽 어깨 쪽). 클수록 물구나무처럼 솟지 않고 어깨로 비스듬히 넘는다
 "bob": [키마다 골반 높이(m)] 을 적으면 발이 땅에서 떨어지는 되풀이 동작(달리기): 골반이 그 높이를 따르고 발은 바닥을 뚫지 않는다
+"toes": true 면 몸을 날리거나 일어나는 동안("fk" 가 0 보다 클 때) 바닥에 묻히는 발을 무릎을 굽혀 올린다
 "clasp": false 면 주먹을 쥐어도 두 손을 모으지 않는다
 """
 import json, math, os
@@ -168,6 +169,22 @@ def run(arm, job, shoot, OUT):
 
     FLOOR = [("C_Hips", 0.10), ("C_UpperChest", 0.11), *((f"{s}_{n}", r) for s in "LR" for n, r in (("LowerLeg", 0.05), ("Foot", 0.05), ("ToeBase", 0.035), ("LowerArm", 0.035), ("Hand", 0.025), ("Middle3", 0.012)))]
 
+    SOLE = [("Foot", 0.06), ("ToeBase", 0.02), ("ToeBase", -0.07)]
+
+    def toes_up(D, z):
+        """몸을 날리거나 일어나는 동안 신발이 바닥에 묻히면 몸을 들지 않고 그 다리만 더 굽힌다 (미는 발이 11cm 묻히던 것, 2026-12-31)"""
+        for _ in range(4):
+            R, H = rig.solve(D); deep = 0.0
+            for s in "LR":
+                d = min((H[B(f"{s}_{n}")] + R[B(f"{s}_{n}")] @ Vector((0, dy, -rig.head[B(f"{s}_{n}")].z))).z for n, dy in SOLE) + z
+                if d > -0.002: continue
+                deep = min(deep, d); h, k0, a0 = (H[B(f"{s}_{n}")] for n in ("UpperLeg", "LowerLeg", "Foot")); a, b = (k0 - h).length, (a0 - k0).length
+                v = a0 + Vector((0, 0, -d)) - h; L = max(abs(a - b) + 0.01, min(v.length, (a + b) * 0.999)); u = v.normalized(); f = k0 - h; f = f - u * f.dot(u)      # 무릎은 지금 굽은 쪽으로
+                if f.length < 1e-4: f = R[B(f"{s}_UpperLeg")] @ Vector((0, -1, 0)); f = f - u * f.dot(u)
+                c = max(-1, min(1, (a * a + L * L - b * b) / (2 * a * L))); k1 = h + u * (a * c) + f.normalized() * (a * math.sqrt(1 - c * c)); a1 = h + u * L
+                D[B(f"{s}_UpperLeg")] = (k0 - h).rotation_difference(k1 - h) @ D[B(f"{s}_UpperLeg")]; D[B(f"{s}_LowerLeg")] = (a0 - k0).rotation_difference(a1 - k1) @ D[B(f"{s}_LowerLeg")]
+            if deep > -0.002: return
+
     def planted(t):
         """발을 붙인 자세: 앞꿈치 자리를 지키도록 무릎을 다시 구한다 (옆으로 벌린 다리 포함). 공중에서는 적힌 각도 그대로"""
         p = sample(keys, t); D = rig.deltas(p); air = t0 < t < t1
@@ -190,6 +207,7 @@ def run(arm, job, shoot, OUT):
             f = y @ Vector((side * 0.2, -1, 0)); f = (f - u * f.dot(u)).normalized(); c = max(-1, min(1, (a * a + d * d - b * b) / (2 * a * d)))       # 무릎은 발끝 쪽으로 굽는다
             knee = h + u * (a * c) + f * (a * math.sqrt(1 - c * c)); end = h + u * d
             for nm, r0, to in (("UpperLeg", kn - up, knee - h), ("LowerLeg", foot - kn, end - knee)): q = (y @ r0).rotation_difference(to) @ y; D[B(f"{s}_{nm}")] = q.slerp(D[B(f"{s}_{nm}")], p["fk"][0]) if walk else q
+        if walk and p["fk"][0] > 0 and S.get("toes"): toes_up(D, off.z)
         R, H = rig.solve(D)
         if walk and (p["fk"][0] > 0 or "slew" in S):                                     # 엎드린 몸: 바닥보다 내려간 만큼 들어 올린다
             sp = pchip([a for a, _ in S["spin"]], [b for _, b in S["spin"]], t) if "spin" in S else 0
